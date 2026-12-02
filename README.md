@@ -35,12 +35,12 @@
 
 ### 方式一：下载整合包（Windows，最省事）
 
-到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.1.0-win-x64.zip`（已内置 Node 运行时，解压即玩）：
+到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.2.0-win-x64.zip`（已内置 Node 运行时，解压即玩）：
 
 1. 解压到任意位置（别只解压到 C 盘根目录）。
 2. 双击 **`启动游戏.bat`**，窗口里会打印本机与局域网网址。
 3. 浏览器打开 `http://localhost:8080`。
-4. 一个人先试：开两个标签页，一个"创建房间"，另一个输房间码"加入"，各自选卡组 → 准备 → 开局。
+4. 一个人先试：点大厅的 **"自己打自己 · 单机"**，选两边的卡组直接开局；或者开两个标签页，一个"创建房间"另一个输房间码"加入"。
 
 ### 方式二：clone 仓库 / 用 GitHub 下载源码
 
