@@ -132,17 +132,29 @@ async function main() {
     assert(s3.view.yourTurn === true, '行动方永远以“你”的视角出现');
     assert(s3.view.active === s3.you, 'you 与 active 应一致，实际 ' + s3.you + '/' + s3.view.active);
 
-    // 当前行动方部署一张 Ⅰ 级
-    const idx = s3.view.me.hand.findIndex((c) => {
-      const d = hello.cards[c.cid];
-      return d.type === 'unit' && d.level === 1;
-    });
-    assert(idx >= 0, '手牌里应有 Ⅰ 级单位');
-    const apBefore = s3.view.me.ap;
-    a.send({ t: 'action', action: { type: 'deploy', hand: idx, slot: 0 } });
-    const s4 = await a.wait((m) => m.t === 'state' && m.view.me.field[0], '甲/当前方部署');
-    assert(s4.view.me.field[0].cardId, '场上有单位');
-    assert(s4.view.me.ap === apBefore - 1, '部署应扣 1 点行动点，实际 ' + s4.view.me.ap + '/' + apBefore);
+    // 当前行动方部署一张 Ⅰ 级。手牌是随机的，可能前几回合没有 Ⅰ 级，
+    // 所以最多翻 5 个回合，直到某一方能部署为止（这也顺便测了回合翻面）。
+    let cur = s3;
+    let deployedView = null;
+    let apBefore = 0;
+    for (let k = 0; k < 5 && !deployedView; k++) {
+      const idx = cur.view.me.hand.findIndex((c) => {
+        const d = hello.cards[c.cid];
+        return d.type === 'unit' && d.level === 1;
+      });
+      if (idx >= 0) {
+        apBefore = cur.view.me.ap;
+        a.send({ t: 'action', action: { type: 'deploy', hand: idx, slot: 0 } });
+        deployedView = await a.wait((m) => m.t === 'state' && m.view.me.field[0], '当前方部署');
+        assert(deployedView.view.me.field[0].cardId, '场上有单位');
+        assert(deployedView.view.me.ap === apBefore - 1, '部署应扣 1 点行动点，实际 ' + deployedView.view.me.ap + '/' + apBefore);
+        break;
+      }
+      const before = cur.you;
+      a.send({ t: 'action', action: { type: 'endTurn' } });
+      cur = await a.wait((m) => m.t === 'state' && m.view.phase === 'play' && m.you !== before, '空过到另一方');
+    }
+    assert(deployedView, '5 个回合内总该有一方手里有 Ⅰ 级单位');
 
     // 非法操作：手牌下标不存在
     a.send({ t: 'action', action: { type: 'deploy', hand: 99, slot: 0 } });
@@ -150,7 +162,7 @@ async function main() {
     assert(err.msg.indexOf('手牌') >= 0, '应提示手牌不存在，实际：' + err.msg);
 
     // 结束回合 → 视角切到另一方，且另一方也能操作
-    const activeBefore = s4.you;
+    const activeBefore = deployedView.you;
     a.send({ t: 'action', action: { type: 'endTurn' } });
     const s5 = await a.wait((m) => m.t === 'state' && m.view.phase === 'play' && m.you !== activeBefore, '回合切换视角');
     assert(s5.view.me.field.length === s5.view.slots, '新视角的场地完整');
