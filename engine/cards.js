@@ -604,4 +604,13 @@ const decks = [
   }
 ];
 
+/* ================= 扩展卡组（用户提供的 19 套） =================
+ * 数据在 cards_extra.js：卡面文字、数值、耐久、静态关键词都已录入，
+ * 但“部署时 / 亡计 / 装置 / 除外时 / 幻象”等触发机制还没接线，
+ * 所以这些卡组带 wip: true，界面上标“实验”。接线方式见 AGENTS.md。
+ */
+const extra = require('./cards_extra');
+Object.assign(cards, extra.cards);
+extra.decks.forEach((d) => decks.push(d));
+
 module.exports = { cards, decks, KW_TEXT, KW_DESC };
