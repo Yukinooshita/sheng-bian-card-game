@@ -18,6 +18,7 @@
     view: null,
     you: null,
     watch: false,
+    solo: false,      // 单机：自己打自己
     code: '',
     lobby: null,
     sel: null,        // {type:'hand', i} | {type:'attack', uid}
@@ -199,9 +200,10 @@
       case 'joined':
         S.code = msg.code;
         S.you = msg.you;
+        S.solo = !!msg.solo;
         S.watch = !!msg.watch || msg.you === 'SPEC';
-        $('roomLabel').textContent = '房间 ' + msg.code + (S.watch ? '（观战）' : '');
-        localStorage.setItem('sb_room', msg.code);
+        $('roomLabel').textContent = S.solo ? '单机练习' : ('房间 ' + msg.code + (S.watch ? '（观战）' : ''));
+        if (!S.solo) localStorage.setItem('sb_room', msg.code);
         $('roomPanel').classList.remove('hidden');
         if (msg.resumed) toast('已回到房间 ' + msg.code);
         break;
@@ -211,14 +213,17 @@
         S.code = msg.code;
         S.you = msg.you;
         S.watch = !!msg.watch || msg.you === 'SPEC';
-        $('roomLabel').textContent = '房间 ' + msg.code + (S.watch ? '（观战）' : '');
+        if (msg.solo) S.solo = true;
+        $('roomLabel').textContent = S.solo ? '单机练习' : ('房间 ' + msg.code + (S.watch ? '（观战）' : ''));
         renderLobby();
         break;
 
       case 'state':
         S.view = msg.view;
         S.you = msg.you;
+        S.solo = !!msg.solo;
         S.watch = msg.you === 'SPEC' || !!(msg.view && msg.view.spectator);
+        if (S.solo) $('roomLabel').textContent = '单机练习 · 你是 ' + (msg.you === 'P1' ? '甲' : '乙');
         showTable();
         renderTable();
         break;
@@ -299,12 +304,19 @@
   function renderDecks() {
     const list = $('deckList');
     list.innerHTML = '';
+    let sepAdded = false;
     S.decks.forEach((d) => {
+      if (d.wip && !sepAdded) {
+        list.appendChild(E('div', 'deck-sep', '实验卡组 · 卡面已录入，机制待接线'));
+        sepAdded = true;
+      }
       const box = E('div', 'deck');
       box.dataset.deck = d.id;
       const fac = E('div', 'd-faction', d.faction);
       box.appendChild(fac);
-      box.appendChild(E('div', 'd-name', d.name));
+      const nameRow = E('div', 'd-name', d.name);
+      if (d.wip) nameRow.appendChild(E('span', 'd-tag', '实验'));
+      box.appendChild(nameRow);
       box.appendChild(E('div', 'd-desc', d.desc || ''));
       const units = (d.units || []).reduce((n, [, c]) => n + c, 0);
       const cmds = (d.commands || []).map((c) => def(c).name).join(' / ');
@@ -631,6 +643,9 @@
     box.innerHTML = '';
     box.appendChild(E('h2', null, deck.name));
     if (deck.desc) box.appendChild(E('p', null, deck.desc));
+    if (deck.wip) {
+      box.appendChild(E('p', 'deck-warn', '这套卡组是「卡面录入版」：名称、数值、耐久和迅捷/隐匿/凋亡/连击/反击这些静态关键词已经生效，但部署时、亡计、装置、除外时等触发效果还没接线。'));
+    }
 
     const units = (deck.units || []).slice().sort((a, b) => ((def(a[0]).level || 9) - (def(b[0]).level || 9)));
     const unitCount = units.reduce((s, x) => s + x[1], 0);
@@ -740,12 +755,14 @@
     let hint = '';
     if (v.phase === 'mulligan') {
       hint = v.me.mullDone
-        ? '已确认换牌，等待对手…'
+        ? (S.solo ? '这一边换好了，接着换另一边的牌…' : '已确认换牌，等待对手…')
         : '点击不想要的牌（可多选），再点“确认换牌”；不选就是全部保留。';
     } else if (v.phase === 'over') {
-      hint = '对局结束。';
+      hint = S.solo ? '对局结束。点“再来一局”用同样的两边卡组重开。' : '对局结束。';
     } else if (!v.yourTurn) {
       hint = '等待对手操作…';
+    } else if (S.solo && !S.cmd && !S.sel) {
+      hint = '现在轮到 ' + v.me.name + '：选一张手牌开始。';
     } else if (S.cmd) {
       hint = S.cmd.kind === 'enemyUnit' ? '点击一个敌方单位作为指令目标。' : '点击一个己方单位作为指令目标。';
     } else if (S.sel && S.sel.type === 'attack') {
@@ -1035,9 +1052,12 @@
     if (S.overlayMode) return;
     const box = $('overlayCard');
     box.innerHTML = '';
-    const title = v.winner === 'draw' ? '平局' : (v.winner === S.you ? '你赢了' : '你输了');
+    const title = v.winner === 'draw' ? '平局'
+      : (S.solo ? ((v.winner === 'P1' ? '甲' : '乙') + ' 胜') : (v.winner === S.you ? '你赢了' : '你输了'));
     box.appendChild(E('h2', null, title));
-    box.appendChild(E('p', null, v.winner === 'draw' ? '双方生命同时归零。' : (v.winner === S.you ? '对手生命归零。' : '你的生命归零了。')));
+    box.appendChild(E('p', null, v.winner === 'draw' ? '双方生命同时归零。'
+      : (S.solo ? ((v.winner === 'P1' ? '甲' : '乙') + ' 把对面打到 0 生命。')
+        : (v.winner === S.you ? '对手生命归零。' : '你的生命归零了。'))));
     const row = E('div', 'row');
     const btn = E('button', 'btn primary', '再来一局');
     btn.onclick = () => { send({ t: 'rematch' }); toast('已准备，等待对手'); };
@@ -1062,6 +1082,8 @@
     send({ t: 'create', name });
   };
 
+  $('soloBtn').onclick = openSoloSetup;
+
   $('joinBtn').onclick = () => {
     const code = $('codeInput').value.trim().toUpperCase();
     if (!code) { toast('先填房间码', true); return; }
@@ -1084,8 +1106,7 @@
   $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('createBtn').click(); });
 
-  $('readyBtn').onclick = () => {
-    const me = S.lobby && S.lobby.players.find((x) => x.slot === S.lobby.you);
+  $('readyBtn').onclick = () => {    const me = S.lobby && S.lobby.players.find((x) => x.slot === S.lobby.you);
     send({ t: 'ready', ready: !(me && me.ready) });
   };
 
@@ -1119,6 +1140,59 @@
         e.target.closest('.card-detail') || e.target.closest('.hint-bar')) return;
     if (S.sel || S.cmd) { clearSel(); renderTable(); }
   });
+
+  /* ---------------- 单机：自己打自己 ---------------- */
+
+  function openSoloSetup() {
+    if (S.watch) { toast('观战中，不能开单机', true); return; }
+    if (!S.decks.length) { toast('卡池还没加载完，等一下再开', true); return; }
+    const box = $('overlayCard');
+    box.innerHTML = '';
+    box.appendChild(E('h2', null, '单机 · 自己打自己'));
+    box.appendChild(E('p', null, '两边都由你操作。轮到哪一方，画面就自动切到那一方的视角：手牌在下方，对面是另一方。适合试新卡组、验证规则。'));
+
+    const me = S.lobby && S.lobby.players ? S.lobby.players.find((x) => x.slot === S.lobby.you) : null;
+    const preset = (me && me.deckId) || localStorage.getItem('sb_deck') || (S.decks[0] && S.decks[0].id);
+
+    const mkSelect = (label, def) => {
+      const row = E('div', 'solo-row');
+      row.appendChild(E('label', 'solo-label', label));
+      const sel = document.createElement('select');
+      sel.className = 'solo-select';
+      S.decks.forEach((d) => {
+        const o = document.createElement('option');
+        o.value = d.id;
+        o.textContent = d.name + (d.wip ? '（实验）' : '');
+        if (d.id === def) o.selected = true;
+        sel.appendChild(o);
+      });
+      row.appendChild(sel);
+      box.appendChild(row);
+      return sel;
+    };
+    const selA = mkSelect('先手 · 甲', preset);
+    const selB = mkSelect('后手 · 乙', preset);
+
+    const row = E('div', 'row');
+    const start = E('button', 'btn primary', '开始');
+    start.onclick = () => {
+      const name = $('nameInput').value.trim() || '无名玩家';
+      S.name = name;
+      localStorage.setItem('sb_name', name);
+      localStorage.setItem('sb_deck', selA.value);
+      closeOverlay();
+      send({ t: 'createSolo', name, deckA: selA.value, deckB: selB.value });
+    };
+    row.appendChild(start);
+    const close = E('button', 'btn ghost', '取消');
+    close.onclick = closeOverlay;
+    row.appendChild(close);
+    box.appendChild(row);
+
+    S.overlayMode = 'solo';
+    $('overlay').classList.remove('wide');
+    $('overlay').classList.remove('hidden');
+  }
 
   /* ---------------- 规则速查 ---------------- */
 

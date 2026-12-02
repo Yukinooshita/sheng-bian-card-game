@@ -218,6 +218,22 @@ async function main() {
     if (!code || code.length !== 4) throw new Error('房间码没出来：' + code);
     console.log('房间码', code);
 
+    // 1.5 卡组列表：27 套，实验卡组要能看到分隔与标签
+    await sleep(500);
+    const deckListInfo = JSON.parse(await evalJs(`(function(){
+      const sep=document.querySelector('.deck-sep');
+      const tags=document.querySelectorAll('.d-tag').length;
+      return JSON.stringify({decks:document.querySelectorAll('.deck').length, sep: sep?sep.textContent:'', tags:tags});
+    })()`));
+    console.log('卡组列表', deckListInfo);
+    if (deckListInfo.decks !== 27) throw new Error('卡组数量应为 27，实际 ' + deckListInfo.decks);
+    if (!deckListInfo.sep) throw new Error('实验卡组缺少分隔标题');
+    if (deckListInfo.tags < 19) throw new Error('实验卡组标签数量不对：' + deckListInfo.tags);
+    await evalJs(`(function(){const d=document.querySelector('.deck-sep'); if(d) d.scrollIntoView({block:'center'});})()`);
+    await sleep(400);
+    await shot('shot_decklist.png');
+    await evalJs(`window.scrollTo(0,0)`);
+
     // 2. Node 玩家加入
     const p = new Player();
     await p.connect();
@@ -413,6 +429,116 @@ async function main() {
     if (specObj.handCards !== 0) throw new Error('观战页不该看到手牌');
     const shot2 = await ws2.call('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(__dirname, 'shot_spec_table.png'), Buffer.from(shot2.data, 'base64'));
+
+    // 8. 单机（自己打自己）：大厅按钮 → 双卡组选择 → 甲乙轮流换牌 → 牌桌
+    const tgtSolo = await ws.call('Target.createTarget', { url: 'about:blank' });
+    let soloPage = null;
+    for (let i = 0; i < 20 && !soloPage; i++) {
+      await sleep(250);
+      const list = await getJson('http://127.0.0.1:' + DBG + '/json/list');
+      soloPage = list.find((x) => x.id === tgtSolo.targetId);
+    }
+    if (!soloPage) throw new Error('单机标签页没起来');
+    const ws3 = new WS();
+    await ws3.connect(soloPage.webSocketDebuggerUrl);
+    await ws3.call('Runtime.enable');
+    await ws3.call('Page.enable');
+    ws3.on((m) => {
+      if (m.method === 'Runtime.exceptionThrown') {
+        errors.push('[solo] ' + (m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text));
+      }
+    });
+    const eval3 = async (expr) => {
+      const r = await ws3.call('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) throw new Error('单机页脚本出错：' + JSON.stringify(r.exceptionDetails));
+      return r.result.value;
+    };
+    await ws3.call('Page.navigate', { url: 'http://localhost:' + PORT + '/' });
+    await sleep(1200);
+    await eval3(`localStorage.removeItem('sb_token'); localStorage.removeItem('sb_room'); location.reload();`);
+    await sleep(1200);
+    let ready3 = false;
+    for (let i = 0; i < 24 && !ready3; i++) {
+      try { ready3 = await eval3(`!!document.getElementById('soloBtn')`); } catch (e) { /* ignore */ }
+      if (!ready3) await sleep(300);
+    }
+    if (!ready3) throw new Error('单机页没有就绪');
+    const shot3 = async (name) => { const r = await ws3.call('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(__dirname, name), Buffer.from(r.data, 'base64')); };
+    await shot3('shot_lobby.png');
+
+    const lobbyLayout = JSON.parse(await eval3(`(function(){
+      const b=document.getElementById('soloBtn');
+      const r=b?b.getBoundingClientRect():null;
+      return JSON.stringify({solo:!!b, w:r?Math.round(r.width):0, h:r?Math.round(r.height):0, text:b?b.textContent:''});
+    })()`));
+    console.log('大厅单机按钮', lobbyLayout);
+    if (!lobbyLayout.solo) throw new Error('大厅没有“自己打自己”按钮');
+    if (lobbyLayout.h < 30 || lobbyLayout.w < 100) throw new Error('单机按钮尺寸异常：' + lobbyLayout.w + 'x' + lobbyLayout.h);
+
+    await eval3(`document.getElementById('nameInput').value='单机试卡';document.getElementById('soloBtn').click();`);
+    await sleep(500);
+    const setup = JSON.parse(await eval3(`(function(){
+      const box=document.getElementById('overlayCard');
+      return JSON.stringify({
+        hidden: document.getElementById('overlay').classList.contains('hidden'),
+        title: (box.querySelector('h2')||{textContent:''}).textContent,
+        selects: box.querySelectorAll('.solo-select').length,
+        options: box.querySelector('.solo-select') ? box.querySelector('.solo-select').options.length : 0,
+        btn: (box.querySelector('.btn.primary')||{textContent:''}).textContent
+      });
+    })()`));
+    console.log('单机设置', setup);
+    if (setup.hidden) throw new Error('点“自己打自己”没有打开设置弹层');
+    if (setup.selects !== 2) throw new Error('单机设置应有两边卡组选择，实际 ' + setup.selects);
+    if (setup.options < 20) throw new Error('卡组下拉选项太少：' + setup.options);
+    await shot3('shot_solo_setup.png');
+
+    await eval3(`(function(){
+      const s=document.querySelectorAll('.solo-select');
+      s[0].value='yan'; s[1].value='sen';
+      document.querySelector('#overlayCard .btn.primary').click();
+    })()`);
+    await sleep(900);
+    for (let i = 0; i < 30; i++) {
+      const ok = await eval3(`!document.getElementById('table').classList.contains('hidden') && document.querySelectorAll('#myHand .card').length>0`);
+      if (ok) break;
+      await sleep(200);
+    }
+    const soloInfo = JSON.parse(await eval3(`(function(){
+      return JSON.stringify({
+        label: document.getElementById('roomLabel').textContent,
+        me: document.getElementById('myName').textContent,
+        foe: document.getElementById('foeName').textContent,
+        hand: document.querySelectorAll('#myHand .card').length,
+        chip: document.getElementById('turnChip').textContent
+      });
+    })()`));
+    console.log('单机开局', soloInfo);
+    if (soloInfo.label.indexOf('单机') < 0) throw new Error('单机模式标题不对：' + soloInfo.label);
+    if (soloInfo.me.indexOf('甲') < 0) throw new Error('第一视角应是甲，实际 ' + soloInfo.me);
+    if (soloInfo.hand < 4) throw new Error('单机没有手牌');
+    await shot3('shot_solo_mulligan.png');
+
+    // 甲确认换牌 → 视角应自动翻到乙
+    await eval3(`document.querySelector('#midActions .btn.primary').click();`);
+    await sleep(700);
+    const flip = await eval3(`document.getElementById('myName').textContent`);
+    console.log('换牌后视角', flip);
+    if (flip.indexOf('乙') < 0) throw new Error('甲确认换牌后视角没有翻到乙，实际 ' + flip);
+    await eval3(`document.querySelector('#midActions .btn.primary').click();`);
+    await sleep(800);
+    const playInfo = JSON.parse(await eval3(`(function(){
+      return JSON.stringify({
+        chip: document.getElementById('turnChip').textContent,
+        hint: document.getElementById('hintBar').textContent,
+        me: document.getElementById('myName').textContent,
+        hand: document.querySelectorAll('#myHand .card').length
+      });
+    })()`));
+    console.log('单机对局', playInfo);
+    if (playInfo.chip.indexOf('你的回合') < 0) throw new Error('单机进入对局后应显示“你的回合”，实际 ' + playInfo.chip);
+    await shot3('shot_solo_play.png');
+    await ws.call('Target.closeTarget', { targetId: tgtSolo.targetId });
 
     if (errors.length) {
       console.log('前端异常：\n' + errors.join('\n'));
