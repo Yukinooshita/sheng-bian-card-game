@@ -26,3 +26,6 @@ jobs:
 
       - name: 联机端到端 + 观战
         run: node test/net.js
+
+      - name: 单机（自己打自己）
+        run: node test/solo.js

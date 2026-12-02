@@ -187,9 +187,17 @@ function newToken() { return crypto.randomBytes(9).toString('hex'); }
 
 function makeRoom() {
   const code = newCode();
-  const room = { code, seats: { P1: null, P2: null }, spectators: [], game: null, status: 'lobby', createdAt: Date.now() };
+  const room = { code, seats: { P1: null, P2: null }, spectators: [], game: null, status: 'lobby', solo: false, createdAt: Date.now() };
   rooms.set(code, room);
   return room;
+}
+
+// 单机（自己打自己）：P2 是虚拟座位，没有连接，动作都由 P1 的连接发出
+function soloPid(room) {
+  const g = room.game;
+  if (!g) return 'P1';
+  if (g.phase === 'mulligan') return g.players.P1.mullDone ? 'P2' : 'P1';
+  return g.active;
 }
 
 function lobbyInfo(room, you) {
@@ -197,6 +205,7 @@ function lobbyInfo(room, you) {
     t: 'lobby',
     code: room.code,
     you,
+    solo: !!room.solo,
     watch: you === 'SPEC',
     spectCount: room.spectators.length,
     spectNames: room.spectators.map((w) => w.watchName || '').filter(Boolean),
@@ -219,6 +228,12 @@ function sendToSpecs(room, msg) {
 
 function broadcastState(room) {
   if (!room.game) return;
+  if (room.solo) {
+    // 单机：永远把“当前该行动的一方”当成本机视角，回合一切换画面自动翻面
+    const pid = soloPid(room);
+    sendTo(room, 'P1', { t: 'state', view: room.game.view(pid), you: pid, solo: true });
+    return;
+  }
   ['P1', 'P2'].forEach((slot) => {
     if (!room.seats[slot]) return;
     sendTo(room, slot, { t: 'state', view: room.game.view(slot), you: slot });
@@ -282,9 +297,16 @@ function handle(ws, raw) {
         seat.ws = ws;
         ws.room = room;
         ws.slot = back.slot;
-        ws.send({ t: 'joined', code: room.code, you: back.slot, resumed: true });
+        ws.send({ t: 'joined', code: room.code, you: back.slot, resumed: true, solo: !!room.solo });
         broadcastLobby(room);
-        if (room.game) sendTo(room, back.slot, { t: 'state', view: room.game.view(back.slot), you: back.slot });
+        if (room.game) {
+          if (room.solo) {
+            const pid = soloPid(room);
+            sendTo(room, 'P1', { t: 'state', view: room.game.view(pid), you: pid, solo: true });
+          } else {
+            sendTo(room, back.slot, { t: 'state', view: room.game.view(back.slot), you: back.slot });
+          }
+        }
         return;
       }
     }
@@ -301,6 +323,24 @@ function handle(ws, raw) {
     ws.room = room; ws.slot = slot;
     ws.send({ t: 'joined', code: room.code, you: slot });
     broadcastLobby(room);
+    return;
+  }
+
+  if (t === 'createSolo') {
+    if (ws.room) { ws.send({ t: 'err', msg: '你已经在房间里了，先退出再开单机' }); return; }
+    const deckA = DECKS.find((d) => d.id === (msg.deckA || msg.deckId));
+    const deckB = DECKS.find((d) => d.id === (msg.deckB || msg.deckA || msg.deckId));
+    if (!deckA || !deckB) { ws.send({ t: 'err', msg: '单机模式要先选好两边的卡组' }); return; }
+    const room = makeRoom();
+    room.solo = true;
+    const name = sanitizeName(msg.name);
+    room.seats.P1 = { token: ws.token, name: name + '·甲', deckId: deckA.id, ready: true, ws, slot: 'P1' };
+    // P2 是虚拟座位：没有连接，也不会被 kick，动作全部由 P1 的连接代发
+    room.seats.P2 = { token: null, name: name + '·乙', deckId: deckB.id, ready: true, ws: null, slot: 'P2', virtual: true };
+    tokens.set(ws.token, { code: room.code, slot: 'P1' });
+    ws.room = room; ws.slot = 'P1';
+    ws.send({ t: 'joined', code: room.code, you: 'P1', solo: true });
+    startGame(room);
     return;
   }
 
@@ -363,7 +403,7 @@ function handle(ws, raw) {
       ws.send({ t: 'err', msg: '对局已结束' });
       return;
     }
-    const r = room.game.action(ws.slot, msg.action || {});
+    const r = room.game.action(room.solo ? soloPid(room) : ws.slot, msg.action || {});
     if (!r.ok) ws.send({ t: 'err', msg: r.error || '操作无效' });
     broadcastState(room);
     if (room.game.phase === 'over') {
@@ -374,6 +414,11 @@ function handle(ws, raw) {
   }
 
   if (t === 'rematch') {
+    if (room.solo) {
+      if (!room.game) return;
+      startGame(room);
+      return;
+    }
     if (room.status !== 'over' && room.status !== 'playing') return;
     seat.ready = true;
     const a = room.seats.P1;

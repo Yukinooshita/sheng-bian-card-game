@@ -16,23 +16,28 @@ if errorlevel 1 if not exist "runtime\node.exe" (
 )
 
 echo.
-echo  [1/4] rules unit test
+echo  [1/5] rules unit test
 "%NODE_EXE%" test\rules.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [2/4] new deck rules test
+echo  [2/5] new deck rules test
 "%NODE_EXE%" test\rules_new.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [3/4] 100 auto-played games
+echo  [3/5] 100 auto-played games
 "%NODE_EXE%" test\sim.js 100
 if errorlevel 1 goto fail
 
 echo.
-echo  [4/4] online end-to-end test
+echo  [4/5] online end-to-end test
 "%NODE_EXE%" test\net.js
+if errorlevel 1 goto fail
+
+echo.
+echo  [5/5] solo (self vs self) test
+"%NODE_EXE%" test\solo.js
 if errorlevel 1 goto fail
 
 echo.
