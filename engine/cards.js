@@ -629,6 +629,9 @@ Object.keys(wiring.units).forEach((cid) => {
   if (wire.maxUses) card.maxUses = wire.maxUses;
   if (wire.once) card.once = wire.once;
   if (wire.discardEffects) card.discardEffects = wire.discardEffects;
+  if (wire.exileEffects) card.exileEffects = wire.exileEffects;
+  if (wire.costIf) card.costIf = wire.costIf;
+  if (wire.costPerUse) card.costPerUse = wire.costPerUse;
   if (wire.target) card.target = wire.target;
 });
 

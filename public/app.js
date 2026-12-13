@@ -573,6 +573,7 @@
     const attackMode = !!(S.sel && S.sel.type === 'attack' && v.yourTurn && v.phase === 'play');
     const cmdEnemy = !!(S.cmd && S.cmd.kind === 'enemyUnit');
     const cmdAlly = !!(S.cmd && S.cmd.kind === 'allyUnit');
+    const cmdAny = !!(S.cmd && S.cmd.kind === 'unit');
     const matMode = !!(S.sel && S.sel.type === 'hand' && levelOfHand() >= 2);
     const equipMode = !!(S.sel && S.sel.type === 'equip' && v.yourTurn && v.phase === 'play');
     const attachMode = !!(S.sel && S.sel.type === 'attachDev' && v.yourTurn && v.phase === 'play');
@@ -598,19 +599,19 @@
       if (v.spectator) {
         card.onclick = (ev) => { ev.stopPropagation(); unitInfo(u); };
       } else if (!isMe) {
-        if ((cmdEnemy || attackMode) && visible) {
+        if ((cmdEnemy || cmdAny || attackMode) && visible) {
           card.classList.add('targetable');
           card.onclick = (ev) => { ev.stopPropagation(); onFoeUnit(u.uid); };
         } else {
-          if ((cmdEnemy || attackMode) && !visible) card.classList.add('dim');
+          if ((cmdEnemy || cmdAny || attackMode) && !visible) card.classList.add('dim');
           card.onclick = (ev) => {
             ev.stopPropagation();
-            if (cmdEnemy || attackMode) toast('该单位处于隐匿状态，无法被选中', true);
+            if (cmdEnemy || cmdAny || attackMode) toast('该单位处于隐匿状态，无法被选中', true);
             else unitInfo(u);
           };
         }
       } else {
-        if (cmdAlly) {
+        if (cmdAlly || cmdAny) {
           card.classList.add('targetable');
           card.onclick = (ev) => { ev.stopPropagation(); onMyUnit(u.uid); };
         } else if (equipMode) {
@@ -805,7 +806,7 @@
       return '可以攻击：点一个敌方单位，或点对手信息栏打脸。';
     }
     if (src.mode === 'cmd') {
-      return '指令目标：点一个' + (S.cmd && S.cmd.kind === 'enemyUnit' ? '敌方单位' : '己方单位') + '。';
+      return '指令目标：点一个' + (S.cmd && S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd && S.cmd.kind === 'unit' ? '场上单位' : '己方单位')) + '。';
     }
     if (src.mode === 'cmdsel') {
       return '已选中：点「打出」或再点一次这张牌确认，Esc 取消。';
@@ -1138,7 +1139,7 @@
     } else if (S.sel && S.sel.type === 'attachDev') {
       hint = '点一个己方场上单位，把这台装置装备上去。';
     } else if (S.cmd) {
-      hint = S.cmd.kind === 'enemyUnit' ? '点击一个敌方单位作为指令目标。' : '点击一个己方单位作为指令目标。';
+      hint = S.cmd.kind === 'enemyUnit' ? '点击一个敌方单位作为指令目标。' : (S.cmd.kind === 'unit' ? '点击任意一个场上单位作为指令目标。' : '点击一个己方单位作为指令目标。');
     } else if (S.sel && S.sel.type === 'cmd') {
       hint = '已选中指令：点「打出」或再点一次这张牌确认，Esc 取消。';
     } else if (S.sel && S.sel.type === 'attack') {
@@ -1265,7 +1266,7 @@
       if (cd.target) {
         S.cmd = { i, kind: cd.target };
         renderTable();
-        toast('【' + cd.name + '】请点一个' + (cd.target === 'enemyUnit' ? '敌方单位' : '己方单位') + '作为目标');
+        toast('【' + cd.name + '】请点一个' + (cd.target === 'enemyUnit' ? '敌方单位' : (cd.target === 'unit' ? '场上单位' : '己方单位')) + '作为目标');
       } else {
         S.cmd = null;
         renderTable();
@@ -1365,7 +1366,7 @@
     if (S.cmd) {
       const i = S.cmd.i;
       const kind = S.cmd.kind;
-      if (kind !== 'enemyUnit') { toast('这个指令需要选择己方单位', true); return; }
+      if (kind !== 'enemyUnit' && kind !== 'unit') { toast('这个指令需要选择己方单位', true); return; }
       clearSel();
       send({ t: 'action', action: { type: 'command', hand: i, target: { kind: 'unit', uid } } });
       return;
@@ -1502,11 +1503,12 @@
     renderDecks();
   });
 
-  $('deckFilters').addEventListener('click', (e) => {
+  const dfWrap = $('deckFilters');
+  if (dfWrap) dfWrap.addEventListener('click', (e) => {
     const btn = e.target.closest('.chip');
     if (!btn) return;
     S.deckFilter = btn.dataset.f || 'all';
-    Array.from($('deckFilters').children).forEach((b) => b.classList.toggle('on', b === btn));
+    Array.from(dfWrap.children).forEach((b) => b.classList.toggle('on', b === btn));
     renderDecks();
   });
 

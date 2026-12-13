@@ -116,7 +116,7 @@ function playTurn(game, pid) {
 function checkState(game) {
   ['P1', 'P2'].forEach((pid) => {
     const p = game.players[pid];
-    if (p.field.length !== game.cfg.fieldSlots) throw new Error('部署槽数量异常');
+    if (p.field.length < game.cfg.fieldSlots) throw new Error('部署槽数量异常');
     const uids = p.field.filter(Boolean).map((u) => u.uid);
     if (new Set(uids).size !== uids.length) throw new Error('场上单位 uid 重复');
     p.field.filter(Boolean).forEach((u) => {

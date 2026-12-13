@@ -564,11 +564,628 @@ const units = {
       { op: 'stunLevelAtLeast', level: 3, value: 3 },
       { op: 'endTurn' }
     ]
+  },
+
+  /* ================= 初始 · 原型 ================= */
+
+  // 回家！：返回 1 张单位
+  x_starter_c1: {
+    target: 'unit',
+    effects: [{ op: 'bounce', target: 'chosen' }]
+  },
+  // 肘击！：50 伤害
+  x_starter_c2: {
+    target: 'unit',
+    effects: [{ op: 'damage', value: 50, target: 'chosen' }]
+  },
+  // 限制解除！：3 回合内不占槽、≥Ⅳ +10/+10、回合开始 +1 AP 抽 2
+  x_starter_c3: {
+    effects: [{ op: 'limitBreak', turns: 3 }]
+  },
+
+  /* ================= 未闻花名 · 超和平Busters ================= */
+
+  // 本间芽衣子：部署修复 1 张；亡计对所有单位 10
+  x_anohana_1: {
+    effects: {
+      onDeploy: [{ op: 'healFull', target: 'allyMostWounded' }],
+      onDeath: [{ op: 'damageAllUnits', value: 10 }]
+    }
+  },
+  // 波波：受伤抽 1
+  x_anohana_2: { effects: { onDamaged: [{ op: 'draw', value: 1 }] } },
+  // 安城鸣子：敌方受伤单位多受 20
+  x_anohana_3: { kw: { woundedBonus: 20 } },
+  // 鹤间知利子：己方单位被修复时 +20/+20
+  x_anohana_4: { kw: { repairBuff: 20 } },
+  // 松雪集：受伤 +10/+10，己方伤害时恢复攻击次数与冲击
+  x_anohana_5: {
+    effects: {
+      onDamaged: [
+        { op: 'buff', atk: 10, hp: 10, target: 'self' },
+        { op: 'ready', target: 'self', cond: { selfDamage: true } },
+        { op: 'resetImpact', target: 'self', cond: { selfDamage: true } }
+      ]
+    }
+  },
+  // 宿海仁泰：部署召回本间芽衣子；己方亡计触发 2 次
+  x_anohana_6: {
+    kw: { doubleDeathrattle: true },
+    effects: { onDeploy: [{ op: 'recallNamed', cids: ['x_anohana_1'], from: 'grave', value: 1 }] }
+  },
+  // 本间芽衣：装置，部署/回合开始对其它单位 10；亡计修复全体并不吃己方伤害
+  x_anohana_7: {
+    kw: { device: true },
+    effects: {
+      onDeploy: [{ op: 'damageAllOther', value: 10 }],
+      onTurnStart: [{ op: 'damageAllOther', value: 10 }],
+      onDeath: [
+        { op: 'healFull', target: 'allAllies' },
+        { op: 'immuneOwnDamage' }
+      ]
+    }
+  },
+  // 冲突：全场 20，抽 1
+  x_anohana_c1: {
+    effects: [
+      { op: 'damageAllUnits', value: 20 },
+      { op: 'draw', value: 1 }
+    ]
+  },
+  // 烟火：修复所有己方，每修复 1 张全体 +10/+10、生命 +1
+  x_anohana_c2: {
+    effects: [{ op: 'repairAllBuff', value: 10 }]
+  },
+  // 十年后八月的重逢：眩晕所有受伤单位；按上回合亡计次数加芽衣子进弃牌区
+  x_anohana_c3: {
+    effects: [{ op: 'stunWoundedAndAdd', cid: 'x_anohana_1' }]
+  },
+
+  /* ================= 凉宫春日的忧郁 · SOS团 ================= */
+
+  // 古河：隐匿；进墓地弃 1，己方回合再 +1 AP
+  x_haruhi_1: {
+    effects: {
+      onGrave: [
+        { op: 'discardRandom', value: 1 },
+        { op: 'gainAp', value: 1, cond: { ownTurn: true } }
+      ]
+    }
+  },
+  // 朝比奈实久瑠：部署时相邻 +15/+15
+  x_haruhi_2: { effects: { onDeploy: [{ op: 'buff', atk: 15, hp: 15, target: 'sourceAdjacent' }] } },
+  // 刀锋女王：击杀抽 2
+  x_haruhi_3: { effects: { onKill: [{ op: 'draw', value: 2 }] } },
+  // 阿虚：消灭 1 张己方单位，召回实玖瑠/刀锋女王，抽 1
+  x_haruhi_4: {
+    effects: {
+      onDeploy: [
+        { op: 'destroyOwnOther' },
+        { op: 'recallNamed', cids: ['x_haruhi_2', 'x_haruhi_3'], from: 'grave', value: 1 },
+        { op: 'recallNamed', cids: ['x_haruhi_2', 'x_haruhi_3'], from: 'discard', value: 1 },
+        { op: 'draw', value: 1 }
+      ]
+    }
+  },
+  // 长门有希：部署消灭 1 张己方单位，召回长门有希或 2 张刀锋女王
+  x_haruhi_5: {
+    effects: {
+      onDeploy: [
+        { op: 'destroyOwnOther' },
+        { op: 'recallNamed', cids: ['x_haruhi_5'], from: 'grave', value: 1 },
+        { op: 'addCard', cid: 'x_haruhi_3', to: 'hand', value: 2 }
+      ]
+    }
+  },
+  // 凉宫春日：部署时立即触发 1 张己方单位的部署效果
+  x_haruhi_6: { effects: { onDeploy: [{ op: 'triggerRandomAllyDeploy' }] } },
+  // 吐槽：消灭 1 张己方单位，从墓地召回 1 张，抽 1
+  x_haruhi_c1: {
+    target: 'allyUnit',
+    effects: [
+      { op: 'destroy', target: 'chosen' },
+      { op: 'recall', from: 'grave', value: 1 },
+      { op: 'draw', value: 1 }
+    ]
+  },
+  // SOS团：立即触发 1 张单位的部署效果并让它攻击 1 次
+  x_haruhi_c2: { effects: [{ op: 'triggerRandomAllyDeploy', attack: true }] },
+  // 漫无止境的八月
+  x_haruhi_c3: { effects: [{ op: 'endlessAugust', turns: 8 }] },
+
+  /* ================= 漆黑的子弹 · 民警 ================= */
+
+  // 原肠生物：消灭己方 1 张，免费部署 1 张，抽 1
+  x_blackbullet_1: {
+    effects: {
+      onDeploy: [
+        { op: 'destroyOwnOther' },
+        { op: 'deployFromHandFree', levelMax: 1 },
+        { op: 'draw', value: 1 }
+      ]
+    }
+  },
+  // 天童木更：双方失去生命 +1；己方阵亡时 -20/-10 且敌方弃 1
+  x_blackbullet_2: {
+    kw: { lifeLossPlus: true },
+    effects: { onAllyDeath: [
+      { op: 'debuff', atk: -20, hp: -10, target: 'self' },
+      { op: 'discardOpponent', value: 1 }
+    ] }
+  },
+  // 蓝原延珠：阵亡时放逐场上或手牌中的 1 张单位
+  x_blackbullet_3: { effects: { onGrave: [{ op: 'exileAnyUnit' }] } },
+  // 斯普朗特：可无视更低等级攻击玩家；阵亡时己方全体 +20/+10（1 回合）
+  x_blackbullet_4: {
+    kw: { bypassLower: true },
+    effects: { onGrave: [{ op: 'buffTemp', atk: 20, hp: 10, turns: 1, target: 'allAllies' }] }
+  },
+  // 蛭子影胤：消灭己方 1 张，召回蛭子小比奈
+  x_blackbullet_5: {
+    effects: { onDeploy: [
+      { op: 'destroyOwnOther' },
+      { op: 'recallNamed', cids: ['x_blackbullet_7'], from: 'grave', value: 1 }
+    ] }
+  },
+  // 里见莲：在手牌时己方每阵亡 1 张 +20/+10，≥3 张闪击
+  x_blackbullet_6: {
+    kw: { handBuffOnAllyDeath: 20, handBuffHp: 10, handSwiftAt3: true }
+  },
+  // 蛭子小比奈：阵亡时 +1 AP
+  x_blackbullet_7: { effects: { onGrave: [{ op: 'gainAp', value: 1 }] } },
+  // 突围：放逐敌方 1 张，若没有则己方全体 +20/+10
+  x_blackbullet_c1: { effects: [{ op: 'exileAnyOrBuff', atk: 20, hp: 10 }] },
+  // 腐蚀：30 伤害，若消灭则敌方 -2 生命、弃 2
+  x_blackbullet_c2: {
+    target: 'unit',
+    effects: [{ op: 'damageKillPunish', value: 30, life: 2, discard: 2, target: 'chosen' }]
+  },
+  // 单刀直入：消灭双方各 1 张；每用 1 次消耗 +1
+  x_blackbullet_c3: {
+    costPerUse: 1,
+    effects: [{ op: 'tradeDestroy' }]
+  },
+
+  /* ================= NOeSIS · 人偶 ================= */
+
+  // 遥：进墓地拿 1 张人偶
+  x_noesis_1: { effects: { onGrave: [{ op: 'addCard', cid: 'x_noesis_6', to: 'hand', value: 1 }] } },
+  // 由羽：回合结束双方各 1 张进墓地，己方拿 2 人偶
+  x_noesis_2: {
+    effects: { onTurnEnd: [
+      { op: 'millBothDrawBoth', value: 1 },
+      { op: 'addCard', cid: 'x_noesis_6', to: 'hand', value: 2 }
+    ] }
+  },
+  // 时雨：受伤时相邻 +10/+10 并修复
+  x_noesis_3: {
+    effects: { onDamaged: [
+      { op: 'buff', atk: 10, hp: 10, target: 'sourceAdjacent' },
+      { op: 'healFull', target: 'sourceAdjacent' }
+    ] }
+  },
+  // 小夜美：受伤压制 1 张；攻击前弃手牌每张 +30
+  x_noesis_4: {
+    kw: { handFuel: true, handFuelMax: 2 },
+    effects: { onDamaged: [{ op: 'suppress', value: 1, target: 'enemyUnitRandom' }] }
+  },
+  // 鹰白千夜：部署弃 2 张手牌，每张让 1 张单位耐久 -1；阵亡召回鹰白一夜
+  x_noesis_5: {
+    effects: {
+      onDeploy: [
+        { op: 'millSelf', value: 2 },
+        { op: 'durMinus', value: 2, target: 'enemyUnitRandom' }
+      ],
+      onGrave: [{ op: 'recallNamed', cids: ['x_noesis_8'], from: 'grave', value: 1 }]
+    }
+  },
+  // 人偶：装置；进墓地抽 1，10 伤害换 1 生命，否则失去 1
+  x_noesis_6: {
+    kw: { device: true },
+    effects: { onGrave: [{ op: 'dollEffect' }] }
+  },
+  // 那由多：部署弃 2 张手牌，每张 +10/+10 抽 1；进墓地/受伤给友方 +10/+10
+  x_noesis_7: {
+    effects: {
+      onDeploy: [{ op: 'handFuelBuff', value: 2 }],
+      onGrave: [{ op: 'buff', atk: 10, hp: 10, target: 'allyRandom' }],
+      onDamaged: [{ op: 'buff', atk: 10, hp: 10, target: 'allyRandom' }]
+    }
+  },
+  // 鹰白一夜：回合结束双方 3 张进墓地、己方拿 6 人偶；亡计除外 25 张召回千夜
+  x_noesis_8: {
+    effects: {
+      onTurnEnd: [
+        { op: 'millBothDrawBoth', value: 3 },
+        { op: 'addCard', cid: 'x_noesis_6', to: 'hand', value: 6 }
+      ],
+      onDeath: [{ op: 'deathrattleRecall', cost: 25, cid: 'x_noesis_5' }]
+    }
+  },
+  // 红皮书：失去 2 生命，拿 2 张人偶，此前每用 1 次再多 2 张
+  x_noesis_c1: { effects: [{ op: 'redBook', cid: 'x_noesis_6' }] },
+  // 屠杀：弃 3 张手牌，每张全场 30；每阵亡 1 张生命 +1、拿 2 人偶
+  x_noesis_c2: { effects: [{ op: 'massacre', value: 3, cid: 'x_noesis_6' }] },
+  // 追杀：8 张那由多进弃牌区
+  x_noesis_c3: { effects: [{ op: 'addCard', cid: 'x_noesis_7', to: 'discard', value: 8 }] },
+
+  /* ================= 少女终末旅行 · 终末 ================= */
+
+  // 废墟：亡计双方下回合开始时失去 1 点行动点
+  x_shoujoend_1: { effects: { onDeath: [{ op: 'apDebt', side: 'both', value: 1 }] } },
+  // 自动机械：双方回合结束抽 1 弃 1；亡计加废墟并双方各弃 2
+  x_shoujoend_2: {
+    effects: {
+      onTurnEnd: [
+        { op: 'drawBoth', value: 1 },
+        { op: 'discardBoth', value: 1 }
+      ],
+      onDeath: [
+        { op: 'addCard', cid: 'x_shoujoend_1', to: 'discard', value: 1 },
+        { op: 'discardBoth', value: 2 }
+      ]
+    }
+  },
+  // 神明：己方每发动 1 次亡计，双方弃牌区顶进墓地；回合结束 ≥4 次拿 1 张神明
+  x_shoujoend_3: {
+    effects: {
+      onDeathrattle: [{ op: 'millTopDiscardToGrave', side: 'both', value: 1 }],
+      onTurnEnd: [{ op: 'addCard', cid: 'x_shoujoend_3', to: 'hand', value: 1, cond: { deathrattleCountAtLeast: 4 } }]
+    }
+  },
+  // 千都：部署后敌方全体耐久 -1；亡计按本回合失去的行动点让敌方弃 2
+  x_shoujoend_4: {
+    effects: {
+      onDeploy: [{ op: 'durMinus', value: 1, target: 'allEnemyUnits' }],
+      onDeath: [{ op: 'apSpentPunish', mode: 'discard', value: 2 }]
+    }
+  },
+  // 尤莉：部署后耐久 ≤2 的单位进弃牌区；亡计按失去的行动点削耐久
+  x_shoujoend_5: {
+    effects: {
+      onDeploy: [{ op: 'destroyLowDur', value: 2 }],
+      onDeath: [{ op: 'apSpentPunish', mode: 'dur' }]
+    }
+  },
+  // 大雪：双方回合开始失去 1 点行动点；亡计加 4 张废墟
+  x_shoujoend_6: {
+    kw: { apDrainBoth: true },
+    effects: { onDeath: [{ op: 'addCard', cid: 'x_shoujoend_1', to: 'discard', value: 4 }] }
+  },
+  // 回忆：触发场上所有己方亡计，再从弃牌区拿 1 张单位
+  x_shoujoend_c1: {
+    effects: [
+      { op: 'triggerAllDeathrattle' },
+      { op: 'recall', from: 'discard', value: 1 }
+    ]
+  },
+  // 都市：4 张废墟进弃牌区，双方下回合 -2 AP
+  x_shoujoend_c2: {
+    effects: [
+      { op: 'addCard', cid: 'x_shoujoend_1', to: 'discard', value: 4 },
+      { op: 'apDebt', side: 'both', value: 2 }
+    ]
+  },
+  // 终末：双方把牌弃到只剩 2 张
+  x_shoujoend_c3: { effects: [{ op: 'discardToHandSize', side: 'both', value: 2 }] },
+
+  /* ================= 摇曳百合 · 娱乐部 ================= */
+
+  // 池田千岁：敌方单位返回时改为回牌库顶
+  x_yuruyuri_1: { kw: { bounceToDeck: true } },
+  // 吉川千夏：离场时相邻 +10/+10，抽 1
+  x_yuruyuri_2: {
+    effects: { onLeaveField: [
+      { op: 'buff', atk: 10, hp: 10, target: 'sourceAdjacent' },
+      { op: 'draw', value: 1 }
+    ] }
+  },
+  // 岁纳京子：部署返回 1 张 ≤Ⅱ；若是己方 +10/+10 并获得闪击
+  x_yuruyuri_3: {
+    effects: { onDeploy: [{ op: 'bounceAuto', maxLevel: 2, allyAtk: 10, allyHp: 10, allySwift: true }] }
+  },
+  // 杉浦绫乃：双方每有 1 张被返回，手牌中 +10/+10；离场敌方返回 1 张手牌
+  x_yuruyuri_4: {
+    kw: { handBuffOnReturn: 10 },
+    effects: { onLeaveField: [{ op: 'bounceEnemyHand' }] }
+  },
+  // 船见结衣：部署返回 1 张；若是己方 +35/+35 抽 1
+  x_yuruyuri_5: {
+    effects: { onDeploy: [{ op: 'bounceAuto', allyAtk: 35, allyHp: 35, draw: 1 }] }
+  },
+  // 赤座灯里：击杀让敌方返回 1 张手牌
+  x_yuruyuri_6: { effects: { onKill: [{ op: 'bounceEnemyOne' }] } },
+  // 阿卡林！：返回 2 张敌方；己方没有单位时抽 2
+  x_yuruyuri_c1: { effects: [{ op: 'bounceEnemyOrDraw', value: 2 }] },
+  // 大混战！：返回所有 ≤Ⅲ 的单位，每返回 1 张给 1 张单位 +10/+10
+  x_yuruyuri_c2: { effects: [{ op: 'bounceAllAtMost', maxLevel: 3, buff: 10 }] },
+  // 娱乐部！：返回 1 张单位，敌方下 2 回合无法抽牌
+  x_yuruyuri_c3: { effects: [{ op: 'bounceAndBlockDraw', value: 2 }] },
+
+  /* ================= 夏洛特 · 星之海学园 ================= */
+
+  // 乙坂步未：弃掉时手牌 ≤6 给 1 张单位 +10/+10，否则再弃 1
+  x_charlotte_1: { effects: { onDiscard: [{ op: 'discardStepBuff', hand: 6 }] } },
+  // 乙坂隼翼：弃掉时抽到 6；部署弃 1 压制 1
+  x_charlotte_2: {
+    effects: {
+      onDiscard: [{ op: 'drawTo', value: 6 }],
+      onDeploy: [
+        { op: 'discardRandom', value: 1 },
+        { op: 'suppress', value: 1, target: 'enemyUnitRandom' }
+      ]
+    }
+  },
+  // 黑羽美砂：击杀弃 2；手牌 ≤6 时 +10/+10
+  x_charlotte_3: {
+    aura: [{ scope: 'self', atk: 10, hp: 10, cond: { handAtMost: 6 } }],
+    effects: { onKill: [{ op: 'discardOpponent', value: 2 }] }
+  },
+  // 友利奈绪：弃 2，放逐敌方 ≤Ⅱ，否则 +20/+20；手牌 ≤6 再 +30/+10 可攻击 2 次
+  x_charlotte_4: { effects: { onDeploy: [{ op: 'naoDeploy' }] } },
+  // 乙坂有宇：部署复制敌方装置并弃光手牌；弃掉时打 25 或敌方 -1 生命
+  x_charlotte_5: {
+    effects: {
+      onDeploy: [
+        { op: 'copyEnemyDevices' },
+        { op: 'discardAllHand' }
+      ],
+      onDiscard: [{ op: 'yuuDiscard', value: 25 }]
+    }
+  },
+  // 夺取：弃 1，压制 1 张，复制敌方装置
+  x_charlotte_c1: {
+    target: 'unit',
+    effects: [
+      { op: 'discardRandom', value: 1 },
+      { op: 'suppress', value: 1, target: 'chosen' },
+      { op: 'copyEnemyDevices' }
+    ]
+  },
+  // 星之海学园：双方弃光手牌抽 6，放逐敌方 ≤Ⅱ，否则己方 +10/+10
+  x_charlotte_c2: { effects: [{ op: 'starAcademy', draw: 6 }] },
+  // Charlotte：放逐所有敌方单位，下回合 +1 AP
+  x_charlotte_c3: {
+    effects: [
+      { op: 'exileAllEnemy' },
+      { op: 'nextTurnAp', value: 1 }
+    ]
+  },
+
+  /* ================= 中二病也要谈恋爱 · 中二 ================= */
+
+  // 一色诚：除外时给友方 +1 攻击次数，抽 1
+  x_chuunibyou_1: {
+    effects: { onExile: [
+      { op: 'extraAttack', value: 1, target: 'allyRandom' },
+      { op: 'draw', value: 1 }
+    ] }
+  },
+  // 小鸟游十花：己方除外效果触发 2 次；无法被除外
+  x_chuunibyou_2: { kw: { doubleExile: true, noExile: true } },
+  // 五月七日茴香：部署遏制 1 张；除外时给 1 张单位 +20/+20
+  x_chuunibyou_3: {
+    effects: {
+      onDeploy: [{ op: 'suppress', value: 1, target: 'enemyUnitRandom' }],
+      onExile: [{ op: 'buff', atk: 20, hp: 20, target: 'allyRandom' }]
+    }
+  },
+  // 丹生谷森夏：部署耐久 -1；己方每除外 1 张抽 1
+  x_chuunibyou_4: {
+    effects: {
+      onDeploy: [{ op: 'durMinus', value: 1, target: 'enemyUnitRandom' }],
+      onOwnExile: [{ op: 'draw', value: 1 }]
+    }
+  },
+  // 凸守早苗：部署拿 1 张妄想；除外时拿 2 张
+  x_chuunibyou_5: {
+    effects: {
+      onDeploy: [{ op: 'addCard', cid: 'x_chuunibyou_ct1', to: 'hand', value: 1 }],
+      onExile: [{ op: 'addCard', cid: 'x_chuunibyou_ct1', to: 'hand', value: 2 }]
+    }
+  },
+  // 富樫勇太：部署除外弃牌区顶，己方全体 +15/+15（1 回合）；除外时敌方全体 25
+  x_chuunibyou_6: {
+    effects: {
+      onDeploy: [
+        { op: 'exileTopDiscard', value: 1 },
+        { op: 'buffTemp', atk: 15, hp: 15, turns: 1, target: 'allAllies' }
+      ],
+      onExile: [{ op: 'damage', value: 25, target: 'allEnemyUnits' }]
+    }
+  },
+  // 小鸟游六花：部署除外弃牌区顶并按等级拿妄想；己方 0 费指令触发 2 次
+  x_chuunibyou_7: {
+    kw: { doubleZeroCommand: true },
+    effects: { onDeploy: [{ op: 'exileTopDiscard', value: 1, vision: 'x_chuunibyou_ct1' }] }
+  },
+  // 邪王真眼：除外弃牌区顶，按等级拿妄想；Ⅴ 在场时 -1 消耗
+  x_chuunibyou_c1: {
+    costIf: { level: 5, cost: 0 },
+    effects: [{ op: 'exileTopDiscard', value: 1, vision: 'x_chuunibyou_ct1' }]
+  },
+  // 漆黑烈焰使：除外墓地，每 2 张抽 1 并打 25
+  x_chuunibyou_c2: { effects: [{ op: 'exileGravePunish', value: 2 }] },
+  // 不可视境界线：召回 1 张被除外的单位，下回合结束除外；敌方下回合 -2 AP
+  x_chuunibyou_c3: {
+    effects: [
+      { op: 'recallExiledTemp' },
+      { op: 'apDebt', side: 'foe', value: 2 }
+    ]
+  },
+  // 妄想：一次性 +15/+15（1 回合）
+  x_chuunibyou_ct1: {
+    once: true,
+    target: 'allyUnit',
+    effects: [{ op: 'buffTemp', atk: 15, hp: 15, turns: 1, target: 'chosen' }]
+  },
+
+  /* ================= Little Busters · 棒球部 ================= */
+
+  // 男主：己方单位阵亡或除外时，加 1 张消逝进弃牌区
+  x_littlebusters_1: {
+    effects: {
+      onAllyDeath: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 1 }],
+      onOwnExile: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 1 }]
+    }
+  },
+  // 黄毛：装备血量给更高等级单位，+10 防御并修复
+  x_littlebusters_2: {
+    kw: { equip: true, equipMinLevel: 3, equipDefense: 10, equipRepair: true }
+  },
+  // 紫毛：装备攻击给更高等级单位，目标耐久 -1 并迅速
+  x_littlebusters_3: {
+    kw: { equip: true, equipMinLevel: 3, equipSwift: true }
+  },
+  // 大姐头：具有装备时 +20/+20；部署弃掉所有指令，抽 1
+  x_littlebusters_4: {
+    aura: [{ scope: 'self', atk: 20, hp: 20, cond: { hasEquip: true } }],
+    effects: { onDeploy: [
+      { op: 'discardCommands' },
+      { op: 'draw', value: 1 }
+    ] }
+  },
+  // 蓝毛1：部署加 2 张消逝；除外时加 1 张蓝毛2
+  x_littlebusters_5: {
+    effects: {
+      onDeploy: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 2 }],
+      onExile: [{ op: 'addCard', cid: 'x_littlebusters_9', to: 'discard', value: 1 }]
+    }
+  },
+  // 库洛：己方指令伤害 +10；己方每除外 1 张 +10/+10
+  x_littlebusters_6: {
+    kw: { commandDamageBonus: 10 },
+    effects: {
+      onDeploy: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 1 }],
+      onOwnExile: [{ op: 'buff', atk: 10, hp: 10, target: 'self' }]
+    }
+  },
+  // 女主：具有装备时己方全体 +20/+20；部署洗弃牌区回牌库抽 4，获得幻象
+  x_littlebusters_7: {
+    aura: [{ scope: 'allAlly', atk: 20, hp: 20, cond: { hasEquip: true } }],
+    effects: { onDeploy: [{ op: 'shuffleDiscardDraw', value: 4, phantasm: true }] }
+  },
+  // 沙耶：己方每阵亡/除外加 2 张消逝；部署洗回抽 8，获得幻象
+  x_littlebusters_8: {
+    effects: {
+      onAllyDeath: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 2 }],
+      onOwnExile: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 2 }],
+      onDeploy: [{ op: 'shuffleDiscardDraw', value: 8, phantasm: true }]
+    }
+  },
+  // 蓝毛2：部署洗回抽 4 获得幻象；除外时加 1 张蓝毛1
+  x_littlebusters_9: {
+    effects: {
+      onDeploy: [{ op: 'shuffleDiscardDraw', value: 4, phantasm: true }],
+      onExile: [{ op: 'addCard', cid: 'x_littlebusters_5', to: 'discard', value: 1 }]
+    }
+  },
+  // 风流云散：洗回抽 4 获得幻象；除外时回到牌库顶
+  x_littlebusters_c1: {
+    once: true,
+    effects: [{ op: 'shuffleDiscardDraw', value: 4, phantasm: true }],
+    exileEffects: [{ op: 'addCard', cid: 'x_littlebusters_c1', to: 'deckTop', value: 1 }]
+  },
+  // 未染其蓝：抽 1；除外时加 2 张消逝和 1 张自己
+  x_littlebusters_c2: {
+    once: true,
+    effects: [{ op: 'draw', value: 1 }],
+    exileEffects: [
+      { op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 2 },
+      { op: 'addCard', cid: 'x_littlebusters_c2', to: 'discard', value: 1 }
+    ]
+  },
+  // 五十海里的天空：无法被除外；除外手牌，每张己方全体 +10/+10 抽 1
+  x_littlebusters_c3: {
+    effects: [{ op: 'exileAllHandBuff', atk: 10, hp: 10, draw: 1 }]
+  },
+  // 消逝：一次性；除外时打 20 或敌方 -1 生命；幻象
+  x_littlebusters_ct1: {
+    once: true,
+    kw: { phantasm: true },
+    effects: [],
+    exileEffects: [
+      { op: 'damage', value: 20, target: 'enemyUnitRandom' },
+      { op: 'damagePlayerIfEmpty', value: 1 }
+    ]
+  },
+
+  /* ================= 少女歌剧 · Starlight ================= */
+
+  // 长颈鹿：部署时己方有 ≥Ⅳ 则 +1 AP，否则弃 1
+  x_revuestar_1: {
+    effects: { onDeploy: [
+      { op: 'gainAp', value: 1, cond: { hasLevelAtLeast: 4 } },
+      { op: 'discardRandom', value: 1, cond: { notHasLevelAtLeast: 4 } }
+    ] }
+  },
+  // 露崎真昼：部署抽 2
+  x_revuestar_2: { effects: { onDeploy: [{ op: 'draw', value: 2 }] } },
+  // 星见纯那：冲击返回己方 1 张，+1 AP，下一张部署闪击
+  x_revuestar_3: { effects: { onAttack: [{ op: 'bounceAllyApSwift' }] } },
+  // 克洛：部署压制等级更高的单位；冲击对相邻 20
+  x_revuestar_4: {
+    effects: {
+      onDeploy: [{ op: 'suppressHigherEnemy', value: 1 }],
+      onAttack: [{ op: 'damageAdjacent', value: 20 }]
+    }
+  },
+  // 大场奈奈：离场 +1 AP，下回合 -1 AP
+  x_revuestar_5: {
+    effects: { onLeaveField: [
+      { op: 'gainAp', value: 1 },
+      { op: 'apDebt', side: 'self', value: 1 }
+    ] }
+  },
+  // 天堂真矢：部署眩晕等级更低的单位；冲击对其 60
+  x_revuestar_6: {
+    effects: {
+      onDeploy: [{ op: 'stunLowerEnemy', value: 1 }],
+      onAttack: [{ op: 'damage', value: 60, target: 'attackTarget' }]
+    }
+  },
+  // 爱城华恋：冲击让 1 张友方立即攻击，然后返回手牌
+  x_revuestar_7: { effects: { onAttack: [{ op: 'allyAttackThenBounce' }] } },
+  // 神乐光：离场后拿 1 张爱城华恋；冲击恢复 1 张友方冲击并立即攻击
+  x_revuestar_8: {
+    effects: {
+      onLeaveField: [{ op: 'addNamedAlly', cid: 'x_revuestar_7' }],
+      onAttack: [{ op: 'allyImpactAttack' }]
+    }
+  },
+  // 闪耀：+30/+30（1 回合），唯一最高等级改为 +60/+60
+  x_revuestar_c1: {
+    target: 'allyUnit',
+    effects: [{ op: 'buffTempSole', value: 30, soleValue: 60, target: 'chosen' }]
+  },
+  // Starlight：返回 2 张己方单位，获得 4 点行动点
+  x_revuestar_c2: { effects: [{ op: 'bounceOwnGainAp', value: 2, ap: 4 }] },
+  // 无法预测的命运之舞台：洗 1 张爱城华恋进牌库，东京塔进弃牌区
+  x_revuestar_c3: {
+    effects: [
+      { op: 'shuffleCardIn', cid: 'x_revuestar_7' },
+      { op: 'addCard', cid: 'x_revuestar_ct1', to: 'discard', value: 1 }
+    ]
+  },
+  // 东京塔：120 伤害，若没有敌方单位则 -5 生命；每个 ≥Ⅴ 单位 +1 AP
+  x_revuestar_ct1: {
+    once: true,
+    target: 'unit',
+    effects: [
+      { op: 'damage', value: 120, target: 'chosen' },
+      { op: 'damagePlayerIfEmpty', value: 5 },
+      { op: 'apPerLevel5' }
+    ]
   }
+
 };
 
-/* 已经接线完成、可以去掉“实验”标记的卡组 */
-const readyDecks = ['kessoku', 'mayfly', 'another', 'blackrock', 'higurashi', 'keion', 'gqux', 'blacksouls2'];
+/* 已经接线完成、可以去掉“实验”标记的卡组（现在 19 套扩展卡组全部接线） */
+const readyDecks = [
+  'kessoku', 'mayfly', 'another', 'blackrock', 'higurashi', 'keion', 'gqux', 'blacksouls2',
+  'starter', 'anohana', 'haruhi', 'blackbullet', 'noesis', 'shoujoend', 'yuruyuri',
+  'charlotte', 'chuunibyou', 'littlebusters', 'revuestar'
+];
 
 /* 卡组说明里显示“哪些机制已生效”，比一句笼统的“实验”更有用 */
 const deckParts = {
@@ -579,7 +1196,18 @@ const deckParts = {
   higurashi: ['御灶神', '受伤触发', '洗牌库成长', '结束回合'],
   keion: ['部署联动', '不占部署槽', '条件迅捷', '延迟加成', '结束回合'],
   gqux: ['装置（不占槽/不攻击）', '装置装备', '耐久损耗', '条件关键词', '结束回合'],
-  blacksouls2: ['装置（不占槽/不攻击）', '耐久损耗触发', '召回装置', '装置伤害加成']
+  blacksouls2: ['装置（不占槽/不攻击）', '耐久损耗触发', '召回装置', '装置伤害加成'],
+  starter: ['白板升变', '返回/伤害指令', '限制解除（不占槽/额外AP）'],
+  anohana: ['修复联动', '亡计', '装置', '受伤触发', '己方伤害免疫'],
+  haruhi: ['隐匿', '相邻加成', '亡计', '召回', '立即触发效果', '漫无止境的八月'],
+  blackbullet: ['异名（近似）', '凋亡', '放逐', '阵亡成长', '无视等级'],
+  noesis: ['人偶装置', '进入墓地触发', '弃手牌加伤', '亡计'],
+  shoujoend: ['亡计', '行动点压制', '耐久削减', '弃牌区→墓地'],
+  yuruyuri: ['返回手牌', '返回牌库顶', '被返回成长', '禁止抽牌'],
+  charlotte: ['弃牌触发', '手牌数条件', '放逐', '复制装置'],
+  chuunibyou: ['除外区', '妄想', '除外双倍', '0 费指令双倍'],
+  littlebusters: ['装备', '消逝', '幻象', '弃牌区洗回'],
+  revuestar: ['冲击', '异名（近似）', '返回/行动点', '眩晕/压制']
 };
 
 module.exports = { units, readyDecks, deckParts };

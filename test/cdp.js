@@ -227,7 +227,7 @@ async function main() {
     if (!code || code.length !== 4) throw new Error('房间码没出来：' + code);
     console.log('房间码', code);
 
-    // 1.5 卡组列表：27 套，实验卡组要能看到分隔与标签
+    // 1.5 卡组列表：27 套，全部转正后不再有“实验”标签
     await sleep(500);
     const deckListInfo = JSON.parse(await evalJs(`(function(){
       const sep=document.querySelector('.deck-sep');
@@ -236,9 +236,8 @@ async function main() {
     })()`));
     console.log('卡组列表', deckListInfo);
     if (deckListInfo.decks !== 27) throw new Error('卡组数量应为 27，实际 ' + deckListInfo.decks);
-    if (!deckListInfo.sep) throw new Error('实验卡组缺少分隔标题');
-    if (deckListInfo.tags !== 11) throw new Error('实验卡组标签应为 11 个，实际 ' + deckListInfo.tags);
-    // 搜索与筛选：搜“轻音”应只剩 1 套，切到“正式”应藏掉实验标签
+    if (deckListInfo.tags !== 0) throw new Error('全部转正后不应再有实验标签，实际 ' + deckListInfo.tags);
+    // 搜索：搜“轻音”应只剩 1 套
     const searchHit = JSON.parse(await evalJs(`(function(){
       const s=document.getElementById('deckSearch');
       s.value='轻音'; s.dispatchEvent(new Event('input',{bubbles:true}));
@@ -248,16 +247,8 @@ async function main() {
     await evalJs(`(function(){
       const s=document.getElementById('deckSearch');
       s.value=''; s.dispatchEvent(new Event('input',{bubbles:true}));
-      document.querySelector('#deckFilters .chip[data-f="formal"]').click();
     })()`);
     await sleep(200);
-    const formalTags = await evalJs(`document.querySelectorAll('#deckList .d-tag').length`);
-    if (formalTags !== 0) throw new Error('筛选正式卡组时不应出现实验标签');
-    await evalJs(`document.querySelector('#deckFilters .chip[data-f="all"]').click()`);
-    await sleep(200);
-    await evalJs(`(function(){const d=document.querySelector('.deck-sep'); if(d) d.scrollIntoView({block:'center'});})()`);
-    await sleep(400);
-    await shot('shot_decklist.png');
     await evalJs(`window.scrollTo(0,0)`);
 
     // 2. Node 玩家加入
