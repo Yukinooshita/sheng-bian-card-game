@@ -341,6 +341,12 @@ html, body {
 }
 .turn-chip.mine { color: #ffd58a; border-color: rgba(232, 180, 90, .45); background: rgba(232, 180, 90, .1); }
 .turn-chip.spec { color: #9fd3ff; border-color: rgba(110, 170, 230, .45); background: rgba(110, 170, 230, .12); }
+.turn-chip.flash { animation: chipFlash 1.25s ease-out; }
+@keyframes chipFlash {
+  0% { box-shadow: 0 0 0 0 rgba(232, 180, 90, .55); transform: scale(1.08); }
+  60% { box-shadow: 0 0 0 8px rgba(232, 180, 90, 0); transform: scale(1); }
+  100% { box-shadow: 0 0 0 0 rgba(232, 180, 90, 0); transform: scale(1); }
+}
 .spec-note { padding: 12px 4px; font-size: 13px; color: var(--muted); }
 .mid-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
@@ -468,6 +474,48 @@ html, body {
   background: rgba(120, 205, 125, .92); color: #08210c;
   font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px;
 }
+/* 手牌“现在能打出”：细绿边，不挡卡面文字 */
+.hand .card.ready {
+  border-color: rgba(120, 205, 125, .62);
+  box-shadow: 0 0 0 1px rgba(120, 205, 125, .22), 0 0 16px rgba(120, 205, 125, .14);
+}
+/* 自己本回合能攻击的单位：静态金边，不用点也知道谁能动 */
+.field .card.can-act {
+  border-color: rgba(232, 180, 90, .65);
+  box-shadow: 0 0 0 1px rgba(232, 180, 90, .25), 0 0 18px rgba(232, 180, 90, .12);
+}
+.field .card.dim { opacity: .38; }
+.btn.armed {
+  border-color: #e8b45a; color: #ffd58a; background: rgba(232, 180, 90, .16);
+  animation: pulse 1.2s infinite;
+}
+/* 伤害 / 回血飘字 */
+.p-life { position: relative; }
+.float-num {
+  position: absolute; left: 50%; top: 42%; z-index: 6;
+  transform: translateX(-50%);
+  font-size: 17px; font-weight: 800; pointer-events: none;
+  text-shadow: 0 2px 6px rgba(0,0,0,.8);
+  animation: floatUp .95s ease-out forwards;
+}
+.float-num.dmg { color: #ff8a80; }
+.float-num.heal { color: #93e6a0; }
+@keyframes floatUp {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.8); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
+}
+/* 单位详情弹层 */
+.unit-info { display: flex; gap: 18px; align-items: flex-start; }
+.unit-info .cd-preview { width: 158px; flex: 0 0 auto; }
+.unit-info .ui-body { flex: 1 1 auto; min-width: 0; }
+.ui-stats { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+.ui-line { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.ui-tags { font-size: 12px; color: #9fd3ff; margin-bottom: 8px; }
+.ui-note { font-size: 12px; color: #ffb3ae; background: rgba(217,83,79,.1); border: 1px solid rgba(217,83,79,.25); border-radius: 8px; padding: 6px 8px; margin-bottom: 8px; }
+.ui-text { font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre-wrap; }
+/* 区域里的卡牌文字 */
+.zone-text { margin-top: 10px; font-size: 12.5px; line-height: 1.6; color: var(--text); border-top: 1px dashed var(--line); padding-top: 10px; }
 .c-stats {
   position: relative; z-index: 1;
   margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end;
@@ -571,14 +619,13 @@ html, body {
 
 /* ---------------- 提示 / 弹层 ---------------- */
 .toast {
-  position: fixed; left: 50%; top: 62px; transform: translateX(-50%) translateY(-10px);
+  position: fixed; left: 50%; top: 8px; transform: translateX(-50%) translateY(-14px);
   background: rgba(20, 26, 34, .96); border: 1px solid var(--line);
   color: var(--text); font-size: 12.5px; padding: 9px 16px; border-radius: 10px;
   opacity: 0; pointer-events: none; transition: .22s; z-index: 50;
-  max-width: 80vw;
+  max-width: min(520px, 72vw);
 }
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-.toast.err { border-color: rgba(217, 83, 79, .55); color: #ffb3ae; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }.toast.err { border-color: rgba(217, 83, 79, .55); color: #ffb3ae; }
 
 .overlay {
   position: fixed; inset: 0; z-index: 60;
@@ -612,8 +659,13 @@ html, body {
   .deck-search { flex: none; width: 100%; }
   .deck-filters { justify-content: space-between; }
   .chip { flex: 1; }
-  .mid-actions { justify-content: stretch; gap: 6px; }
-  .mid-actions .btn { flex: 1 1 40%; }
+  /* 操作条只占一行，横向滑动，别把牌桌往上顶 */
+  .mid-actions { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .mid-actions::-webkit-scrollbar { display: none; }
+  .mid-actions .btn { flex: 0 0 auto; padding: 7px 11px; font-size: 12px; }
+  .unit-info { flex-direction: column; gap: 12px; }
+  .unit-info .cd-preview { width: 118px; }
+  .toast { top: auto; bottom: 12px; max-width: 92vw; }
   .lobby-hero h1 { font-size: 36px; letter-spacing: 8px; }
   .field { gap: 6px; }
   .p-main { gap: 6px; }
