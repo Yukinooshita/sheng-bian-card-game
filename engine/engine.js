@@ -177,6 +177,9 @@ class Game {
         u.defBonus = 0;
         u.dieToDiscard = false;
         u.cmdDiscount = false;
+        u.impactBonus = 0;
+        u.impactVsSuppressed = false;
+        u.counterDraw = false;
         (u.equip || []).forEach((e) => {
           u.atk += e.atk || 0;
           u.hpMax += e.hp || 0;
@@ -196,6 +199,9 @@ class Game {
             if (a.defense) t.defBonus += a.defense;
             if (a.dieToDiscard) t.dieToDiscard = true;
             if (a.cmdDiscount) t.cmdDiscount = true;
+            if (a.impactBonus) t.impactBonus += a.impactBonus;
+            if (a.impactVsSuppressed) t.impactVsSuppressed = true;
+            if (a.counterDraw) t.counterDraw = true;
             if (a.info) t.info = a.info;
           });
         });
@@ -297,6 +303,7 @@ class Game {
       const card = p.hand.splice(i, 1)[0];
       p.discard.push(card.cid);
       this.log(`${p.name} 弃掉 ${CARDS[card.cid].name}。`);
+      this.fireCard(pid, card.cid, 'onDiscard');
     }
   }
 
@@ -361,6 +368,17 @@ class Game {
     if (!opts.ignoreDefense && def) dmg = Math.max(0, dmg - def);
     unit.dmg += dmg;
     unit.hp = unit.hpMax - unit.dmg;
+    // “受到伤害时”触发：同一次伤害只触发一次，且限制递归层数，避免互伤死循环
+    if (dmg > 0 && !unit._dmgFiring && (this._dmgDepth || 0) < 4) {
+      unit._dmgFiring = true;
+      this._dmgDepth = (this._dmgDepth || 0) + 1;
+      try {
+        this.fire(unit, 'onDamaged', { amount: dmg, source: opts.source || null });
+      } finally {
+        this._dmgDepth -= 1;
+        unit._dmgFiring = false;
+      }
+    }
     if (!opts.defer && unit.hp <= 0) this.killUnit(unit, true);
     return dmg;
   }
@@ -467,6 +485,9 @@ class Game {
 
   endTurn(pid) {
     const p = this.me(pid);
+    // “回合结束时”效果（先结算，再处理碎裂/行动点）
+    p.field.forEach((u) => { if (u) this.fire(u, 'onTurnEnd', {}); });
+    this.sweepDead();
     // 碎裂：本回合结束阵亡
     p.field.forEach((u) => {
       if (u && u.doomed) {
@@ -503,6 +524,22 @@ class Game {
       case 'attackTarget': return { units: ctx.attackTarget && !ctx.attackTarget.dead ? [ctx.attackTarget] : [] };
       case 'allEnemyUnits': return { units: foe.field.filter(Boolean) };
       case 'allAllies': return { units: me.field.filter(Boolean) };
+      // 双方场上所有单位（“场上所有单位”类效果）
+      case 'allUnits': return { units: me.field.concat(foe.field).filter(Boolean) };
+      // 效果来源自己左右相邻的己方单位
+      case 'sourceAdjacent': {
+        if (!source || !source.uid) return { units: [] };
+        const idx = me.field.findIndex((u) => u === source);
+        if (idx < 0) return { units: [] };
+        return { units: [me.field[idx - 1], me.field[idx + 1]].filter((u) => u && u !== source) };
+      }
+      // 己方等级刚好等于 N 的单位（N 写在 e.level）
+      case 'allyLevelExactly': return { units: me.field.filter((u) => u && u.level === (e && e.level)) };
+      // 己方随机一个单位
+      case 'allyRandom': {
+        const list = me.field.filter(Boolean);
+        return { units: list.length ? [list[Math.floor(Math.random() * list.length)]] : [] };
+      }
       // 己方等级 ≥ N 的单位（N 写在 e.level）
       case 'allyLevelAtLeast': return { units: me.field.filter((u) => u && u.level >= ((e && e.level) || 4)) };
       case 'enemyUnitRandom': {
@@ -530,12 +567,16 @@ class Game {
     const p = this.me(pid);
     const all = p.field.filter(Boolean);
     if (c.sole) return this.soleAll || all.length === 1;
+    if (c.notSole) return !(this.soleAll || all.length === 1);
+    if (c.handAtMost != null) return this.me(pid).hand.length <= c.handAtMost;
+    if (c.handAtLeast != null) return this.me(pid).hand.length >= c.handAtLeast;
     if (c.minTotalUnits) {
       const total = ['P1', 'P2'].reduce((n, q) => n + this.me(q).field.filter(Boolean).length, 0);
       return total >= c.minTotalUnits;
     }
     if (c.ownAtLeast) return all.length >= c.ownAtLeast;
     if (c.hasLevelAtLeast) return all.some((u) => u.level >= c.hasLevelAtLeast);
+    if (c.notHasLevelAtLeast) return !all.some((u) => u.level >= c.notHasLevelAtLeast);
     // “己方唯一最高等级”：自己等级严格高于其它己方单位
     if (c.soleHighest) {
       if (!source || !source.uid) return false;
@@ -561,6 +602,11 @@ class Game {
           let v = e.value;
           if (e.woundedValue && u.hp < u.hpMax) v = e.woundedValue;
           if (e.soleValue && this.isSoleOnField(u)) v = e.soleValue;
+          // 冲击加成：己方光环（如“己方冲击伤害+10”）与“压制单位受冲击伤害+100%”
+          if (ctx.impact && e.target === 'attackTarget') {
+            v = (Number(v) || 0) + (ctx.impactBonus || 0);
+            if (ctx.impactMult && ctx.impactMult !== 1) v = v * ctx.impactMult;
+          }
           this.damageUnit(u, v, { ignoreDefense: true, defer: true });
         });
         this.sweepDead();
@@ -859,6 +905,190 @@ class Game {
         }
         break;
       }
+      // 给关键词加数值（防御 +10、反击 +20 这类），可叠加
+      case 'kwAdd': {
+        t.units.forEach((u) => {
+          u.kw[e.key] = (Number(u.kw[e.key]) || 0) + (Number(e.value) || 0);
+        });
+        this.recalcAll();
+        this.log(`${e.key === 'defense' ? '防御' : (e.key === 'counter' ? '反击' : e.key)} ${e.value >= 0 ? '+' : ''}${e.value}。`);
+        break;
+      }
+      // 耐久 -N（归零按凋亡规则进阵亡区/弃牌区）
+      case 'durMinus': {
+        t.units.forEach((u) => {
+          u.dur -= Number(e.value) || 1;
+          this.log(`${u.name} 耐久 -${e.value || 1}（剩 ${u.dur}）。`);
+          if (u.dur <= 0) this.killUnit(u, !!u.kw.wither);
+        });
+        break;
+      }
+      // 随机一个敌方单位耐久 -1，并压制它左右相邻的敌方单位
+      case 'drainSuppressAdjacent': {
+        const fp = this.foe(pid);
+        const list = fp.field.filter(Boolean);
+        if (!list.length) { this.log('敌方场上没有单位。'); break; }
+        const one = list[Math.floor(Math.random() * list.length)];
+        const idx = fp.field.findIndex((u) => u === one);
+        one.dur -= 1;
+        this.log(`${one.name} 耐久 -1（剩 ${one.dur}）。`);
+        if (one.dur <= 0) this.killUnit(one, !!one.kw.wither);
+        [fp.field[idx - 1], fp.field[idx + 1]].filter((u) => u && !u.dead).forEach((u) => {
+          if (u.kw && u.kw.unsuppressible) return;
+          u.suppress = Math.min(2, (u.suppress || 0) + 1);
+          u.suppressTurns = 1;
+          this.log(`${u.name} 的相邻单位被压制。`);
+        });
+        break;
+      }
+      // 从墓地/弃牌区召回（默认回手牌）
+      case 'recall': {
+        const p = this.me(pid);
+        const zone = e.from === 'discard' ? p.discard : p.grave;
+        const pool = [];
+        zone.forEach((cid, i) => {
+          const d = CARDS[cid];
+          if (!d || d.type !== 'unit') return;
+          if (e.levelMax && d.level > e.levelMax) return;
+          pool.push({ cid, i });
+        });
+        if (!pool.length) { this.log('没有可以召回的卡牌。'); break; }
+        for (let k = 0; k < (e.value || 1) && pool.length; k++) {
+          const pick = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+          const at = zone.indexOf(pick.cid);
+          if (at < 0) continue;
+          zone.splice(at, 1);
+          p.hand.push({ cid: pick.cid, uses: 0 });
+          this.log(`${p.name} 从${e.from === 'discard' ? '弃牌区' : '阵亡区'}召回 ${CARDS[pick.cid].name}。`);
+        }
+        break;
+      }
+      // 把指定卡放到某个区域（手牌/弃牌区/阵亡区/牌库顶）
+      case 'addCard': {
+        const sides = e.side === 'both' ? ['P1', 'P2'] : (e.side === 'foe' ? [otherOf(pid)] : [pid]);
+        sides.forEach((q) => {
+          const qp = this.me(q);
+          for (let k = 0; k < (e.value || 1); k++) {
+            if (e.to === 'discard') qp.discard.push(e.cid);
+            else if (e.to === 'grave') qp.grave.push(e.cid);
+            else if (e.to === 'deckTop') qp.deck.push(e.cid);
+            else qp.hand.push({ cid: e.cid, uses: 0 });
+          }
+          this.log(`${qp.name} 获得 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}（${e.to === 'discard' ? '弃牌区' : e.to === 'grave' ? '阵亡区' : e.to === 'deckTop' ? '牌库顶' : '手牌'}）。`);
+        });
+        break;
+      }
+      // 对手随机弃 N 张，进阵亡区
+      case 'discardToGraveFoe': {
+        const fp = this.foe(pid);
+        for (let k = 0; k < (e.value || 1); k++) {
+          if (!fp.hand.length) break;
+          const i = Math.floor(Math.random() * fp.hand.length);
+          const card = fp.hand.splice(i, 1)[0];
+          fp.grave.push(card.cid);
+          this.log(`${fp.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
+        }
+        break;
+      }
+      // 双方各抽 N 张
+      case 'drawBoth': {
+        this.draw(pid, e.value || 1, '效果');
+        this.draw(otherOf(pid), e.value || 1, '效果');
+        break;
+      }
+      // 随机弹回 1 个敌方单位，其主人抽 N 张
+      case 'bounceEnemyDraw': {
+        const fp = this.foe(pid);
+        const list = fp.field.filter(Boolean);
+        if (!list.length) { this.log('敌方场上没有单位。'); break; }
+        const one = list[Math.floor(Math.random() * list.length)];
+        const idx = fp.field.findIndex((u) => u === one);
+        fp.field[idx] = null;
+        fp.hand.push({ cid: one.cardId, uses: 0 });
+        one.dead = true;
+        this.log(`${one.name} 被返回手牌，${fp.name} 抽 ${e.value || 2} 张。`);
+        this.draw(fp.id, e.value || 2, '单位被返回');
+        this.recalcAll();
+        break;
+      }
+      // 场上等级总和更低的一方失去生命
+      case 'lowerFieldLevelLoseLife': {
+        const sum = (q) => this.me(q).field.filter(Boolean).reduce((n, u) => n + u.level, 0);
+        const a = sum('P1');
+        const b = sum('P2');
+        if (a === b) { this.log('双方场上等级总和相同，不结算。'); break; }
+        const lose = a < b ? 'P1' : 'P2';
+        this.damagePlayer(lose, e.value || 1, source);
+        break;
+      }
+      // 消灭所有被压制/遏制的单位（默认双方）
+      case 'destroySuppressed': {
+        ['P1', 'P2'].forEach((q) => {
+          this.me(q).field.filter(Boolean).forEach((u) => {
+            if ((u.suppress || 0) > 0) this.killUnit(u, true);
+          });
+        });
+        break;
+      }
+      // 除外 N 张手牌，抽 N 张，获得等于其等级之和的行动点
+      case 'exileHandDrawAp': {
+        const p = this.me(pid);
+        let lv = 0;
+        for (let k = 0; k < (e.value || 2); k++) {
+          if (!p.hand.length) break;
+          const i = Math.floor(Math.random() * p.hand.length);
+          const card = p.hand.splice(i, 1)[0];
+          p.exile.push(card.cid);
+          lv += CARDS[card.cid].level || 0;
+          this.fireCard(pid, card.cid, 'onExile');
+          this.log(`${p.name} 除外 ${CARDS[card.cid].name}。`);
+        }
+        this.draw(pid, e.value || 2, '效果');
+        if (lv > 0) {
+          p.ap += lv;
+          this.log(`${p.name} 获得 ${lv} 点行动点。`);
+        }
+        break;
+      }
+      // 攻击力 += 自身反击 + 防御（不登校）
+      case 'atkFromCounterDefense': {
+        t.units.forEach((u) => {
+          const add = (u.kw.counter || 0) + (u.kw.defense || 0);
+          if (add > 0) {
+            u.atkMod += this.r5(add);
+            this.log(`${u.name} 获得相当于反击+防御的 ${this.r5(add)} 攻击。`);
+          }
+        });
+        this.recalcAll();
+        break;
+      }
+      // 恢复冲击与攻击次数
+      case 'resetImpact': {
+        t.units.forEach((u) => {
+          u.impactUsed = false;
+          u.attacksLeft = u.maxAttacks;
+          u.tapped = false;
+          this.log(`${u.name} 的攻击次数与冲击已恢复。`);
+        });
+        break;
+      }
+      // 双方各将 N 张手牌放入阵亡区，再各抽 N 张
+      case 'millBothDrawBoth': {
+        const n = e.value || 1;
+        ['P1', 'P2'].forEach((q) => {
+          const qp = this.me(q);
+          for (let k = 0; k < n; k++) {
+            if (!qp.hand.length) break;
+            const i = Math.floor(Math.random() * qp.hand.length);
+            const card = qp.hand.splice(i, 1)[0];
+            qp.grave.push(card.cid);
+            this.fireCard(q, card.cid, 'onGrave');
+          }
+          this.log(`${qp.name} 将 ${n} 张手牌放入阵亡区。`);
+          this.draw(q, n, '效果');
+        });
+        break;
+      }
       default:
         this.log(`（未实现的效果类型：${e.op}）`);
     }
@@ -1083,10 +1313,17 @@ class Game {
       return { ok: true };
     }
     const woundedBefore = def.hp < def.hpMax;
-    this.log(`${atk.name}（攻 ${atk.atk}）攻击 ${def.name}（血 ${def.hp}）。`);
+    const foeUidsBefore = new Set(foe.field.filter(Boolean).map((u) => u.uid));
+    let atkVal = atk.atk;
+    // “对压制/遏制的单位 +N 攻击”
+    if (atk.kw.bonusVsSuppressed && (def.suppress || 0) > 0) {
+      atkVal += atk.kw.bonusVsSuppressed;
+      this.log(`${atk.name} 攻击被压制的单位，攻击 +${atk.kw.bonusVsSuppressed}。`);
+    }
+    this.log(`${atk.name}（攻 ${atkVal}）攻击 ${def.name}（血 ${def.hp}）。`);
 
     // 基础伤害
-    this.damageUnit(def, atk.atk, { defer: true });
+    this.damageUnit(def, atkVal, { defer: true });
 
     // 冲击 / 追击：决定是否触发 onAttack 效果
     const def_card = CARDS[atk.cardId];
@@ -1097,7 +1334,15 @@ class Game {
       else atk.impactUsed = true;
     }
     if (hasOnAttack && atk.kw.pursuit && !woundedBefore) fireOnAttack = false;
-    if (fireOnAttack) this.fire(atk, 'onAttack', { attackTarget: def, attackIndex });
+    if (fireOnAttack) {
+      const actx = { attackTarget: def, attackIndex };
+      if (atk.kw.impact) {
+        actx.impact = true;
+        actx.impactBonus = atk.impactBonus || 0;
+        if ((def.suppress || 0) > 0 && atk.impactVsSuppressed) actx.impactMult = 2;
+      }
+      this.fire(atk, 'onAttack', actx);
+    }
 
     // 群攻 / 弹射：对其它敌方单位溅射
     if (atk.kw.cleave) {
@@ -1119,9 +1364,19 @@ class Game {
     if (def.kw.counter && !def.dead) {
       this.damageUnit(atk, def.kw.counter, { ignoreDefense: true, defer: true });
       this.log(`${def.name} 反击 ${atk.name} ${def.kw.counter}。`);
+      // “己方触发反击时抽 1 张”
+      if (def.counterDraw) this.draw(def.owner, 1, '反击');
     }
 
     this.sweepDead();
+    // “每击杀 1 个单位”类效果
+    if (!atk.dead) {
+      const killed = [];
+      foeUidsBefore.forEach((uid) => {
+        if (!foe.field.some((u) => u && u.uid === uid)) killed.push(uid);
+      });
+      killed.forEach(() => this.fire(atk, 'onKill', {}));
+    }
     return { ok: true };
   }
 
@@ -1132,6 +1387,9 @@ class Game {
     if (!card) fail('手牌不存在');
     const def = CARDS[card.cid];
     if (def.type !== 'command') fail('这不是指令牌');
+    if (def.maxUses && (p.commandUses[card.cid] || 0) >= def.maxUses) {
+      fail(`${def.name} 一副牌只能使用 ${def.maxUses} 次`);
+    }
 
     // 指令自己写的使用条件（例如“仅当 Ⅳ 级及以上单位在场时可用”）
     if (def.require && def.require.ownHasLevelAtLeast) {

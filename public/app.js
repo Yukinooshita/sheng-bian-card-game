@@ -27,7 +27,12 @@
     mulliganSel: new Set(),
     overlayMode: '',
     retry: 0,
-    name: localStorage.getItem('sb_name') || ''
+    name: localStorage.getItem('sb_name') || '',
+    deckFilter: 'all',
+    deckQuery: '',
+    detailOff: false,
+    logOpen: window.innerWidth > 900,
+    logSeen: 0
   };
 
   /* ---------------- 基础工具 ---------------- */
@@ -243,11 +248,15 @@
   function showTable() {
     $('lobby').classList.add('hidden');
     $('table').classList.remove('hidden');
+    $('leaveBtn').classList.remove('hidden');
+    if ($('catalogBtn')) $('catalogBtn').classList.add('hidden');
   }
 
   function showLobby() {
     $('table').classList.add('hidden');
     $('lobby').classList.remove('hidden');
+    $('leaveBtn').classList.add('hidden');
+    if ($('catalogBtn')) $('catalogBtn').classList.remove('hidden');
   }
 
   function renderLobby() {
@@ -301,27 +310,67 @@
     });
   }
 
+  function deckHaystack(d) {
+    const unitNames = (d.units || []).map(([cid]) => def(cid).name).join(' ');
+    const cmdNames = (d.commands || []).map((cid) => def(cid).name).join(' ');
+    const kws = [];
+    (d.units || []).forEach(([cid]) => {
+      Object.keys(def(cid).kw || {}).forEach((k) => {
+        const label = S.kwText[k] || k;
+        if (kws.indexOf(label) < 0) kws.push(label);
+      });
+    });
+    return [d.name, d.faction || '', d.desc || '', unitNames, cmdNames, kws.join(' ')].join(' ').toLowerCase();
+  }
+
+  function deckVisible(d) {
+    if (S.deckFilter === 'formal' && d.wip) return false;
+    if (S.deckFilter === 'wip' && !d.wip) return false;
+    const q = S.deckQuery.trim().toLowerCase();
+    if (!q) return true;
+    return deckHaystack(d).indexOf(q) >= 0;
+  }
+
   function renderDecks() {
     const list = $('deckList');
     list.innerHTML = '';
+    const me = S.lobby && S.lobby.players ? S.lobby.players.find((x) => x.slot === S.lobby.you) : null;
+    const shown = S.decks.filter(deckVisible);
+    const total = S.decks.length;
+    const fc = $('deckCount');
+    if (fc) fc.textContent = shown.length === total ? ('共 ' + total + ' 套') : ('筛出 ' + shown.length + ' / ' + total + ' 套');
+    if (!shown.length) {
+      list.appendChild(E('div', 'deck-empty', '没有匹配的卡组，换个关键词试试。'));
+      return;
+    }
     let sepAdded = false;
-    S.decks.forEach((d) => {
-      if (d.wip && !sepAdded) {
-        list.appendChild(E('div', 'deck-sep', '实验卡组 · 卡面已录入，机制待接线'));
+    shown.forEach((d) => {
+      if (d.wip && !sepAdded && S.deckFilter === 'all') {
+        list.appendChild(E('div', 'deck-sep', '实验卡组 · 卡面已录入，机制还在分批接线'));
         sepAdded = true;
       }
-      const box = E('div', 'deck');
+      const box = E('div', 'deck' + (me && me.deckId === d.id ? ' sel' : ''));
       box.dataset.deck = d.id;
-      const fac = E('div', 'd-faction', d.faction);
-      box.appendChild(fac);
+      box.appendChild(E('div', 'd-faction', d.faction));
       const nameRow = E('div', 'd-name', d.name);
       if (d.wip) nameRow.appendChild(E('span', 'd-tag', '实验'));
+      if (me && me.deckId === d.id) nameRow.appendChild(E('span', 'd-sel', '已选'));
       box.appendChild(nameRow);
       box.appendChild(E('div', 'd-desc', d.desc || ''));
       const units = (d.units || []).reduce((n, [, c]) => n + c, 0);
       const cmds = (d.commands || []).map((c) => def(c).name).join(' / ');
       box.appendChild(E('div', 'd-meta', units + ' 张单位 · ' + (d.commands || []).length + ' 张指令'));
       box.appendChild(E('div', 'd-cmds', '指令：' + cmds));
+      if (d.parts && d.parts.length) {
+        const parts = E('div', 'd-parts');
+        d.parts.forEach((p) => parts.appendChild(E('span', 'd-part', p)));
+        box.appendChild(parts);
+      }
+      const actions = E('div', 'd-actions');
+      const info = E('button', 'btn ghost small', '看卡表');
+      info.onclick = (ev) => { ev.stopPropagation(); openDeckInfo(d.id); };
+      actions.appendChild(info);
+      box.appendChild(actions);
       box.onclick = () => {
         if (S.watch) { toast('观战中，不能选卡组'); return; }
         send({ t: 'setDeck', deckId: d.id });
@@ -553,7 +602,10 @@
   function renderCardDetail() {
     const box = $('cardDetail');
     if (!box) return;
-    const src = detailSource();
+    const raw = detailSource();
+    const key = raw ? (raw.cd.id + '|' + (raw.unit ? raw.unit.uid : '') + '|' + raw.mode) : '';
+    if (key !== S.detailKey) { S.detailKey = key; S.detailOff = false; }
+    const src = S.detailOff ? null : raw;
     if (!src) {
       box.classList.add('hidden');
       box.innerHTML = '';
@@ -582,6 +634,10 @@
       if (src.unit && src.unit.sick) bits.push('部署当回合');
     }
     head.appendChild(E('span', 'cd-meta', bits.join(' · ')));
+    const close = E('button', 'cd-close', '×');
+    close.title = '收起说明';
+    close.onclick = (ev) => { ev.stopPropagation(); S.detailOff = true; renderCardDetail(); };
+    head.appendChild(close);
     body.appendChild(head);
 
     const kw = (src.unit ? src.unit.kw : src.cd.kw) || {};
@@ -632,19 +688,58 @@
     return row;
   }
 
-  function openDeckInfo() {
+  function openCatalog() {
+    if (!S.decks.length) { toast('卡池还没加载完，等一下再点', true); return; }
+    const box = $('overlayCard');
+    box.innerHTML = '';
+    box.appendChild(E('h2', null, '全部卡组'));
+    const formal = S.decks.filter((d) => !d.wip).length;
+    box.appendChild(E('p', 'overlay-sub', '正式 ' + formal + ' 套 · 实验 ' + (S.decks.length - formal) + ' 套。点一套直接看卡表，不用先进房间。'));
+    const list = E('div', 'catalog');
+    S.decks.forEach((d) => {
+      const row = E('div', 'cat-row' + (d.wip ? ' wip' : ''));
+      const top = E('div', 'cat-top');
+      top.appendChild(E('strong', 'cat-name', d.name));
+      if (d.wip) top.appendChild(E('span', 'd-tag', '实验'));
+      if (d.parts && d.parts.length) top.appendChild(E('span', 'cat-ok', '机制已接线'));
+      const units = (d.units || []).reduce((n, x) => n + x[1], 0);
+      top.appendChild(E('span', 'cat-meta', units + ' 单位 · ' + (d.commands || []).length + ' 指令'));
+      row.appendChild(top);
+      row.appendChild(E('div', 'cat-desc', d.desc || ''));
+      row.onclick = () => openDeckInfo(d.id, true);
+      list.appendChild(row);
+    });
+    box.appendChild(list);
+    const row = E('div', 'row');
+    const close = E('button', 'btn small', '关闭');
+    close.onclick = closeOverlay;
+    row.appendChild(close);
+    box.appendChild(row);
+    S.overlayMode = 'catalog';
+    $('overlay').classList.add('wide');
+    $('overlay').classList.remove('hidden');
+  }
+
+  function openDeckInfo(deckId, fromCatalog) {
     const v = S.view;
-    if (!v || !v.me) return;
-    if (v.spectator) { toast('观战中不能看卡组说明', true); return; }
-    const deck = S.decks.find((d) => d.id === v.me.deckId);
+    if (!deckId && (!v || !v.me)) return;
+    if (!deckId && v.spectator) { toast('观战中不能看卡组说明', true); return; }
+    const id = deckId || v.me.deckId;
+    const deck = S.decks.find((d) => d.id === id);
     if (!deck) { toast('这一局没有卡组信息', true); return; }
 
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, deck.name));
     if (deck.desc) box.appendChild(E('p', null, deck.desc));
+    if (deck.parts && deck.parts.length) {
+      const parts = E('div', 'd-parts deck-parts');
+      deck.parts.forEach((p) => parts.appendChild(E('span', 'd-part', p)));
+      box.appendChild(parts);
+      box.appendChild(E('p', 'deck-parts-note', '以上机制已经生效；卡面里其它触发效果仍在逐套接线。'));
+    }
     if (deck.wip) {
-      box.appendChild(E('p', 'deck-warn', '这套卡组是「卡面录入版」：名称、数值、耐久和迅捷/隐匿/凋亡/连击/反击这些静态关键词已经生效，但部署时、亡计、装置、除外时等触发效果还没接线。'));
+      box.appendChild(E('p', 'deck-warn', '这套是「卡面录入版」：名称、数值、耐久和迅捷/隐匿/凋亡/连击/反击这些静态关键词已经生效；部署时、亡计、装置、除外时等触发效果还没接线，暂时只能当白板打。'));
     }
 
     const units = (deck.units || []).slice().sort((a, b) => ((def(a[0]).level || 9) - (def(b[0]).level || 9)));
@@ -676,6 +771,11 @@
     }
 
     const row = E('div', 'row');
+    if (fromCatalog) {
+      const back = E('button', 'btn ghost small', '← 返回卡组一览');
+      back.onclick = openCatalog;
+      row.appendChild(back);
+    }
     const close = E('button', 'btn small', '关闭');
     close.onclick = closeOverlay;
     row.appendChild(close);
@@ -723,6 +823,15 @@
           bar.appendChild(b);
         }
       }
+      if (S.sel && S.sel.type === 'hand' && levelOfHand() === 1) {
+        const empty = v.me.field.findIndex((u) => !u);
+        if (empty >= 0) {
+          const b = E('button', 'btn primary small', '放到空槽');
+          b.title = '直接把选中的 Ⅰ 级单位放到第 ' + (empty + 1) + ' 个空槽';
+          b.onclick = () => tryDeploy(empty);
+          bar.appendChild(b);
+        }
+      }
       const end = E('button', 'btn small', '结束回合');
       end.onclick = () => {
         clearSel();
@@ -735,6 +844,9 @@
       cancel.onclick = () => { clearSel(); renderTable(); };
       bar.appendChild(cancel);
     }
+    const logBtn = E('button', 'btn ghost small', S.logOpen ? '收起战报' : '战报');
+    logBtn.onclick = toggleLog;
+    bar.appendChild(logBtn);
   }
 
   function renderHintAndBar() {
@@ -787,13 +899,31 @@
 
   function renderLog() {
     const list = $('logList');
+    const logs = (S.view && S.view.log) || [];
     list.innerHTML = '';
-    (S.view.log || []).forEach((l) => {
+    logs.forEach((l) => {
       const isTurn = l.text.indexOf('———') === 0;
       const d = E('div', 'lg' + (isTurn ? ' turn' : ''), l.text);
       list.appendChild(d);
     });
     list.scrollTop = list.scrollHeight;
+    const panel = $('logPanel');
+    panel.classList.toggle('collapsed', !S.logOpen);
+    const badge = $('logBadge');
+    if (S.logOpen) {
+      S.logSeen = logs.length;
+      badge.classList.add('hidden');
+    } else {
+      const n = Math.max(0, logs.length - S.logSeen);
+      badge.textContent = n ? String(n) : '';
+      badge.classList.toggle('hidden', !n);
+    }
+  }
+
+  function toggleLog() {
+    S.logOpen = !S.logOpen;
+    renderLog();
+    renderMid();
   }
 
   /* ---------------- 选择与行动 ---------------- */
@@ -897,9 +1027,7 @@
       S.sel = { type: 'hand', i };
       S.mats = [];
       renderTable();
-      const recs = (S.cfg.upgradeRecipes || {})[cd.level] || [];
-      const recTxt = recs.map((r) => Object.keys(r).map((lv) => ROMAN[Number(lv)] + '×' + r[lv]).join('')).join(' 或 ');
-      toast('升变需要：' + (recTxt || '未配置配方'));
+      // 升变配方已经显示在手牌上方的说明和底部提示里，不再弹 toast 挡住牌桌
     }
   }
 
@@ -1084,6 +1212,22 @@
 
   $('soloBtn').onclick = openSoloSetup;
 
+  $('deckSearch').addEventListener('input', (e) => {
+    S.deckQuery = e.target.value || '';
+    renderDecks();
+  });
+
+  $('deckFilters').addEventListener('click', (e) => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    S.deckFilter = btn.dataset.f || 'all';
+    Array.from($('deckFilters').children).forEach((b) => b.classList.toggle('on', b === btn));
+    renderDecks();
+  });
+
+  $('logHead').onclick = toggleLog;
+  $('logHead').title = '点击收起或展开战报';
+
   $('joinBtn').onclick = () => {
     const code = $('codeInput').value.trim().toUpperCase();
     if (!code) { toast('先填房间码', true); return; }
@@ -1230,6 +1374,12 @@
   }
 
   const topRight = document.querySelector('.top-right');
+  const catalogBtn = E('button', 'btn ghost small', '卡组一览');
+  catalogBtn.id = 'catalogBtn';
+  catalogBtn.title = '不进房间也能翻所有卡组';
+  catalogBtn.onclick = openCatalog;
+  topRight.insertBefore(catalogBtn, $('connDot'));
+
   const ruleBtn = E('button', 'btn ghost small', '规则');
   ruleBtn.onclick = openRules;
   topRight.insertBefore(ruleBtn, $('connDot'));
@@ -1237,8 +1387,31 @@
   const deckBtn = E('button', 'btn ghost small hidden', '卡组说明');
   deckBtn.id = 'deckInfoBtn';
   deckBtn.title = '查看本卡组的全部卡牌与说明';
-  deckBtn.onclick = openDeckInfo;
+  deckBtn.onclick = () => openDeckInfo();
   topRight.insertBefore(deckBtn, $('connDot'));
+
+  const leaveBtn = E('button', 'btn ghost small hidden', '返回大厅');
+  leaveBtn.id = 'leaveBtn';
+  leaveBtn.title = '离开当前房间或单机，回到大厅';
+  leaveBtn.onclick = () => {
+    send({ t: 'leave' });
+    clearSel();
+    S.mulliganSel.clear();
+    S.view = null;
+    S.lobby = null;
+    S.solo = false;
+    S.watch = false;
+    S.code = '';
+    S.detailOff = false;
+    S.detailKey = '';
+    localStorage.removeItem('sb_room');
+    $('roomLabel').textContent = '';
+    $('roomPanel').classList.add('hidden');
+    closeOverlay();
+    showLobby();
+    toast('已离开房间');
+  };
+  topRight.insertBefore(leaveBtn, $('connDot'));
 
   /* ---------------- 启动 ---------------- */
 

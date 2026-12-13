@@ -211,6 +211,15 @@ async function main() {
     }
     if (!ready) throw new Error('页面没有就绪');
 
+    // 0.5 大厅“卡组一览”：不进房间也能翻 27 套
+    await evalJs(`document.getElementById('catalogBtn').click()`);
+    await sleep(350);
+    const catRows = await evalJs(`document.querySelectorAll('.cat-row').length`);
+    if (catRows !== 27) throw new Error('卡组一览应有 27 套，实际 ' + catRows);
+    await shot('shot_catalog.png');
+    await evalJs(`document.querySelector('#overlayCard .row .btn').click()`);
+    await sleep(200);
+
     // 1. 浏览器创建房间
     await evalJs(`document.getElementById('nameInput').value='浏览器玩家';document.getElementById('createBtn').click();`);
     await sleep(800);
@@ -222,13 +231,30 @@ async function main() {
     await sleep(500);
     const deckListInfo = JSON.parse(await evalJs(`(function(){
       const sep=document.querySelector('.deck-sep');
-      const tags=document.querySelectorAll('.d-tag').length;
+      const tags=document.querySelectorAll('#deckList .d-tag').length;
       return JSON.stringify({decks:document.querySelectorAll('.deck').length, sep: sep?sep.textContent:'', tags:tags});
     })()`));
     console.log('卡组列表', deckListInfo);
     if (deckListInfo.decks !== 27) throw new Error('卡组数量应为 27，实际 ' + deckListInfo.decks);
     if (!deckListInfo.sep) throw new Error('实验卡组缺少分隔标题');
-    if (deckListInfo.tags < 19) throw new Error('实验卡组标签数量不对：' + deckListInfo.tags);
+    if (deckListInfo.tags !== 16) throw new Error('实验卡组标签应为 16 个，实际 ' + deckListInfo.tags);
+    // 搜索与筛选：搜“轻音”应只剩 1 套，切到“正式”应藏掉实验标签
+    const searchHit = JSON.parse(await evalJs(`(function(){
+      const s=document.getElementById('deckSearch');
+      s.value='轻音'; s.dispatchEvent(new Event('input',{bubbles:true}));
+      return JSON.stringify({n:document.querySelectorAll('.deck').length});
+    })()`));
+    if (searchHit.n !== 1) throw new Error('搜索“轻音”应只剩 1 套，实际 ' + searchHit.n);
+    await evalJs(`(function(){
+      const s=document.getElementById('deckSearch');
+      s.value=''; s.dispatchEvent(new Event('input',{bubbles:true}));
+      document.querySelector('#deckFilters .chip[data-f="formal"]').click();
+    })()`);
+    await sleep(200);
+    const formalTags = await evalJs(`document.querySelectorAll('#deckList .d-tag').length`);
+    if (formalTags !== 0) throw new Error('筛选正式卡组时不应出现实验标签');
+    await evalJs(`document.querySelector('#deckFilters .chip[data-f="all"]').click()`);
+    await sleep(200);
     await evalJs(`(function(){const d=document.querySelector('.deck-sep'); if(d) d.scrollIntoView({block:'center'});})()`);
     await sleep(400);
     await shot('shot_decklist.png');

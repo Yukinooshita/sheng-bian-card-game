@@ -26,17 +26,22 @@ echo  [2/5] new deck rules test
 if errorlevel 1 goto fail
 
 echo.
-echo  [3/5] 100 auto-played games
+echo  [3/6] experimental deck mechanics
+"%NODE_EXE%" test\mechanics.js
+if errorlevel 1 goto fail
+
+echo.
+echo  [4/6] 100 auto-played games
 "%NODE_EXE%" test\sim.js 100
 if errorlevel 1 goto fail
 
 echo.
-echo  [4/5] online end-to-end test
+echo  [5/6] online end-to-end test
 "%NODE_EXE%" test\net.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [5/5] solo (self vs self) test
+echo  [6/6] solo (self vs self) test
 "%NODE_EXE%" test\solo.js
 if errorlevel 1 goto fail
 
