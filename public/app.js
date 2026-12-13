@@ -5,7 +5,7 @@
  */
 (function () {
   const $ = (id) => document.getElementById(id);
-  const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
+  const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ'];
 
   const S = {
     ws: null,
@@ -335,7 +335,9 @@
     const list = $('deckList');
     list.innerHTML = '';
     const me = S.lobby && S.lobby.players ? S.lobby.players.find((x) => x.slot === S.lobby.you) : null;
-    const shown = S.decks.filter(deckVisible);
+    // 正式卡组排前面，实验卡组排后面（各自保持原顺序），否则分隔标题会插在中间
+    const shown = S.decks.filter(deckVisible)
+      .sort((a, b) => (a.wip ? 1 : 0) - (b.wip ? 1 : 0));
     const total = S.decks.length;
     const fc = $('deckCount');
     if (fc) fc.textContent = shown.length === total ? ('共 ' + total + ' 套') : ('筛出 ' + shown.length + ' / ' + total + ' 套');
@@ -445,7 +447,7 @@
       if (!u) {
         box.classList.add('empty');
         box.textContent = '+';
-        if (isMe && S.sel && S.sel.type === 'hand' && levelOfHand() === 1) {
+        if (isMe && handDeployMode()) {
           box.classList.add('drop');
           box.onclick = () => tryDeploy(slot);
         }
@@ -507,6 +509,21 @@
     return def(card.cid).level || 1;
   }
 
+  // 当前选中的手牌能不能直接“放到空槽”（Ⅰ 级 / 不占槽 / 非唯一最高时可直出）
+  function handDeployMode() {
+    if (!S.sel || S.sel.type !== 'hand' || !S.view) return false;
+    const hc = S.view.me.hand[S.sel.i];
+    if (!hc) return false;
+    const cd = def(hc.cid);
+    if (cd.type !== 'unit') return false;
+    if (cd.level === 1) return true;
+    if (cd.kw && cd.kw.freeSlot) return true;
+    if (cd.kw && cd.kw.directDeployIfNotTop) {
+      return !S.view.me.field.filter(Boolean).every((u) => u.level < cd.level);
+    }
+    return false;
+  }
+
   function handCard() {
     if (!S.sel || S.sel.type !== 'hand') return null;
     return S.view.me.hand[S.sel.i] || null;
@@ -531,6 +548,7 @@
         extra.selected = true;
       }
       const card = buildCard(cd, null, extra);
+      if (hc.atkBuff) card.appendChild(E('span', 'hb-buff', '+' + hc.atkBuff + '/+' + (hc.hpBuff || 0)));
       card.dataset.hand = i;
       card.onclick = () => onHandClick(i);
       wrap.appendChild(card);
@@ -823,14 +841,13 @@
           bar.appendChild(b);
         }
       }
-      if (S.sel && S.sel.type === 'hand' && levelOfHand() === 1) {
+      if (handDeployMode()) {
         const empty = v.me.field.findIndex((u) => !u);
-        if (empty >= 0) {
-          const b = E('button', 'btn primary small', '放到空槽');
-          b.title = '直接把选中的 Ⅰ 级单位放到第 ' + (empty + 1) + ' 个空槽';
-          b.onclick = () => tryDeploy(empty);
-          bar.appendChild(b);
-        }
+        const target = empty >= 0 ? empty : v.me.field.length;
+        const b = E('button', 'btn primary small', '放到空槽');
+        b.title = '把选中的单位放到第 ' + (target + 1) + ' 个空槽';
+        b.onclick = () => tryDeploy(target);
+        bar.appendChild(b);
       }
       const end = E('button', 'btn small', '结束回合');
       end.onclick = () => {
@@ -882,7 +899,7 @@
     } else if (S.sel && S.sel.type === 'hand') {
       const card = handCard();
       if (!card) { hint = ''; }
-      else if (levelOfHand() === 1) hint = '点击一个空部署槽，把【' + def(card.cid).name + '】放上去。';
+      else if (handDeployMode()) hint = '点击一个空部署槽，把【' + def(card.cid).name + '】放上去。';
       else {
         const recs = S.cfg.upgradeRecipes[levelOfHand()] || [];
         const recTxt = recs.map((r) => Object.keys(r).map((lv) => ROMAN[Number(lv)] + '×' + r[lv]).join('')).join(' 或 ');

@@ -627,6 +627,8 @@ Object.keys(wiring.units).forEach((cid) => {
   if (wire.aura) card.aura = wire.aura;
   if (wire.kw) card.kw = Object.assign({}, card.kw || {}, wire.kw);
   if (wire.maxUses) card.maxUses = wire.maxUses;
+  if (wire.once) card.once = wire.once;
+  if (wire.discardEffects) card.discardEffects = wire.discardEffects;
   if (wire.target) card.target = wire.target;
 });
 

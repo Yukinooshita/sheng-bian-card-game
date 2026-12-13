@@ -8,7 +8,7 @@
 
 ## 1. 这是什么
 
-「升变」：一个按手写规则做成的 **1v1 联机卡牌对战原型**。服务端权威（所有判定在服务器），浏览器只负责展示与操作。当前 27 套卡组（11 套正式 + 16 套实验，其中 3 套实验已接线机制）、269 张卡，带观战与单机练习。
+「升变」：一个按手写规则做成的 **1v1 联机卡牌对战原型**。服务端权威（所有判定在服务器），浏览器只负责展示与操作。当前 27 套卡组（14 套正式 + 13 套实验，其中 6 套实验已接线机制）、269 张卡，带观战与单机练习。
 
 - 玩家在浏览器打开 `http://localhost:8080`，一个人建房拿到 4 位房间码，另一个输码加入。
 - 规则来源是手写笔记，文字整理见 `规则原文整理.md`，取舍有说明，别自己发明规则。
@@ -32,7 +32,7 @@
 | `public/index.html` `style.css` `app.js` | 大厅与牌桌前端 | 改界面、交互、提示文案 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
 | `test/rules_new.js` | 44 条新卡组/新机制断言 | 新机制改动必须同步补 |
-| `test/mechanics.js` | 41 条实验卡组机制断言（第一批：少女乐队 / 迷途之子 / Another） | 改 `effects_extra.js` 必须同步补 |
+| `test/mechanics.js` | 113 条实验卡组机制断言（前两批：少女乐队 / 迷途之子 / Another / 黑岩射手 / 寒蝉 / 轻音） | 改 `effects_extra.js` 必须同步补 |
 | `test/sim.js` | 机器人自动对局（27 套轮转），查崩溃/非法状态 | 机制大改后跑 |
 | `test/net.js` | 真联机端到端：建房→加入→开局→部署→拒绝非法攻击→重连→观战 | 动了 `server.js` 必须跑 |
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
@@ -57,7 +57,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe server.js 8080                      # 起服务器
 .\runtime\node.exe test\rules.js                       # 41 条基础断言
 .\runtime\node.exe test\rules_new.js                   # 44 条新机制断言
-.\runtime\node.exe test\mechanics.js                   # 41 条实验卡组机制断言
+.\runtime\node.exe test\mechanics.js                   # 113 条实验卡组机制断言
 .\runtime\node.exe test\sim.js 40                       # 40 局机器人对局
 .\runtime\node.exe test\net.js                          # 联机 + 观战
 .\runtime\node.exe test\solo.js                        # 单机（自己打自己）
@@ -128,7 +128,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 
 ## 11. 已知待办（可以主动认领）
 
-1. 继续把剩下的 16 套实验卡组接线（一次 2~3 套）：下一批建议黑岩射手（弃牌/击杀）、寒蝉（御灶神衍生物/受伤）、轻音（不占槽单位/延迟加成）；再往后是需要装置系统的 GQuX / BLACK SOULS 2。
+1. 继续把剩下的 13 套实验卡组接线（一次 2~3 套）：下一批需要装置系统的 GQuX / BLACK SOULS 2，其余按卡面难度排序。
 2. 装置系统（装置不占槽、可把攻血挂到己方单位、耐久损耗触发）。
 3. 卡组编辑器（现在加卡组要改文件）。
 4. 人机 AI 对战（单机目前是"自己打自己"，`test/sim.js` 的机器人逻辑可以直接搬）。

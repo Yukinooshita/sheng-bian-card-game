@@ -52,7 +52,7 @@ const cards = {
   "x_kessoku_c3": { id: "x_kessoku_c3", name: "熙熙攘攘我们的城市", type: 'command', cost: 3, text: "对所有敌方单位造成40点伤害并压制，也算作冲击。" },
   "x_keion_1": { id: "x_keion_1", name: "小佐和", type: 'unit', level: 1, atk: 20, hp: 20, kw: {}, text: "己方单位部署后，使其+10+10" },
   "x_keion_2": { id: "x_keion_2", name: "和", type: 'unit', level: 2, atk: 25, hp: 25, kw: {}, text: "若具有己方唯一最高等级，+10+10，否则可直接部署并抽1张牌" },
-  "x_keion_3": { id: "x_keion_3", name: "梓", type: 'unit', level: 3, atk: 25, hp: 25, kw: {"swift":true}, text: "若具有己方唯一最高等级，迅速，否则+20+20。 结束回合时，压制1张单位。" },
+  "x_keion_3": { id: "x_keion_3", name: "梓", type: 'unit', level: 3, atk: 25, hp: 25, kw: {"swiftIfTop":true}, text: "若具有己方唯一最高等级，迅速，否则+20+20。 结束回合时，压制1张单位。" },
   "x_keion_4": { id: "x_keion_4", name: "紬", type: 'unit', level: 3, atk: 30, hp: 30, kw: {}, text: "部署时，将1张“茶”加入手牌。结束回合时，抽1张牌。" },
   "x_keion_5": { id: "x_keion_5", name: "律", type: 'unit', level: 4, atk: 30, hp: 50, kw: {"swift":true}, text: "部署前，己方场上每有1张等级不小于Ⅲ的单位，抽2张牌，否则迅速" },
   "x_keion_6": { id: "x_keion_6", name: "秋山澪", type: 'unit', level: 4, atk: 50, hp: 30, kw: {}, text: "部署前，己方场上每有1张其它等级不小于Ⅲ的单位，+20+20 否则压制所有攻击更低的单位。" },
