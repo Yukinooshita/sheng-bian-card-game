@@ -182,14 +182,26 @@
     if (u.dur < (d.dur == null ? S.cfg.defaultDurability : d.dur)) tags.push('耐久已损耗');
     if (u.equipCount) tags.push('装备 ' + u.equipCount + ' 件');
     body.appendChild(E('div', 'ui-tags', tags.length ? tags.join(' · ') : '没有额外状态'));
-    const why = own ? attackBlockReason(u) : '';
-    if (own && why) body.appendChild(E('div', 'ui-note', '本回合不能攻击：' + why));
+    const isDevice = !!(d.kw && d.kw.device);
+    const why = isDevice ? '装置不能攻击' : (own ? attackBlockReason(u) : '');
+    if (own && why) body.appendChild(E('div', 'ui-note', isDevice ? '装置：不占部署槽、不能攻击、每回合掉 1 耐久。' : ('本回合不能攻击：' + why)));
     if (d.text) body.appendChild(E('div', 'ui-text', d.text));
     wrap.appendChild(pv);
     wrap.appendChild(body);
     box.appendChild(wrap);
     const row = E('div', 'row');
-    if (own && !why && S.sel && S.sel.type === 'attack') {
+    if (isDevice && d.kw.attach && S.view.yourTurn && S.view.phase === 'play') {
+      const b = E('button', 'btn primary small', '装备到己方单位');
+      b.onclick = () => {
+        closeOverlay();
+        S.sel = { type: 'attachDev', uid: u.uid };
+        S.cmd = null;
+        renderTable();
+        toast('点一个己方场上单位，把这台装置装备上去');
+      };
+      row.appendChild(b);
+    }
+    if (!isDevice && own && !why && S.sel && S.sel.type === 'attack') {
       const b = E('button', 'btn primary small', '就用它攻击');
       b.onclick = () => {
         closeOverlay();
@@ -488,6 +500,8 @@
 
     renderField('foe');
     renderField('me');
+    renderDevices('foe');
+    renderDevices('me');
     renderHand();
     renderCardDetail();
     renderMid();
@@ -561,6 +575,7 @@
     const cmdAlly = !!(S.cmd && S.cmd.kind === 'allyUnit');
     const matMode = !!(S.sel && S.sel.type === 'hand' && levelOfHand() >= 2);
     const equipMode = !!(S.sel && S.sel.type === 'equip' && v.yourTurn && v.phase === 'play');
+    const attachMode = !!(S.sel && S.sel.type === 'attachDev' && v.yourTurn && v.phase === 'play');
     const equipMin = equipMode ? (def(v.me.hand[S.sel.i] ? v.me.hand[S.sel.i].cid : '').kw || {}).equipMinLevel : 2;
 
     for (let slot = 0; slot < v.slots; slot++) {
@@ -602,6 +617,9 @@
           const canHost = u.level >= (equipMin || 2);
           if (canHost) card.classList.add('targetable');
           card.onclick = (ev) => { ev.stopPropagation(); doEquip(u.uid, canHost); };
+        } else if (attachMode) {
+          card.classList.add('targetable');
+          card.onclick = (ev) => { ev.stopPropagation(); onMyUnit(u.uid); };
         } else if (matMode) {
           if (S.mats.indexOf(u.uid) >= 0) card.classList.add('selected');
           else card.classList.add('targetable');
@@ -690,6 +708,27 @@
       if (notTop) return ap >= deployCost(cd);
     }
     return ap >= (S.cfg.upgradeCost == null ? 1 : S.cfg.upgradeCost) && recipeReady(cd);
+  }
+
+  /* 装置区：不占部署槽，单独一行小卡；点开看详情/装备 */
+  function renderDevices(side) {
+    const v = S.view;
+    const isMe = side === 'me';
+    const list = (isMe ? v.me.devices : v.foe.devices) || [];
+    const wrap = $(isMe ? 'myDevices' : 'foeDevices');
+    wrap.innerHTML = '';
+    wrap.classList.toggle('hidden', !list.length);
+    if (!list.length) return;
+    wrap.appendChild(E('span', 'dev-label', isMe ? '装置' : '对方装置'));
+    list.forEach((u) => {
+      const card = buildCard(unitDef(u), u, {});
+      card.classList.add('dev-card');
+      card.dataset.uid = u.uid;
+      card.appendChild(E('span', 'dev-dur', '耐 ' + u.dur));
+      if (isMe && v.yourTurn && v.phase === 'play') card.classList.add('ready');
+      card.onclick = (ev) => { ev.stopPropagation(); openUnitInfo(u, isMe); };
+      wrap.appendChild(card);
+    });
   }
 
   function renderHand() {
@@ -1096,6 +1135,8 @@
       hint = '等待对手操作…';
     } else if (S.solo && !S.cmd && !S.sel) {
       hint = '现在轮到 ' + v.me.name + '：选一张手牌开始。';
+    } else if (S.sel && S.sel.type === 'attachDev') {
+      hint = '点一个己方场上单位，把这台装置装备上去。';
     } else if (S.cmd) {
       hint = S.cmd.kind === 'enemyUnit' ? '点击一个敌方单位作为指令目标。' : '点击一个己方单位作为指令目标。';
     } else if (S.sel && S.sel.type === 'cmd') {
@@ -1295,6 +1336,12 @@
   }
 
   function onMyUnit(uid) {
+    if (S.sel && S.sel.type === 'attachDev') {
+      const devUid = S.sel.uid;
+      clearSel();
+      send({ t: 'action', action: { type: 'attach', uid: devUid, host: uid } });
+      return;
+    }
     if (S.cmd && S.cmd.kind === 'allyUnit') {
       const i = S.cmd.i;
       clearSel();

@@ -400,11 +400,175 @@ const units = {
       { op: 'buff', atk: 10, hp: 10, target: 'allAllies' },
       { op: 'endTurn', endTurn: true }
     ]
+  },
+
+  /* ================= 装置系统 · GQuX ================= */
+
+  // 军警：己方装置部署时 +10/+10
+  x_gqux_1: {
+    effects: { onDeviceDeploy: [{ op: 'buff', atk: 10, hp: 10, target: 'deviceDeployed' }] }
+  },
+  // 首席哥：部署时除外手里 1 张装置抽 2；具有装备时 +15/+15
+  x_gqux_2: {
+    effects: { onDeploy: [{ op: 'exileHandDevice', value: 2 }] },
+    aura: [{ scope: 'self', atk: 15, hp: 15, cond: { hasEquip: true } }]
+  },
+  // 绿大叔：部署时拿 2 张浮游炮
+  x_gqux_3: {
+    effects: { onDeploy: [{ op: 'addCard', cid: 'x_gqux_7', value: 2 }] }
+  },
+  // 紫毛：部署时装备 1 张 ≤Ⅲ 单位的攻血；若是己方 +15/+15、抽 2、继承装备
+  x_gqux_4: {
+    effects: { onDeploy: [{ op: 'equipStats', maxLevel: 3, allyAtk: 15, allyHp: 15, draw: 2, inherit: true }] }
+  },
+  // 蓝毛：部署时把红彗星洗入牌库（“格挡”原稿未给定义，暂不接线）
+  x_gqux_5: {
+    effects: { onDeploy: [{ op: 'shuffleCardIn', cid: 'x_gqux_8' }] }
+  },
+  // 玛秋：部署时装备场上 1 张单位的攻血；顺手召回 2 张浮游炮
+  x_gqux_6: {
+    effects: { onDeploy: [
+      { op: 'equipStats', any: true },
+      { op: 'recallDevice', cid: 'x_gqux_7', value: 2 }
+    ] }
+  },
+  // 浮游炮：装置，可装备；部署时压制 1 张敌方单位
+  x_gqux_7: {
+    kw: { device: true, attach: true },
+    effects: { onDeploy: [{ op: 'suppress', value: 1, target: 'enemyUnitRandom' }] }
+  },
+  // 红彗星：装置，可装备；部署时拿 2 张浮游炮
+  x_gqux_8: {
+    kw: { device: true, attach: true },
+    effects: { onDeploy: [{ op: 'addCard', cid: 'x_gqux_7', value: 2 }] }
+  },
+  // 魔女：部署时压制 1；具有装备时迅速、隐匿
+  x_gqux_9: {
+    effects: { onDeploy: [{ op: 'suppress', value: 1, target: 'enemyUnitRandom' }] },
+    aura: [{ scope: 'self', cond: { hasEquip: true }, selfKw: { swift: true, stealth: true } }]
+  },
+  // 白毛：部署时拿冰箱；己方装置部署时 +20/+20
+  x_gqux_10: {
+    effects: {
+      onDeploy: [{ op: 'addCard', cid: 'x_gqux_11', value: 1 }],
+      onDeviceDeploy: [{ op: 'buff', atk: 20, hp: 20, target: 'deviceDeployed' }]
+    }
+  },
+  // 冰箱 / GQuX / EX- / 始祖：都是可装备的装置
+  x_gqux_11: { kw: { device: true, attach: true } },
+  x_gqux_12: { kw: { device: true, attach: true, attachBonus: { defense: 20, counter: 20 } } },
+  x_gqux_13: {
+    kw: { device: true, attach: true },
+    effects: { onDeploy: [{ op: 'stun', value: 1, target: 'enemyUnitRandom' }] }
+  },
+  x_gqux_14: {
+    kw: { device: true, attach: true, endTurnAfterDeploy: true },
+    effects: { onDeploy: [{ op: 'stun', value: 1, target: 'allEnemyUnits' }] }
+  },
+  // 沙仑玫瑰：让 1 张己方单位装备场上所有单位的血量，然后结束回合
+  x_gqux_ct1: {
+    target: 'allyUnit',
+    effects: [
+      { op: 'equipSumHp', target: 'chosen' },
+      { op: 'endTurn' }
+    ]
+  },
+  // 阴谋：拿 1 张白毛或魔女
+  x_gqux_c1: {
+    effects: [{ op: 'addOneOf', cids: ['x_gqux_10', 'x_gqux_9'] }]
+  },
+  // 出击！：把 GQuX 洗入牌库，抽 1 张
+  x_gqux_c2: {
+    effects: [
+      { op: 'shuffleCardIn', cid: 'x_gqux_12' },
+      { op: 'draw', value: 1 }
+    ]
+  },
+  // 拉拉：洗沙仑玫瑰、始祖进弃牌区，结束回合
+  x_gqux_c3: {
+    effects: [
+      { op: 'shuffleCardIn', cid: 'x_gqux_ct1' },
+      { op: 'addCard', cid: 'x_gqux_14', to: 'discard', value: 1 },
+      { op: 'endTurn' }
+    ]
+  },
+
+  /* ================= 装置系统 · BLACK SOULS 2 ================= */
+
+  // 爱丽丝：回合开始时让 1 张己方单位耐久 -1，抽 1 张
+  x_blacksouls2_1: {
+    effects: { onTurnStart: [
+      { op: 'durMinus', value: 1, target: 'allyRandom' },
+      { op: 'draw', value: 1 }
+    ] }
+  },
+  // 柴郡猫：己方装置造成的伤害 +5
+  x_blacksouls2_2: { kw: { deviceDamageBonus: 5 } },
+  // 诺登：攻击时部署 1 张怀表
+  x_blacksouls2_3: {
+    effects: { onAttack: [{ op: 'deployToken', cid: 'x_blacksouls2_7' }] }
+  },
+  // 梅贝尔：部署时部署 1 张星空
+  x_blacksouls2_4: {
+    effects: { onDeploy: [{ op: 'deployToken', cid: 'x_blacksouls2_8' }] }
+  },
+  // 小红帽：部署时每有 1 台装置 +15/+15；阵亡时部署红之惨剧
+  x_blacksouls2_5: {
+    effects: {
+      onDeploy: [{ op: 'buffPerDevice', atk: 15, hp: 15, target: 'self' }],
+      onGrave: [{ op: 'deployToken', cid: 'x_blacksouls2_9' }]
+    }
+  },
+  // 古兰吉涅尔：己方装置耐久耗尽时召回；结束回合时己方其它单位攻击 -5
+  x_blacksouls2_6: {
+    kw: { recallDeviceOnDurLoss: true },
+    effects: { onTurnEnd: [{ op: 'debuff', atk: -5, target: 'allAlliesExceptSelf' }] }
+  },
+  // 怀表：损失耐久时对所有敌方单位造成 10 点伤害
+  x_blacksouls2_7: {
+    kw: { device: true },
+    effects: { onDurLoss: [{ op: 'damage', value: 10, target: 'allEnemyUnits' }] }
+  },
+  // 星空：损失耐久时对 1 张敌方单位造成 20 点伤害
+  x_blacksouls2_8: {
+    kw: { device: true },
+    effects: { onDurLoss: [{ op: 'damage', value: 20, target: 'enemyUnitRandom' }] }
+  },
+  // 红之惨剧：耐久 4；损失耐久时对所有敌方单位造成 20 点伤害
+  x_blacksouls2_9: {
+    kw: { device: true },
+    effects: { onDurLoss: [{ op: 'damage', value: 20, target: 'allEnemyUnits' }] }
+  },
+  // 发狂：召回 1 张怀表，己方全体攻击 -5，抽 1 张
+  x_blacksouls2_c1: {
+    effects: [
+      { op: 'recallDevice', cid: 'x_blacksouls2_7', value: 1 },
+      { op: 'debuff', atk: -5, target: 'allAllies' },
+      { op: 'draw', value: 1 }
+    ]
+  },
+  // 蠕动潜行而来：失去 3 生命、弃 3 张，对敌方全体 60 并眩晕；没有单位则失去 5 生命
+  x_blacksouls2_c2: {
+    effects: [
+      { op: 'damagePlayer', value: 3 },
+      { op: 'discardRandom', value: 3 },
+      { op: 'damage', value: 60, target: 'allEnemyUnits' },
+      { op: 'stun', value: 1, target: 'allEnemyUnits' },
+      { op: 'damagePlayerIfEmpty', value: 5 }
+    ]
+  },
+  // 冬之钟：眩晕双方 ≥Ⅲ 的单位 3 回合，结束回合；Ⅴ 在场时消耗 +1
+  x_blacksouls2_c3: {
+    costIf: { level: 5, cost: 4 },
+    effects: [
+      { op: 'stunLevelAtLeast', level: 3, value: 3 },
+      { op: 'endTurn' }
+    ]
   }
 };
 
 /* 已经接线完成、可以去掉“实验”标记的卡组 */
-const readyDecks = ['kessoku', 'mayfly', 'another', 'blackrock', 'higurashi', 'keion'];
+const readyDecks = ['kessoku', 'mayfly', 'another', 'blackrock', 'higurashi', 'keion', 'gqux', 'blacksouls2'];
 
 /* 卡组说明里显示“哪些机制已生效”，比一句笼统的“实验”更有用 */
 const deckParts = {
@@ -413,7 +577,9 @@ const deckParts = {
   another: ['部署时', '进入墓地时', '召回', '隐匿'],
   blackrock: ['弃牌联动', '击杀触发', '手牌成长', '抽牌封锁', 'Ⅵ 级升变'],
   higurashi: ['御灶神', '受伤触发', '洗牌库成长', '结束回合'],
-  keion: ['部署联动', '不占部署槽', '条件迅捷', '延迟加成', '结束回合']
+  keion: ['部署联动', '不占部署槽', '条件迅捷', '延迟加成', '结束回合'],
+  gqux: ['装置（不占槽/不攻击）', '装置装备', '耐久损耗', '条件关键词', '结束回合'],
+  blacksouls2: ['装置（不占槽/不攻击）', '耐久损耗触发', '召回装置', '装置伤害加成']
 };
 
 module.exports = { units, readyDecks, deckParts };

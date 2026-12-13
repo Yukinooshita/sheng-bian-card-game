@@ -505,7 +505,28 @@ html, body {
   18% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
   100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
 }
-/* 单位详情弹层 */
+/* 装置区：独立一行，小卡 */
+.device-row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 2px 14px 6px; min-height: 0;
+}
+.dev-label { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+.device-row .dev-card {
+  width: 62px; min-height: 54px; padding: 4px 5px; cursor: pointer;
+  border-color: rgba(120, 170, 220, .35);
+}
+.device-row .dev-card .c-name { font-size: 10.5px; line-height: 1.2; }
+.device-row .dev-card .c-text, .device-row .dev-card .c-kw,
+.device-row .dev-card .c-atk, .device-row .dev-card .c-hp { display: none; }
+.device-row .dev-card.ready { border-color: rgba(132, 188, 240, .7); }
+.dev-dur {
+  position: absolute; right: 3px; bottom: 3px;
+  font-size: 9px; color: #9fd3ff;
+}
+@media (max-width: 720px) {
+  .device-row { padding: 2px 8px 4px; }
+  .device-row .dev-card { width: 54px; }
+}
 .unit-info { display: flex; gap: 18px; align-items: flex-start; }
 .unit-info .cd-preview { width: 158px; flex: 0 0 auto; }
 .unit-info .ui-body { flex: 1 1 auto; min-width: 0; }

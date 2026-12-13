@@ -165,7 +165,7 @@ const cards = {
   "x_gqux_6": { id: "x_gqux_6", name: "玛秋", type: 'unit', level: 5, atk: 30, hp: 30, kw: {}, text: "部署时，装备场上1张单位的攻击与血量。若是己方单位，召回2张\"浮游炮\"" },
   "x_gqux_7": { id: "x_gqux_7", name: "浮游炮", type: 'unit', level: 2, atk: 10, hp: 20, kw: {}, text: "装置，可装备攻击与血量于己方单位。部署时，压制1张单位" },
   "x_gqux_8": { id: "x_gqux_8", name: "红彗星", type: 'unit', level: 4, atk: 50, hp: 50, kw: {}, text: "装置，可装备攻击与血量于己方单位。部署时，将2张\"浮游炮\"加入手牌" },
-  "x_gqux_9": { id: "x_gqux_9", name: "魔女", type: 'unit', level: 3, atk: 20, hp: 20, kw: {"swift":true,"stealth":true}, text: "部署时，压制1张单位。具有装备时，迅速、隐匿" },
+  "x_gqux_9": { id: "x_gqux_9", name: "魔女", type: 'unit', level: 3, atk: 20, hp: 20, kw: {}, text: "部署时，压制1张单位。具有装备时，迅速、隐匿" },
   "x_gqux_10": { id: "x_gqux_10", name: "白毛", type: 'unit', level: 3, atk: 20, hp: 20, kw: {}, text: "部署时，将1张\"冰箱\"加入手牌。己方装置部署时，使其+20+20" },
   "x_gqux_11": { id: "x_gqux_11", name: "冰箱", type: 'unit', level: 3, atk: 40, hp: 40, kw: {}, text: "装置，可装备攻击与血量于己方单位" },
   "x_gqux_12": { id: "x_gqux_12", name: "GQuX", type: 'unit', level: 5, atk: 60, hp: 60, kw: {}, text: "装置，可装备攻击与血量于己方单位，使其+20防御，+20反击" },

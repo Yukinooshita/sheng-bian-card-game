@@ -237,7 +237,7 @@ async function main() {
     console.log('卡组列表', deckListInfo);
     if (deckListInfo.decks !== 27) throw new Error('卡组数量应为 27，实际 ' + deckListInfo.decks);
     if (!deckListInfo.sep) throw new Error('实验卡组缺少分隔标题');
-    if (deckListInfo.tags !== 13) throw new Error('实验卡组标签应为 13 个，实际 ' + deckListInfo.tags);
+    if (deckListInfo.tags !== 11) throw new Error('实验卡组标签应为 11 个，实际 ' + deckListInfo.tags);
     // 搜索与筛选：搜“轻音”应只剩 1 套，切到“正式”应藏掉实验标签
     const searchHit = JSON.parse(await evalJs(`(function(){
       const s=document.getElementById('deckSearch');

@@ -58,6 +58,11 @@ class Game {
     return Math.min(this.cfg.maxNumber, Math.ceil(n / step) * step);
   }
 
+  // 己方场上“装置伤害 +N”的光环合计（柴郡猫）
+  deviceDamageBonus(pid) {
+    return this.me(pid).field.reduce((n, u) => n + (u && u.kw && u.kw.deviceDamageBonus ? u.kw.deviceDamageBonus : 0), 0);
+  }
+
   log(text) {
     this.logs.push({ i: this.logs.length + 1, text });
     if (this.logs.length > 200) this.logs.shift();
@@ -78,6 +83,7 @@ class Game {
       grave: [],
       exile: [],
       field: new Array(this.cfg.fieldSlots).fill(null),
+      devices: [],          // 装置：不占部署槽、不能攻击、不吃光环、每回合掉耐久
       mullDone: false,
       totalDraw: 0,
       commandUses: {},      // 每张指令用过几次（跨“洗回牌库”累计，第 N 次后除外）
@@ -129,6 +135,7 @@ class Game {
     const def = CARDS[cid];
     if (!def) fail('未知卡：' + cid);
     const dur = def.dur == null ? this.cfg.defaultDurability : def.dur;
+    const isDevice = !!(def.kw && def.kw.device);
     return {
       uid: 'u' + this.nextUid++,
       cardId: cid,
@@ -157,8 +164,8 @@ class Game {
       suppressTurns: 0,
       pressure: 0,
       impactUsed: false,
-      maxAttacks: def.kw && def.kw.double ? 2 : 1,
-      attacksLeft: def.kw && def.kw.double ? 2 : 1,
+      maxAttacks: isDevice ? 0 : (def.kw && def.kw.double ? 2 : 1),
+      attacksLeft: isDevice ? 0 : (def.kw && def.kw.double ? 2 : 1),
       attacksUsedThisTurn: 0,
       dead: false
     };
@@ -180,13 +187,34 @@ class Game {
         u.impactBonus = 0;
         u.impactVsSuppressed = false;
         u.counterDraw = false;
+        u.equipDefBonus = 0;
+        u.equipCounter = 0;
         // 光环给的关键词每次重算都要先撤掉（卡本身自带的除外）
         if (u._auraImmuneCmd) { delete u.kw.immuneCmd; u._auraImmuneCmd = false; }
         if (u._auraBlockEndDraw) { delete u.kw.blockEndDraw; u._auraBlockEndDraw = false; }
+        if (u._auraKw) {
+          const baseKw = CARDS[u.cardId] && CARDS[u.cardId].kw ? CARDS[u.cardId].kw : {};
+          u._auraKw.forEach((k) => {
+            if (baseKw[k] != null) u.kw[k] = baseKw[k];
+            else delete u.kw[k];
+          });
+          u._auraKw = null;
+        }
         (u.equip || []).forEach((e) => {
           u.atk += e.atk || 0;
           u.hpMax += e.hp || 0;
+          if (e.defense) u.equipDefBonus += e.defense;
+          if (e.counter) u.equipCounter += e.counter;
         });
+      });
+    });
+    // 装置不吃光环，但自身的永久加成要跟着重算
+    ['P1', 'P2'].forEach((pid) => {
+      this.me(pid).devices.forEach((d) => {
+        if (!d || d.dead) return;
+        d.atk = d.baseAtk + (d.atkMod || 0);
+        d.hpMax = d.baseHp + (d.hpMod || 0);
+        d.hp = d.hpMax - (d.dmg || 0);
       });
     });
     // 光环：逐张扫场上的单位，把增益发给它影响的对象
@@ -210,6 +238,13 @@ class Game {
             if (a.blockEndDraw) { t.kw.blockEndDraw = true; t._auraBlockEndDraw = true; }
             if (a.info) t.info = a.info;
           });
+          // 光环只给“自己”的关键词（魔女：具有装备时迅速、隐匿）
+          if (a.selfKw) {
+            Object.keys(a.selfKw).forEach((k) => {
+              src.kw[k] = a.selfKw[k];
+              (src._auraKw = src._auraKw || []).push(k);
+            });
+          }
         });
       });
     });
@@ -413,10 +448,48 @@ class Game {
     });
   }
 
+  /* ---------------- 装置 ---------------- */
+
+  // 装置掉耐久：先触发“损失耐久时”，耐久归零再按装置规则离场
+  loseDeviceDur(dev, n) {
+    if (!dev || dev.dead) return;
+    const lost = Number(n) || 0;
+    if (lost <= 0) return;
+    dev.dur -= lost;
+    this.log(`${dev.name} 耐久 -${lost}（剩 ${dev.dur}）。`);
+    this.fire(dev, 'onDurLoss', { lost });
+    if (dev.dur <= 0) this.destroyDevice(dev);
+  }
+
+  destroyDevice(dev) {
+    const p = this.me(dev.owner);
+    const idx = p.devices.findIndex((d) => d === dev);
+    if (idx < 0) return;
+    p.devices.splice(idx, 1);
+    dev.dead = true;
+    // 古兰吉涅尔：己方装置耐久耗尽时召回
+    const recaller = p.field.find((u) => u && !u.dead && u.kw && u.kw.recallDeviceOnDurLoss);
+    if (recaller) {
+      p.hand.push({ cid: dev.cardId, uses: 0 });
+      this.log(`${dev.name} 耐久耗尽，被 ${recaller.name} 召回手牌。`);
+      return;
+    }
+    p.discard.push(dev.cardId);
+    this.log(`${dev.name} 耐久耗尽，进入弃牌区。`);
+    this.fireCard(dev.owner, dev.cardId, 'onDiscard');
+  }
+
+  // 装置部署时：通知己方场上单位（军警 / 白毛）
+  afterDeviceDeploy(pid, dev) {
+    this.me(pid).field.forEach((u) => {
+      if (u && !u.dead) this.fire(u, 'onDeviceDeploy', { device: dev });
+    });
+  }
+
   damageUnit(unit, amount, opts = {}) {
     if (!unit || unit.dead) return 0;
     let dmg = this.r5(amount);
-    const def = (unit.kw.defense || 0) + (unit.defBonus || 0);
+    const def = (unit.kw.defense || 0) + (unit.defBonus || 0) + (unit.equipDefBonus || 0);
     if (!opts.ignoreDefense && def) dmg = Math.max(0, dmg - def);
     unit.dmg += dmg;
     unit.hp = unit.hpMax - unit.dmg;
@@ -527,6 +600,14 @@ class Game {
 
     this.recalcAll();
 
+    // 装置：不占槽、不攻击，但每回合掉耐久；掉耐久会触发“损失耐久时”
+    if (p.devices.length) {
+      p.devices.slice().forEach((d) => {
+        if (!d || d.dead) return;
+        this.loseDeviceDur(d, this.cfg.durabilityDecayPerTurn);
+      });
+    }
+
     // 回合开始效果
     p.field.forEach((u) => {
       if (u) this.fire(u, 'onTurnStart', {});
@@ -596,6 +677,11 @@ class Game {
       case 'attackTarget': return { units: ctx.attackTarget && !ctx.attackTarget.dead ? [ctx.attackTarget] : [] };
       case 'allEnemyUnits': return { units: foe.field.filter(Boolean) };
       case 'allAllies': return { units: me.field.filter(Boolean) };
+      // 刚部署的那台装置（军警 / 白毛）
+      case 'deviceDeployed': return { units: ctx.device && !ctx.device.dead ? [ctx.device] : [] };
+      case 'allOwnDevices': return { units: me.devices.filter(Boolean) };
+      // 己方场上除自己以外的单位（古兰吉涅尔）
+      case 'allAlliesExceptSelf': return { units: me.field.filter((u) => u && u !== source) };
       // 双方场上所有单位（“场上所有单位”类效果）
       case 'allUnits': return { units: me.field.concat(foe.field).filter(Boolean) };
       // 效果来源自己左右相邻的己方单位
@@ -658,6 +744,10 @@ class Game {
       const total = ['P1', 'P2'].reduce((n, q) => n + this.me(q).field.filter(Boolean).length, 0);
       return total >= c.minTotalUnits;
     }
+    if (c.hasEquip) {
+      if (!source || !source.uid) return false;
+      return (source.equip || []).length > 0;
+    }
     if (c.ownAtLeast) return all.length >= c.ownAtLeast;
     if (c.hasLevelAtLeast) return all.some((u) => u.level >= c.hasLevelAtLeast);
     if (c.notHasLevelAtLeast) return !all.some((u) => u.level >= c.notHasLevelAtLeast);
@@ -700,6 +790,8 @@ class Game {
             v = (Number(v) || 0) + (ctx.impactBonus || 0);
             if (ctx.impactMult && ctx.impactMult !== 1) v = v * ctx.impactMult;
           }
+          // 己方装置造成的伤害 +N（柴郡猫）
+          if (ctx.source && ctx.source.kw && ctx.source.kw.device) v = Number(v) + this.deviceDamageBonus(pid);
           this.damageUnit(u, v, { ignoreDefense: true, defer: true });
         });
         this.sweepDead();
@@ -1381,6 +1473,146 @@ class Game {
         break;
       }
       // 把指定卡洗进牌库（园崎诗音把魅音洗回牌库）
+      // 若对方场上没有单位，对方失去生命（蠕动潜行而来）
+      case 'damagePlayerIfEmpty': {
+        const foe = this.foe(pid);
+        if (!foe.field.some(Boolean)) this.damagePlayer(foe.id, e.value || 5, source);
+        break;
+      }
+      // 眩晕双方等级 ≥ N 的单位（冬之钟）
+      case 'stunLevelAtLeast': {
+        ['P1', 'P2'].forEach((q) => {
+          this.me(q).field.forEach((u) => {
+            if (u && u.level >= (e.level || 3) && !(u.kw && u.kw.immuneStun)) {
+              u.stunned = true;
+              u.stunTurns = Math.max(u.stunTurns || 0, e.value || 1);
+              this.log(`${u.name} 被眩晕 ${e.value || 1} 回合。`);
+            }
+          });
+        });
+        break;
+      }
+      // 直接生成 1 张单位/装置并放上场（怀表、星空、红之惨剧）
+      case 'deployToken': {
+        const d = CARDS[e.cid];
+        if (!d) { this.log('未知的衍生物：' + e.cid); break; }
+        const p = this.me(pid);
+        const u = this.makeUnit(e.cid, pid);
+        if (d.kw && d.kw.device) {
+          p.devices.push(u);
+          this.recalcAll();
+          this.log(`${p.name} 部署装置 ${d.name}（不占部署槽）。`);
+          this.fire(u, 'onDeploy', {});
+          this.afterDeviceDeploy(pid, u);
+        } else {
+          const slot = p.field.findIndex((x) => !x);
+          if (slot < 0) { this.log('没有空部署槽，衍生物无法部署。'); break; }
+          p.field[slot] = u;
+          this.recalcAll();
+          this.log(`${p.name} 部署 ${d.name} 到第 ${slot + 1} 槽。`);
+          this.fire(u, 'onDeploy', {});
+        }
+        break;
+      }
+      // 装置加攻/加血（军警、白毛）
+      case 'buffDevices': {
+        const p = this.me(pid);
+        p.devices.forEach((d) => {
+          if (!d || d.dead) return;
+          d.atk = (d.atk || 0) + this.r5(e.atk || 0);
+          d.hpMax = (d.hpMax || 0) + (e.hp || 0);
+          d.hp = d.hpMax - (d.dmg || 0);
+        });
+        this.log('装置获得 +' + (e.atk || 0) + '/+' + (e.hp || 0) + '。');
+        break;
+      }
+      // 从弃牌区召回指定装置（玛秋、发狂）
+      case 'recallDevice': {
+        const p = this.me(pid);
+        let n = e.value || 1;
+        for (let k = 0; k < n; k++) {
+          const idx = p.discard.lastIndexOf(e.cid);
+          if (idx < 0) break;
+          p.discard.splice(idx, 1);
+          p.hand.push({ cid: e.cid, uses: 0 });
+          this.log(`${p.name} 从弃牌区召回 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
+        }
+        break;
+      }
+      // 除外手里 1 张装置并抽牌（首席哥）
+      case 'exileHandDevice': {
+        const p = this.me(pid);
+        const idx = p.hand.findIndex((h) => CARDS[h.cid] && CARDS[h.cid].kw && CARDS[h.cid].kw.device);
+        if (idx < 0) { this.log('手里没有装置可以除外。'); break; }
+        const cid = p.hand.splice(idx, 1)[0].cid;
+        p.exile.push(cid);
+        this.log(`${p.name} 除外手牌中的 ${CARDS[cid].name}。`);
+        this.draw(pid, e.value || 2, '首席哥');
+        break;
+      }
+      // 装备场上 1 张单位的攻击与血量（紫毛、玛秋）
+      case 'equipStats': {
+        const me = this.me(pid);
+        const pools = [];
+        if (e.any) {
+          me.field.concat(this.foe(pid).field).forEach((u) => {
+            if (u && !u.dead && u !== source) pools.push(u);
+          });
+        } else {
+          me.field.concat(this.foe(pid).field).forEach((u) => {
+            if (u && !u.dead && u !== source && u.level <= (e.maxLevel || 3)) pools.push(u);
+          });
+        }
+        if (!pools.length) { this.log('场上没有可以装备的单位。'); break; }
+        const pick = pools.reduce((a, b) => (b.atk > a.atk ? b : a), pools[0]);
+        const entry = { cid: pick.cardId, atk: pick.atk || 0, hp: pick.hp || 0, level: pick.level };
+        source.equip.push(entry);
+        if (pick.owner === pid) {
+          if (e.allyAtk) source.atkMod += this.r5(e.allyAtk);
+          if (e.allyHp) source.hpMod += e.allyHp;
+          if (e.draw) this.draw(pid, e.draw, pick.name);
+          this.log(`${source.name} 装备了己方 ${pick.name} 的攻击与血量。`);
+        } else {
+          this.log(`${source.name} 装备了 ${pick.name} 的攻击与血量。`);
+        }
+        if (e.inherit && pick.equip && pick.equip.length) {
+          pick.equip.forEach((eq) => source.equip.push(eq));
+        }
+        this.recalcAll();
+        break;
+      }
+      // 装备场上所有单位的血量（沙仑玫瑰）
+      case 'equipSumHp': {
+        const all = this.me(pid).field.concat(this.foe(pid).field).filter(Boolean);
+        const sum = all.reduce((n, u) => n + Math.max(0, u.hp || 0), 0);
+        t.units.forEach((u) => {
+          u.equip.push({ cid: 'x_gqux_ct1', atk: 0, hp: sum });
+          this.log(`${u.name} 装备了场上所有单位的血量（+${sum} 血）。`);
+        });
+        this.recalcAll();
+        break;
+      }
+      // 己方场上每有 1 台装置就 +X/+X（小红帽）
+      case 'buffPerDevice': {
+        const n = this.me(pid).devices.length;
+        t.units.forEach((u) => {
+          if (!n) return;
+          u.atkMod += this.r5((e.atk || 0) * n);
+          u.hpMod += (e.hp || 0) * n;
+          this.log(`${u.name} 因 ${n} 台装置获得 +${(e.atk || 0) * n}/+${(e.hp || 0) * n}。`);
+        });
+        this.recalcAll();
+        break;
+      }
+      // 永久减攻（古兰吉涅尔、发狂）
+      case 'debuff': {
+        t.units.forEach((u) => {
+          if (e.atk) { u.atkMod += Number(e.atk) || 0; this.log(`${u.name} 攻击 ${e.atk}。`); }
+          if (e.hp) { u.hpMod += Number(e.hp) || 0; }
+        });
+        this.recalcAll();
+        break;
+      }
       case 'shuffleCardIn': {
         const qp = this.me(pid);
         qp.deck.push(e.cid);
@@ -1410,6 +1642,7 @@ class Game {
         case 'deploy': return this.doDeploy(pid, a);
         case 'upgrade': return this.doUpgrade(pid, a);
         case 'equip': return this.doEquip(pid, a);
+        case 'attach': return this.doAttach(pid, a);
         case 'attack': return this.doAttack(pid, a);
         case 'command': return this.doCommand(pid, a);
         case 'deathrattle': return this.doDeathrattle(pid, a);
@@ -1499,9 +1732,13 @@ class Game {
     const def = CARDS[card.cid];
     if (def.type !== 'unit') fail('指令牌不能部署');
     const free = !!(def.kw && def.kw.freeSlot);
+    const isDev = !!(def.kw && def.kw.device);
     const directTop = !!(def.kw && def.kw.directDeployIfNotTop) && !this.isUniqueTopLevel(pid, def.level);
-    if (def.level !== 1 && !directTop && !free) fail('只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
-    if (free) {
+    if (def.level !== 1 && !directTop && !free && !isDev) fail('只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
+    if (def.level !== 1 && isDev) fail('装置不能直接部署，请用升变把它放上场');
+    if (isDev) {
+      // 装置不占部署槽
+    } else if (free) {
       // 不占部署槽：直接追加到最右边
       slot = p.field.length;
     } else if (!(slot >= 0 && slot <= p.field.length)) {
@@ -1513,8 +1750,17 @@ class Game {
     if (this.freeLevel2 && def.level === 2) cost = 0;
     this.payAp(p, cost);
     p.hand.splice(i, 1);
-    if (slot >= p.field.length) p.field.push(null);
     const unit = this.placeUnit(pid, card, card.cid);
+    if (isDev) {
+      p.devices.push(unit);
+      this.log(`${p.name} 部署装置 ${def.name}（不占部署槽）。`);
+      this.recalcAll();
+      this.fire(unit, 'onDeploy', {});
+      this.afterDeviceDeploy(pid, unit);
+      this.afterDeploy(pid, unit, def);
+      return { ok: true };
+    }
+    if (slot >= p.field.length) p.field.push(null);
     p.field[slot] = unit;
     this.log(`${p.name} 部署 ${def.name} 到第 ${slot + 1} 槽${free ? '（不占部署槽）' : ''}。`);
     this.recalcAll();
@@ -1581,6 +1827,15 @@ class Game {
     p.hand.splice(i, 1);
     const unit = this.placeUnit(pid, card, card.cid);
     unit.equip = inherited;
+    if (def.kw && def.kw.device) {
+      p.devices.push(unit);
+      this.recalcAll();
+      this.log(`${p.name} 以 ${matNames} 升变出装置 ${def.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
+      this.fire(unit, 'onDeploy', {});
+      this.afterDeviceDeploy(pid, unit);
+      this.afterDeploy(pid, unit, def);
+      return { ok: true };
+    }
     p.field[slot] = unit;
     this.recalcAll();
     this.log(`${p.name} 以 ${matNames} 升变出 ${def.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
@@ -1606,6 +1861,28 @@ class Game {
     host.equip.push({ cid: card.cid, atk: def.atk || 0, hp: def.hp || 0 });
     this.recalcAll();
     this.log(`${p.name} 把 ${def.name} 装备到 ${host.name}（+${def.atk || 0}/+${def.hp || 0}）。`);
+    return { ok: true };
+  }
+
+  /* 装置装备：把场上的装置挂到己方单位身下（攻击/血量照加，GQuX 还加防御与反击） */
+  doAttach(pid, a) {
+    const p = this.me(pid);
+    const dev = p.devices.find((d) => d && !d.dead && d.uid === String(a.uid));
+    if (!dev) fail('装置不在场上');
+    const def = CARDS[dev.cardId];
+    if (!(def.kw && def.kw.attach)) fail('这个装置不能装备');
+    const host = this.owUnit(pid, String(a.host));
+    if (!host) fail('装备目标不在己方场上');
+    this.payAp(p, this.cfg.equipCost == null ? 1 : this.cfg.equipCost);
+    p.devices = p.devices.filter((d) => d !== dev);
+    dev.dead = true;
+    const b = def.attachBonus || (def.kw && def.kw.attachBonus) || {};
+    host.equip.push({
+      cid: dev.cardId, atk: dev.atk || 0, hp: dev.hp || 0,
+      defense: b.defense || 0, counter: b.counter || 0
+    });
+    this.recalcAll();
+    this.log(`${p.name} 把装置 ${dev.name} 装备到 ${host.name}（+${dev.atk || 0}/+${dev.hp || 0}${b.defense ? '，+' + b.defense + ' 防御' : ''}${b.counter ? '，+' + b.counter + ' 反击' : ''}）。`);
     return { ok: true };
   }
 
@@ -1706,9 +1983,10 @@ class Game {
     }
 
     // 反击
-    if (def.kw.counter && !def.dead) {
-      this.damageUnit(atk, def.kw.counter, { ignoreDefense: true, defer: true });
-      this.log(`${def.name} 反击 ${atk.name} ${def.kw.counter}。`);
+    if ((def.kw.counter || def.equipCounter) && !def.dead) {
+      const cv = (def.kw.counter || 0) + (def.equipCounter || 0);
+      this.damageUnit(atk, cv, { ignoreDefense: true, defer: true });
+      this.log(`${def.name} 反击 ${atk.name} ${cv}。`);
       // “己方触发反击时抽 1 张”
       if (def.counterDraw) this.draw(def.owner, 1, '反击');
     }
@@ -1842,6 +2120,7 @@ class Game {
       handCount: p.hand.length,
       hand: own ? p.hand.map((c) => ({ cid: c.cid, uses: c.uses, atkBuff: c.hAtk || 0, hpBuff: c.hHp || 0 })) : null,
       field: p.field.map((u) => this.unitView(u)),
+      devices: p.devices.map((u) => this.unitView(u)),
       discard: p.discard.slice(),
       grave: p.grave.slice(),
       exile: p.exile.slice(),
