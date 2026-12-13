@@ -8,7 +8,7 @@
 
 ## 1. 这是什么
 
-「升变」：一个按手写规则做成的 **1v1 联机卡牌对战原型**。服务端权威（所有判定在服务器），浏览器只负责展示与操作。当前 27 套卡组（8 套正式 + 19 套实验）、269 张卡，带观战与单机练习。
+「升变」：一个按手写规则做成的 **1v1 联机卡牌对战原型**。服务端权威（所有判定在服务器），浏览器只负责展示与操作。当前 27 套卡组（11 套正式 + 16 套实验，其中 3 套实验已接线机制）、269 张卡，带观战与单机练习。
 
 - 玩家在浏览器打开 `http://localhost:8080`，一个人建房拿到 4 位房间码，另一个输码加入。
 - 规则来源是手写笔记，文字整理见 `规则原文整理.md`，取舍有说明，别自己发明规则。
@@ -25,13 +25,15 @@
 | --- | --- | --- |
 | `engine/config.js` | 全部数值常量：生命、行动点、槽位数、抽牌数、耐久衰减、升变配方、取整规则 | 调规则数值 |
 | `engine/cards.js` | 71 张正式卡 + 8 套卡组 + 关键词中文名；末尾把 `cards_extra` 合并进来 | 改正式卡面数值、加卡、加卡组 |
-| `engine/cards_extra.js` | 19 套实验卡组的卡面数据（卡名/等级/攻血/耐久/文字/静态关键词），带 `wip: true` | 改实验卡组数据；复杂机制接线后把 `wip` 去掉 |
+| `engine/cards_extra.js` | 19 套扩展卡组的**卡面数据**（卡名/等级/攻血/耐久/文字/静态关键词），默认 `wip: true` | 改卡面数据；不要在这里写机制 |
+| `engine/effects_extra.js` | 实验卡组的**机制接线表**：`units[cid]` 里的 effects/aura/kw/target/maxUses，`readyDecks` 声明哪几套已转正，`deckParts` 给界面显示已接线清单 | 给实验卡组接机制、把某套从“实验”转正 |
 | `engine/engine.js` | 规则裁判：部署、升变、攻击、装备、效果结算、视角过滤（`specView`） | 加/改机制、修判定 bug |
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
 | `public/index.html` `style.css` `app.js` | 大厅与牌桌前端 | 改界面、交互、提示文案 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
 | `test/rules_new.js` | 44 条新卡组/新机制断言 | 新机制改动必须同步补 |
-| `test/sim.js` | 机器人自动对局（8 套轮转），查崩溃/非法状态 | 机制大改后跑 |
+| `test/mechanics.js` | 41 条实验卡组机制断言（第一批：少女乐队 / 迷途之子 / Another） | 改 `effects_extra.js` 必须同步补 |
+| `test/sim.js` | 机器人自动对局（27 套轮转），查崩溃/非法状态 | 机制大改后跑 |
 | `test/net.js` | 真联机端到端：建房→加入→开局→部署→拒绝非法攻击→重连→观战 | 动了 `server.js` 必须跑 |
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
 | `test/cdp.js` | 无头 Edge 截图验收（需要本机 Edge，会杀进程删临时 profile） | 动了前端想看图 |
@@ -55,6 +57,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe server.js 8080                      # 起服务器
 .\runtime\node.exe test\rules.js                       # 41 条基础断言
 .\runtime\node.exe test\rules_new.js                   # 44 条新机制断言
+.\runtime\node.exe test\mechanics.js                   # 41 条实验卡组机制断言
 .\runtime\node.exe test\sim.js 40                       # 40 局机器人对局
 .\runtime\node.exe test\net.js                          # 联机 + 观战
 .\runtime\node.exe test\solo.js                        # 单机（自己打自己）
@@ -65,6 +68,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 ## 5. 改动必须满足的验收线（提交前自查）
 
 - 改了 `engine/` 的判定逻辑 → `rules.js` 和 `rules_new.js` **必须全绿**，而且**新行为要有新断言**（一条行为至少一条断言，写清"为什么这条断言能证明它"）。
+- 改了 `engine/effects_extra.js`（给实验卡接机制 / 转正某套）→ 跑 `test/mechanics.js`，新接的卡要有断言；转正的卡组同时更新 README / AGENTS 里的“正式 / 实验”数量。
 - 改了 `cards.js` → 跑 `node test/export_cards.js` 重新生成 `卡表.md`，并跑 `test\sim.js 40` 确认没崩溃。
 - 改了 `server.js` → 必须跑 `test/net.js`（它会真起服务器、真连 WebSocket）；单机/视角相关再跑 `test/solo.js`。
 - 改了前端 → 至少跑一次 `test/net.js` 确认页面还能被托管；有条件跑 `test/cdp.js` 出图。
@@ -107,6 +111,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 | 改某张卡的数值 | `cards.js` 里找到卡 → 改 `atk/hp/cost` 等 → `export_cards.js` → `sim.js 40` |
 | 加一张卡 | `cards.js` 里按现有对象结构加 → 加进对应卡组 id 列表 → 加断言 → 重新生成卡表 |
 | 加一套卡组 | 正式卡：`cards.js` 加卡 + 加 `decks` 条目；实验卡：`cards_extra.js` 加卡 + 加 `decks`（带 `wip:true`）→ `server.js` 的卡组下拉是读 `decks` 的，无需改前端 → 跑 sim |
+| 给实验卡接机制 | 先在 `engine/engine.js` 补需要的新 op / 触发钩子（`onTurnEnd`、`onDamaged`、`onKill`、`onDiscard`、`onExile` 都已就位）→ 在 `engine/effects_extra.js` 的 `units[cid]` 写 effects/aura/kw → 把卡组 id 加进 `readyDecks`、`deckParts` 写清哪些机制生效 → `test/mechanics.js` 补断言 |
 | 加一个关键词机制 | `engine/engine.js` 加结算分支（搜索现有 `kw.` 用法）→ `cards.js` 的 `KW_TEXT` 与 `KW_DESC` 各加一条（`KW_DESC` 是给「卡牌详情 / 卡组说明」看的释义，漏了界面会出现"（还没写释义）"）→ `rules_new.js` 补断言 |
 | 调平衡 | 先跑 `sim.js` 收集胜率，再改 `cards.js` 数值，再跑对比；**数值变更需人工确认** |
 | 改界面 | `public/` 三个文件；改完跑 `test/cdp.js` 出图对比 |
@@ -123,8 +128,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 
 ## 11. 已知待办（可以主动认领）
 
-1. 把 19 套实验卡组的触发型机制接上（一次 2~3 套，先做只差"部署时"的，再做需要装置系统的）。
-2. 补 3~5 个关键词（装置、逼制、放逐），每个约 10~20 行 + 断言。
+1. 继续把剩下的 16 套实验卡组接线（一次 2~3 套）：下一批建议黑岩射手（弃牌/击杀）、寒蝉（御灶神衍生物/受伤）、轻音（不占槽单位/延迟加成）；再往后是需要装置系统的 GQuX / BLACK SOULS 2。
+2. 装置系统（装置不占槽、可把攻血挂到己方单位、耐久损耗触发）。
 3. 卡组编辑器（现在加卡组要改文件）。
 4. 人机 AI 对战（单机目前是"自己打自己"，`test/sim.js` 的机器人逻辑可以直接搬）。
 5. 悔棋 / 回放（服务端权威，记录 action 序列即可实现）。
