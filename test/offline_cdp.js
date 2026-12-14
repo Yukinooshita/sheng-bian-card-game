@@ -249,6 +249,24 @@ async function main() {
     await cdp.eval(`document.querySelector('#midActions .btn.primary').click();`);
     await waitFor(`document.getElementById('turnChip').textContent.indexOf('你的回合')>=0`, '进入对局');
 
+    // v0.7.0：手牌排序按钮 原序 → 按等级 → 按费用 → 原序，且只影响显示
+    const sortSeq = [];
+    for (let k = 0; k < 3; k++) {
+      const label = await cdp.eval(`(function(){
+        const b=[...document.querySelectorAll('#midActions .btn')].find(x=>x.textContent.indexOf('排序：')===0);
+        if(!b) return '';
+        const before=b.textContent;
+        b.click();
+        return before;
+      })()`);
+      sortSeq.push(String(label).replace('排序：', ''));
+      await sleep(220);
+    }
+    const sortToast = await cdp.eval(`document.getElementById('toast').textContent`);
+    console.log('手牌排序', sortSeq.join(' → '), '｜提示', sortToast);
+    if (sortSeq.join('|') !== '原序|按等级|按费用') throw new Error('手牌排序按钮顺序不对：' + sortSeq.join(' → '));
+    if (String(sortToast).indexOf('手牌顺序') < 0) throw new Error('切换排序没有提示，实际 ' + sortToast);
+
     const play = JSON.parse(await cdp.eval(`(function(){
       return JSON.stringify({
         chip: document.getElementById('turnChip').textContent,
@@ -289,6 +307,32 @@ async function main() {
     if (!sawDeploy) throw new Error('4 个回合内都没抽到 Ⅰ 级单位，无法验证部署');
 
     /* 结束回合 → 视角翻到另一边，刚部署的单位出现在对面 */
+    // v0.7.0：还剩行动点时第一次点只是"确认结束"，3.5 秒不确认会自动收回
+    await cdp.eval(`document.getElementById('endTurnBtn').click()`);
+    await sleep(280);
+    const armedText = await cdp.eval(`(document.getElementById('endTurnBtn')||{textContent:''}).textContent`);
+    if (String(armedText).indexOf('确认结束') < 0) throw new Error('还剩行动点时第一下应是「确认结束」，实际 ' + armedText);
+    await sleep(3700);
+    const disarmedText = await cdp.eval(`(document.getElementById('endTurnBtn')||{textContent:''}).textContent`);
+    if (disarmedText !== '结束回合') throw new Error('3.5 秒不确认应自动收回，实际 ' + disarmedText);
+    console.log('结束回合确认：', armedText, '→ 自动收回 →', disarmedText);
+
+    // v0.7.0：点场上单位能看详情（数值/状态/卡面说明）
+    const myFieldNow = await cdp.eval(`document.querySelectorAll('#myField .slot .card').length`);
+    if (myFieldNow > 0) {
+      await cdp.eval(`(function(){ const c=document.querySelector('#myField .slot .card'); if(c) c.click(); })()`);
+      await sleep(400);
+      const unitInfo = JSON.parse(await cdp.eval(`(function(){
+        const ov=document.getElementById('overlay');
+        const box=document.getElementById('overlayCard');
+        return JSON.stringify({open: !ov.classList.contains('hidden'), title:(box.querySelector('h2')||box.querySelector('.ov-title')||{textContent:''}).textContent, text:box.innerText.slice(0, 60)});
+      })()`));
+      console.log('单位详情', unitInfo && unitInfo.open, '｜', unitInfo && unitInfo.title);
+      if (!unitInfo.open) throw new Error('点场上单位没有打开详情');
+      await cdp.eval(`(function(){ const b=[...document.querySelectorAll('#overlayCard .btn')].find(x=>x.textContent==='关闭'); if(b) b.click(); })()`);
+      await sleep(300);
+    }
+
     const beforeName = await cdp.eval(`document.getElementById('myName').textContent`);
     await endTurn();
     await sleep(800);
@@ -326,7 +370,7 @@ async function main() {
       console.log('前端异常：\n' + errors.join('\n'));
       process.exitCode = 1;
     } else {
-      console.log('✅ 离线单文件在手机尺寸下跑通：大厅 → 开局 → 换牌翻面 → 部署 → 结束回合 → 卡组说明，无前端异常');
+      console.log('✅ 离线单文件在手机尺寸下跑通：大厅 → 开局 → 换牌翻面 → 手牌排序 → 部署 → 单位详情 → 结束回合二次确认 → 卡组说明，无前端异常');
     }
   } finally {
     edge.kill();
