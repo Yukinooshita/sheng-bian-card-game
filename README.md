@@ -65,10 +65,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 node server.js 8080      # 或 npm start
 ```
 
+### 手机离线单机（不需要电脑、不需要网络）
+
+```bash
+node build_offline.js    # 生成 offline/升变卡牌-离线版.html
+```
+
+一个自包含的单文件（约 370KB）：规则裁判、27 套卡组、界面全部在里面。
+
+1. 用微信 / QQ / 数据线传到手机。
+2. 微信里直接点开通常跑不起来，选 **"用其他应用打开" → 系统浏览器**（手机对本地文件的限制）。
+3. 浏览器里只剩 **"自己打自己 · 单机"**，飞行模式也能打。
+
+**改了卡面数值 / 新卡 / 界面就要重新生成一次**（和 `卡表.md` 需要重新生成是同一类约定）。
+
 ### 和朋友玩
 
 - 同一个 WiFi：把窗口里 `http://192.168.x.x:8080` 发给朋友，填 4 位房间码加入。
-- 异地：房主做一次内网穿透（cpolar / natapp / ngrok），把公网网址发出去。
+- **异地、不想配置**：双击 **`异地联机.bat`**——起服务器 + Cloudflare 免费隧道（不用注册），几秒后打印
+  `https://xxx.trycloudflare.com`。建房后点房间面板的 **"复制邀请链接"**，那条链接自带 4 位房间码，
+  朋友点开自动填好，点"加入"就进来。
+- 想要固定网址 / 更低延迟：房主做一次国内内网穿透（cpolar / natapp），看《使用说明》第四节。
+- 顶栏会显示 `48ms` 这样的延迟（每 5 秒测一次），断了会提示"正在重连"。
 - 房间满了也能看：填房间码，点 **"观战"**——不占座位、看不到双方手牌、不能操作。
 
 详细步骤（含防火墙、端口占用、部署到云服务器）见 **`使用说明.md`**。
@@ -150,6 +168,10 @@ node server.js 8080      # 或 npm start
 升变卡牌/
 ├─ 启动游戏.bat          Windows 双击即开服务器（缺 Node 时自动下载）
 ├─ 自测.bat              改完规则跑一遍
+├─ 异地联机.bat           双击：起服务器 + 免费隧道，打印公网网址
+├─ tunnel.js             一键异地联机（选端口、起服务器、解析隧道网址）
+├─ get-tunnel.ps1        下载 cloudflared 到 tunnel/（不入库）
+├─ build_offline.js      生成手机离线单机版（一个自包含的 html）
 ├─ get-node.ps1          下载免安装 Node 到 runtime/（runtime 不入库）
 ├─ AGENTS.md             给 AI 编码助手的项目约定（Cursor/Claude Code/Codex 会自动读）
 ├─ server.js             零依赖 HTTP + WebSocket：房间、座位、观战、重连
@@ -158,6 +180,7 @@ node server.js 8080      # 或 npm start
 │  ├─ cards.js           71 张卡 + 8 套正式卡组 + 关键词中文名
 │  ├─ cards_extra.js     19 套扩展卡组的卡面数据（脚本从卡组文本导入，见文件头注释）
 │  ├─ effects_extra.js   扩展卡组的机制接线表（effects/aura/kw）
+│  └─ offline_host.js    离线单机：把单机房间与判定搬到本机进程内（接口和 WebSocket 一样）
 │  └─ engine.js          规则裁判：部署/升变/攻击/装备/效果结算/视角过滤
 ├─ public/
 │  ├─ index.html         大厅 + 牌桌
@@ -171,7 +194,11 @@ node server.js 8080      # 或 npm start
 │  ├─ net.js             真联机端到端 + 观战
 │  ├─ solo.js            单机端到端：双卡组 / 视角翻面 / 重开 / 重连
 │  ├─ cdp.js             无头 Edge 截图验收（需本机 Edge）
+│  ├─ offline.js         离线单机协议测试（不开端口、不连服务器）
+│  ├─ offline_cdp.js     离线单文件真机验收（无头 Edge 直接打开本地 html）
+│  ├─ tunnel.js + fake_tunnel.js   一键异地联机测试（假隧道，不连外网）
 │  └─ export_cards.js    生成 卡表.md
+├─ offline/              离线单机版产出（生成的单文件 html，手机就是用它）
 ├─ runtime/node.exe      本地运行时（git 忽略，首次运行自动下载）
 ├─ docs/screenshots/     README 用截图
 ├─ 规则原文整理.md        手写笔记的文字版 + 取舍说明
@@ -192,7 +219,11 @@ node test/rules_new.js         # 44 条新机制
 node test/mechanics.js         # 168 条卡组机制（四批）
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
 node test/net.js               # 建房→加入→开局→部署→拒绝非法攻击→重连→观战
-node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
+node test/solo.js
+node test/offline.js           # 离线单机协议（不开端口）
+node test/tunnel.js            # 一键异地联机（假隧道，不连外网）
+node build_offline.js          # 重新生成 offline/升变卡牌-离线版.html
+node test/offline_cdp.js       # 可选：手机尺寸下真打开离线文件（需 Edge）              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
 ```
 
 Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cdp.js`（会输出 9 张截图）。
