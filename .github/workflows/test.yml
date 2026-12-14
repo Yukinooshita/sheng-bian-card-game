@@ -50,3 +50,12 @@ jobs:
 
       - name: 单机（自己打自己）
         run: node test/solo.js
+
+      - name: 生成离线单机版（单文件）
+        run: node build_offline.js
+
+      - name: 离线单机协议
+        run: node test/offline.js
+
+      - name: 一键异地联机（假隧道，不连外网）
+        run: node test/tunnel.js

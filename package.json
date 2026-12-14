@@ -14,7 +14,11 @@
     "test:net": "node test/net.js",
     "test:solo": "node test/solo.js",
     "test:ui": "node test/cdp.js",
-    "cards": "node test/export_cards.js"
+    "cards": "node test/export_cards.js",
+    "test:offline": "node test/offline.js",
+    "test:tunnel": "node test/tunnel.js",
+    "offline": "node build_offline.js",
+    "tunnel": "node tunnel.js"
   },
   "engines": {
     "node": ">=18"
