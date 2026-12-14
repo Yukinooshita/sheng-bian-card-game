@@ -11,9 +11,12 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-const PORT = 8080;
-const DBG = 9222;
-const PROFILE = path.join(__dirname, 'edge_profile');
+// 自己起服务器，不复用 8080：那上面常常是用户自己开着的另一份拷贝，
+// 测到的就是别的版本的代码。调试端口与 profile 也每轮独立——上一轮没退
+// 干净的 Edge 占着 9222 时，截图会莫名其妙超时。
+const PORT = 8098;
+const DBG = 9210 + (process.pid % 90);
+const PROFILE = path.join(__dirname, 'edge_profile_' + process.pid);
 
 function getJson(url) {
   return new Promise((resolve, reject) => {
@@ -156,6 +159,13 @@ class Player {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
+  const server = spawn(process.execPath, ['server.js', String(PORT)], {
+    cwd: path.join(__dirname, '..'),
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  server.stderr.on('data', (d) => console.error('SERVER ERR', d.toString()));
+  await sleep(900);
+
   const edge = spawn(EDGE, [
     '--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',
     '--remote-debugging-port=' + DBG,
@@ -250,6 +260,24 @@ async function main() {
     })()`);
     await sleep(200);
     await evalJs(`window.scrollTo(0,0)`);
+
+    // 1.6 异地联机两个便利点：房间面板有「复制邀请链接」、顶栏在显示延迟
+    let rttText = '';
+    for (let i = 0; i < 30 && !/^\d+ms$/.test(rttText); i++) {
+      rttText = await evalJs(`document.getElementById('rttLabel').textContent`);
+      if (!/^\d+ms$/.test(rttText)) await sleep(200);
+    }
+    if (!/^\d+ms$/.test(rttText)) throw new Error('顶栏没有显示延迟，实际 ' + JSON.stringify(rttText));
+    const shareVisible = await evalJs(`(function(){
+      const b=document.getElementById('shareBtn');
+      return !!b && b.getBoundingClientRect().height > 0 && !b.classList.contains('hidden');
+    })()`);
+    if (!shareVisible) throw new Error('房间面板没有「复制邀请链接」按钮');
+    await evalJs(`document.getElementById('shareBtn').click();`);
+    await sleep(400);
+    const shareToast = await evalJs(`document.getElementById('toast').textContent`);
+    if (String(shareToast).indexOf('/r/') < 0) throw new Error('点了复制邀请链接但没给出链接：' + shareToast);
+    console.log('延迟', rttText, '｜邀请提示', String(shareToast).slice(0, 50));
 
     // 2. Node 玩家加入
     const p = new Player();
@@ -422,14 +450,18 @@ async function main() {
     }
     if (!ready2) throw new Error('观战页没有就绪');
     // 同一个浏览器配置里 localStorage 存着房主自己的 token，不清掉会被“重连回原座位”
-    await eval2(`localStorage.removeItem('sb_token'); localStorage.removeItem('sb_room'); location.reload();`);
-    await sleep(1200);
+    await eval2(`localStorage.removeItem('sb_token'); localStorage.removeItem('sb_room');`);
+    await ws2.call('Page.navigate', { url: 'http://localhost:' + PORT + '/' });
+    await sleep(1500);
     ready2 = false;
-    for (let i = 0; i < 24 && !ready2; i++) {
-      try { ready2 = await eval2(`!!document.getElementById('watchBtn')`); } catch (e) { /* ignore */ }
+    for (let i = 0; i < 60 && !ready2; i++) {
+      try { ready2 = await eval2(`!!document.getElementById('watchBtn')`); } catch (e) { /* 导航中 */ }
       if (!ready2) await sleep(300);
     }
-    if (!ready2) throw new Error('观战页刷新后没就绪');
+    if (!ready2) {
+      const st = await eval2(`location.href + ' | ' + document.readyState + ' | ' + document.body.innerText.slice(0, 80)`).catch((e) => String(e));
+      throw new Error('观战页刷新后没就绪：' + st);
+    }
     await eval2(`document.getElementById('codeInput').value='${code}';document.getElementById('watchBtn').click();`);
     await sleep(1100);
     const spec = await eval2(`(function(){
@@ -472,14 +504,18 @@ async function main() {
     };
     await ws3.call('Page.navigate', { url: 'http://localhost:' + PORT + '/' });
     await sleep(1200);
-    await eval3(`localStorage.removeItem('sb_token'); localStorage.removeItem('sb_room'); location.reload();`);
-    await sleep(1200);
+    await eval3(`localStorage.removeItem('sb_token'); localStorage.removeItem('sb_room');`);
+    await ws3.call('Page.navigate', { url: 'http://localhost:' + PORT + '/' });
+    await sleep(1500);
     let ready3 = false;
-    for (let i = 0; i < 24 && !ready3; i++) {
-      try { ready3 = await eval3(`!!document.getElementById('soloBtn')`); } catch (e) { /* ignore */ }
+    for (let i = 0; i < 60 && !ready3; i++) {
+      try { ready3 = await eval3(`!!document.getElementById('soloBtn')`); } catch (e) { /* 导航中 */ }
       if (!ready3) await sleep(300);
     }
-    if (!ready3) throw new Error('单机页没有就绪');
+    if (!ready3) {
+      const st = await eval3(`location.href + ' | ' + document.readyState + ' | ' + document.body.innerText.slice(0, 80)`).catch((e) => String(e));
+      throw new Error('单机页没有就绪：' + st);
+    }
     const shot3 = async (name) => { const r = await ws3.call('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(__dirname, name), Buffer.from(r.data, 'base64')); };
     await shot3('shot_lobby.png');
 
@@ -555,6 +591,27 @@ async function main() {
     console.log('单机对局', playInfo);
     if (playInfo.chip.indexOf('你的回合') < 0) throw new Error('单机进入对局后应显示“你的回合”，实际 ' + playInfo.chip);
     await shot3('shot_solo_play.png');
+
+    // 8.5 邀请链接：别人打开 /r/房间码，应自动填好码并提示这是邀请
+    await ws3.call('Page.navigate', { url: 'http://localhost:' + PORT + '/r/' + code });
+    await sleep(1000);
+    for (let i = 0; i < 24; i++) {
+      const ok = await eval3(`!!document.getElementById('codeInput')`).catch(() => false);
+      if (ok) break;
+      await sleep(300);
+    }
+    const invite = JSON.parse(await eval3(`(function(){
+      return JSON.stringify({
+        code: document.getElementById('codeInput').value,
+        hint: document.querySelector('#lobby .panel .hint').textContent,
+        seated: document.getElementById('roomPanel').getBoundingClientRect().height > 0
+      });
+    })()`));
+    console.log('邀请链接落地页', invite);
+    if (invite.code !== code) throw new Error('邀请链接没把房间码填好：' + JSON.stringify(invite));
+    if (invite.hint.indexOf('邀请') < 0) throw new Error('大厅提示没说明这是邀请：' + invite.hint);
+    if (invite.seated) throw new Error('还没加入就把房间面板打开了');
+    await shot3('shot_invite.png');
     await ws.call('Target.closeTarget', { targetId: tgtSolo.targetId });
 
     if (errors.length) {
@@ -565,6 +622,8 @@ async function main() {
     }
   } finally {
     edge.kill();
+    server.kill();
+    try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch (e) { /* Edge 可能还没退干净 */ }
   }
 }
 
