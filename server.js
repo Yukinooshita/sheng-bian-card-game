@@ -260,7 +260,7 @@ function startGame(room) {
     [a, b].forEach((s) => sendTo(room, s.slot, { t: 'err', msg: '双方都需要先选好卡组' }));
     return;
   }
-  room.game = new Game({ p1: a.name, p2: b.name, deckP1: deckA, deckP2: deckB });
+  room.game = new Game({ p1: a.name, p2: b.name, deckP1: deckA, deckP2: deckB, config: { interactive: true } });
   room.status = 'playing';
   room.seats.P1.ready = false;
   room.seats.P2.ready = false;

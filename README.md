@@ -1,4 +1,4 @@
-# 升变卡牌 · 可联机原型 v0.7
+# 升变卡牌 · 可联机原型 v0.8
 
 [![tests](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml/badge.svg)](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml)
 [![release](https://img.shields.io/github/v/release/Yukinooshita/sheng-bian-card-game?label=下载)](https://github.com/Yukinooshita/sheng-bian-card-game/releases)
@@ -38,7 +38,7 @@
 
 ### 方式一：下载整合包（Windows，最省事）
 
-到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.7.0-win-x64.zip`（已内置 Node 运行时，解压即玩）：
+到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.8.0-win-x64.zip`（已内置 Node 运行时，解压即玩）：
 
 1. 解压到任意位置（别只解压到 C 盘根目录）。
 2. 双击 **`启动游戏.bat`**，窗口里会打印本机与局域网网址。
@@ -80,7 +80,7 @@ node server.js 8080      # 或 npm start
 | 项 | 说明 |
 | --- | --- |
 | 卡组 | 24 张单位 + 3 张指令；牌库抽空时洗弃牌区回去 |
-| 回合 | 每回合 3 行动点：部署 1、攻击 1、升变 1、指令按卡面消耗；剩余行动点可换抽牌 |
+| 回合 | 每回合 3 行动点：部署 1、攻击 1、指令按卡面消耗；升变本身不花行动点（被逼制时才加费）；剩余行动点可换抽牌 |
 | 生命 | 玩家 10 点；单位攻击玩家按"单位等级"掉血；敌方场上有单位时不能打脸 |
 | 等级 | Ⅰ 级直接部署；Ⅱ~Ⅴ 用升变：Ⅱ=Ⅰ×1；Ⅲ=Ⅰ×2 或 Ⅱ×1；Ⅳ=Ⅰ×3 或 Ⅲ×1；Ⅴ=Ⅱ×2 或 Ⅳ×1 |
 | 槽位 | 3 个部署槽，升变后新单位落在材料的位置 |
@@ -96,7 +96,7 @@ node server.js 8080      # 或 npm start
 | 规则 | 状态 |
 | --- | --- |
 | 24 单位 + 3 指令、抽牌/换牌、牌库抽空洗弃牌区 | ✅ |
-| 行动点 3、部署/攻击/升变/指令消耗 | ✅ |
+| 行动点 3、部署/攻击/指令消耗；升变免费 | ✅ |
 | 玩家 10 生命、按等级掉血、有单位时不能打脸 | ✅ |
 | Ⅰ 级直接部署、Ⅱ~Ⅴ 按配方升变 | ✅ |
 | 部署槽 3、部署当回合不能攻击（迅捷例外）、攻击后"已行动" | ✅ |
@@ -110,6 +110,9 @@ node server.js 8080      # 或 npm start
 | 观战：多人围观、不占座位、看不到双方手牌 | ✅ |
 | 单机练习：同一设备开一局，甲乙轮流操作、视角自动翻面、可重开 | ✅ |
 | 选中手牌看完整说明：全文 + 关键词释义 + "现在能不能打出" | ✅ |
+| 弃牌自己选：回合结束弃牌、被攻击弃牌、效果弃牌都会弹出选择条，不再随机丢 | ✅ |
+| 扣己方血的卡（御灶神、古手梨花等）由你指定谁挨打 | ✅ |
+| 指令结算异常时整局回滚，行动点不会白扣 | ✅ |
 | 对局内"卡组说明"：本卡组全部卡牌、张数、数值与关键词释义 | ✅ |
 | 装备 / 连击 / 相邻光环 / 唯一单位 / 压制 / 眩晕多回合 / 进墓触发 / 除外回场 / 衍生物 | ✅（第二批发掘的新卡组带进来的机制） |
 | 回合结束 / 受到伤害 / 击杀 / 弃牌时 / 除外时 / 洗牌库 触发 | ✅（27 套用到的都接了） |
@@ -130,7 +133,7 @@ node server.js 8080      # 或 npm start
 
 | 规则 | 为什么先留白 |
 | --- | --- |
-| 卡面里"选择手牌 / 选择目标" | 为了不让每次出牌都多一次弹窗，多数改成了随机或自动挑选（例如弃随机 1 张、召回最近除外的一张），少数关键卡会走选目标高亮 |
+| 卡面里"选择手牌 / 选择目标" | 弃牌和"扣己方血"已经可以自己选（底部的选择条）；"从墓地/除外区挑哪一张召回"仍然是自动挑最近的，暂没做选牌列表 |
 | 格挡 | 卡面出现过但规则原文没有定义，暂按"不能攻击"处理，等确认 |
 | 异名 / "攻击 -1" | 异名按"其它同名以外的己方单位"近似；"攻击 -1"按 -5 攻击结算 |
 | "后发先至"、"部署时/部署后" 时点 | 需要触发栈，属于规则细化阶段 |
@@ -167,6 +170,10 @@ node server.js 8080      # 或 npm start
 │  ├─ rules.js           基础规则 41 条断言
 │  ├─ rules_new.js       新卡组/新机制 44 条断言
 │  ├─ mechanics.js       27 套卡组机制 168 条断言（四批）
+│  ├─ fixes.js           反馈修复断言 26 条（指令回滚 / 升变免费 / 可选弃牌）
+│  ├─ commands_smoke.js  87 张指令卡逐张使用冒烟（+1 张被动卡）
+│  ├─ fuzz.js            随机对局模糊测试（INTERACTIVE=1 可测交互模式）
+│  ├─ storm_deck.js      单个卡组内战压力测试
 │  ├─ sim.js             机器人自动对局（27 套轮转）
 │  ├─ net.js             真联机端到端 + 观战
 │  ├─ solo.js            单机端到端：双卡组 / 视角翻面 / 重开 / 重连
@@ -186,10 +193,12 @@ node server.js 8080      # 或 npm start
 ## 测试
 
 ```bash
-npm test                       # = 下面六条
+npm test                       # = 下面八条
 node test/rules.js             # 41 条基础规则
 node test/rules_new.js         # 44 条新机制
 node test/mechanics.js         # 168 条卡组机制（四批）
+node test/fixes.js             # 26 条修复断言（含：指令失败不扣行动点）
+node test/commands_smoke.js    # 87 张指令卡逐张使用不报错
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
 node test/net.js               # 建房→加入→开局→部署→拒绝非法攻击→重连→观战
 node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
@@ -197,9 +206,9 @@ node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视�
 
 Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cdp.js`（会输出 9 张截图）。
 
-CI：每次 push / PR 都会在 GitHub Actions 里跑 rules / rules_new / mechanics / sim / net / solo（`.github/workflows/test.yml`）。
+CI：每次 push / PR 都会在 GitHub Actions 里跑 rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo（`.github/workflows/test.yml`）。
 
-当前状态：`41 + 44 + 168 条断言通过`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`41 + 44 + 168 + 26 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 

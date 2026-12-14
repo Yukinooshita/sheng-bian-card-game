@@ -21,8 +21,14 @@ jobs:
       - name: 规则断言（新卡组/新机制）
         run: node test/rules_new.js
 
-      - name: 实验卡组机制（第一批）
+      - name: 卡组机制（四批）
         run: node test/mechanics.js
+
+      - name: 反馈修复断言（指令回滚 / 升变免费 / 可选弃牌）
+        run: node test/fixes.js
+
+      - name: 全部指令卡冒烟
+        run: node test/commands_smoke.js
 
       - name: 机器人自动对局（40 局，27 套卡组轮转）
         run: node test/sim.js 40

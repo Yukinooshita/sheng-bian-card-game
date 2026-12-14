@@ -555,6 +555,40 @@ async function main() {
     console.log('单机对局', playInfo);
     if (playInfo.chip.indexOf('你的回合') < 0) throw new Error('单机进入对局后应显示“你的回合”，实际 ' + playInfo.chip);
     await shot3('shot_solo_play.png');
+
+    // 弃牌选择面板（用调试入口注入一个“要弃 1 张”的选择）
+    await eval3(`(function(){
+      const d = window.__sbDebug;
+      if (!d) return;
+      d.S.view.me.pending = [{ kind: 'discard', n: 1, reason: '测试：结束回合弃 1 张' }];
+      d.renderTable();
+    })()`);
+    await sleep(400);
+    const pickInfo = JSON.parse(await eval3(`(function(){
+      const panel = document.getElementById('pickPanel');
+      const visible = panel && !panel.classList.contains('hidden');
+      const cards = document.querySelectorAll('#pickBody .pick-pill').length;
+      const title = document.getElementById('pickTitle').textContent;
+      return JSON.stringify({ visible: !!visible, cards: cards, title: title });
+    })()`));
+    console.log('弃牌选择面板', pickInfo);
+    if (!pickInfo.visible) throw new Error('有待选弃牌时面板应该出现');
+    if (pickInfo.cards < 1) throw new Error('选择面板里没有手牌可选');
+    if (pickInfo.title.indexOf('弃') < 0) throw new Error('面板标题不对：' + pickInfo.title);
+    await shot3('shot_pick_discard.png');
+    // 点第一张牌，确认按钮应可用
+    await eval3(`document.querySelector('#pickBody .pick-pill').click()`);
+    await sleep(300);
+    const afterPick = JSON.parse(await eval3(`(function(){
+      const btn = document.querySelector('#pickBody .pick-confirm');
+      return JSON.stringify({ tip: document.getElementById('pickTip').textContent, disabled: btn ? btn.disabled : null });
+    })()`));
+    console.log('选牌后', afterPick);
+    if (afterPick.disabled !== false) throw new Error('选够张数后确认按钮应可点');
+    // 清掉临时状态
+    await eval3(`(function(){ const d=window.__sbDebug; d.S.view.me.pending=[]; d.renderTable(); })()`);
+    await sleep(250);
+
     await ws.call('Target.closeTarget', { targetId: tgtSolo.targetId });
 
     if (errors.length) {

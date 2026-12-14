@@ -65,7 +65,7 @@ function putHand(g, pid, cid, uses) {
   ok(g.players.P1.field[0].cardId === 'u_yan_5', '升变结果在材料所在槽');
   ok(g.players.P1.field[1] === null, '材料被消耗');
   ok(g.players.P1.discard.length === 2, '两张材料进入弃牌区');
-  ok(g.players.P1.ap === 2, '升变消耗 1 行动点');
+  ok(g.players.P1.ap === 3, '普通升变不消耗行动点');
 }
 
 /* 3. 攻击玩家：敌场有单位时禁止；清空后造成“等级”点生命伤害，且被攻击方抽牌 */

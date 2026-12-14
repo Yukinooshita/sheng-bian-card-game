@@ -17,7 +17,12 @@ const DEFAULTS = require('./config');
 const CARDS = DB.cards;
 
 const otherOf = (pid) => (pid === 'P1' ? 'P2' : 'P1');
-const fail = (msg) => { throw new Error(msg); };
+// 玩家能看懂的错误：抛出后不会被“结算异常”包装，也不会扣掉行动点
+const fail = (msg) => {
+  const e = new Error(msg);
+  e.userFacing = true;
+  throw e;
+};
 
 function shuffle(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -102,7 +107,8 @@ class Game {
       pendingExile: [],     // 到点要除外的牌（不可视境界线）
       immuneOwnDamageTurn: -1,
       nextDeploySwift: false, // 下一张部署的己方单位获得闪击
-      drawToBlocked: 0
+      drawToBlocked: 0,
+      pending: []           // 待玩家做选择：{kind:'discard',n,reason} / {kind:'allyDamage',value,reason}
     };
   }
 
@@ -388,19 +394,6 @@ class Game {
       p.totalDraw++;
     }
     if (reason && n > 0) this.log(`${p.name} 抽 ${n} 张（${reason}），手牌 ${p.hand.length} 张。`);
-  }
-
-  discardRandom(pid, n) {
-    const p = this.me(pid);
-    for (let k = 0; k < n; k++) {
-      if (p.hand.length === 0) return;
-      const i = Math.floor(Math.random() * p.hand.length);
-      const card = p.hand.splice(i, 1)[0];
-      p.discard.push(card.cid);
-      this.log(`${p.name} 弃掉 ${CARDS[card.cid].name}。`);
-      this.fireCard(pid, card.cid, 'onDiscard');
-      this.notifyDiscard(pid);
-    }
   }
 
   // 有人弃牌时，对面手牌里的“弃牌成长”卡累积加成（死亡主宰）
@@ -1033,6 +1026,11 @@ class Game {
     const t = this.resolveTargets(pid, source, e.target, ctx, e);
     switch (e.op) {
       case 'damage': {
+        // “对己方随机一个单位造成伤害”改成由玩家自己挑，避免糊里糊涂打好自己人
+        if (e.target === 'allyRandom' && !ctx.impact) {
+          this.needAllyDamage(pid, this.r5(e.value), (source && source.name ? source.name : '效果') + '：选择一个己方单位承受 ' + this.r5(e.value) + ' 伤害');
+          break;
+        }
         t.units.forEach((u) => {
           let v = e.value;
           if (e.woundedValue && u.hp < u.hpMax) v = e.woundedValue;
@@ -1602,8 +1600,7 @@ class Game {
       case 'damageOrLoseLife': {
         const list = this.me(pid).field.filter(Boolean);
         if (list.length) {
-          const one = list[Math.floor(Math.random() * list.length)];
-          this.damageUnit(one, e.value || 20, { defer: true, source });
+          this.needAllyDamage(pid, e.value || 20, '御灶神：选择一个己方单位承受 ' + (e.value || 20) + ' 伤害');
           this.sweepDead();
         } else {
           this.damagePlayer(pid, 1, source);
@@ -2662,12 +2659,23 @@ class Game {
 
   action(pid, a) {
     if (!a || typeof a !== 'object') return { ok: false, error: '无效操作' };
+    const snap = this.snapshot();
     try {
       if (this.phase === 'over') return { ok: false, error: '对局已结束' };
 
       if (a.type === 'mulligan') return this.doMulligan(pid, a);
 
       if (this.phase !== 'play') return { ok: false, error: '对局尚未开始' };
+
+      // 有待选择的事（弃牌 / 扣己方血）时，先处理完才能继续操作
+      if (a.type === 'discardPick' || a.type === 'allyDamagePick') {
+        // 自己回合、对手回合都可以先把这个选择做完
+        const r = a.type === 'discardPick' ? this.doDiscardPick(pid, a) : this.doAllyDamagePick(pid, a);
+        return r;
+      }
+      if (this.hasPending(pid)) {
+        return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
+      }
       if (pid !== this.active) return { ok: false, error: '还没轮到你' };
 
       switch (a.type) {
@@ -2682,8 +2690,41 @@ class Game {
         default: return { ok: false, error: '未知操作' };
       }
     } catch (err) {
-      return { ok: false, error: err.message };
+      // 任何意外都整局回滚，避免“扣了行动点但效果没发生”
+      this.restore(snap);
+      if (!err.userFacing) {
+        console.error('[引擎] 结算异常，已回滚：', err && err.stack ? err.stack.split('\n').slice(0, 4).join('\n') : err);
+      }
+      return { ok: false, error: err.userFacing ? err.message : '结算出错，本次操作已撤销（行动点不会扣除）' };
     }
+  }
+
+  /* 玩家选择要弃掉的牌：cards 为手牌下标 */
+  doDiscardPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'discard');
+    if (!item) fail('现在没有要弃的牌');
+    const list = Array.isArray(a.cards) ? [...new Set(a.cards.map(Number))] : [];
+    const need = Math.min(item.n, p.hand.length);
+    if (list.length !== need) fail(`请选择 ${need} 张牌`);
+    if (list.some((i) => !(i >= 0 && i < p.hand.length))) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.discardNow(pid, need, list, item.reason);
+    return { ok: true };
+  }
+
+  /* 玩家选择哪个己方单位承受伤害 */
+  doAllyDamagePick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'allyDamage');
+    if (!item) fail('现在没有要结算的伤害');
+    const u = this.owUnit(pid, String(a.uid));
+    if (!u) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.damageUnit(u, item.value, { defer: true });
+    this.sweepDead();
+    this.recalcAll();
+    return { ok: true };
   }
 
   doMulligan(pid, a) {
@@ -2721,6 +2762,122 @@ class Game {
     if (p.ap < cost) fail(`行动点不足（需要 ${cost}，现有 ${p.ap}）`);
     p.ap -= cost;
     p.apSpentThisTurn = (p.apSpentThisTurn || 0) + cost;
+  }
+
+  /* ---------------- 快照 / 回滚 ----------------
+   * 一次操作里如果结算到一半抛异常，就整局回滚，绝不会出现
+   * “行动点被扣了但效果没生效”的半截状态。
+   */
+  snapshot() {
+    return JSON.stringify({
+      players: this.players,
+      turn: this.turn,
+      active: this.active,
+      phase: this.phase,
+      winner: this.winner,
+      nextUid: this.nextUid,
+      returns: this.returns,
+      soleAll: this.soleAll,
+      soleAllUntil: this.soleAllUntil,
+      logs: this.logs.length,
+      deckIds: this.deckIds || null
+    });
+  }
+
+  restore(snap) {
+    const s = JSON.parse(snap);
+    this.players = s.players;
+    this.turn = s.turn;
+    this.active = s.active;
+    this.phase = s.phase;
+    this.winner = s.winner;
+    this.nextUid = s.nextUid;
+    this.returns = s.returns;
+    this.soleAll = s.soleAll;
+    this.soleAllUntil = s.soleAllUntil;
+    this.logs = this.logs.slice(0, s.logs);
+  }
+
+  /* ---------------- 待玩家选择（弃牌 / 扣己方血） ----------------
+   * 服务端权威 + 同步结算，所以不能中途“卡住等回复”。
+   * 做法：把需要选择的事记进 p.pending，玩家的下一次操作前必须先
+   * 用 discardPick / allyDamagePick 把它清掉；非交互（机器人、测试）
+   * 直接随机结算。
+   */
+  isHuman(pid) {
+    if (!this.cfg.interactive) return false;
+    if (this.cfg.bot && this.cfg.bot[pid]) return false;
+    return true;
+  }
+
+  hasPending(pid) {
+    const p = this.me(pid);
+    return !!(p && p.pending && p.pending.length);
+  }
+
+  pushPending(pid, item) {
+    const p = this.me(pid);
+    p.pending = p.pending || [];
+    p.pending.push(item);
+    this.log(`${p.name} 需要选择：${item.reason || (item.kind === 'discard' ? '弃牌' : '承受伤害的单位')}。`);
+  }
+
+  /* 随机弃牌（原有行为），交互模式下改成“等玩家选” */
+  discardRandom(pid, n, reason) {
+    n = Number(n) || 0;
+    if (n <= 0) return 0;
+    const p = this.me(pid);
+    if (this.isHuman(pid) && p.hand.length) {
+      const real = Math.min(n, p.hand.length);
+      this.pushPending(pid, { kind: 'discard', n: real, reason: reason || '弃牌' });
+      return 0;
+    }
+    return this.discardNow(pid, n, null, reason);
+  }
+
+  /* 立刻弃牌；indices 为空时随机挑 */
+  discardNow(pid, n, indices, reason) {
+    const p = this.me(pid);
+    n = Math.min(Number(n) || 0, p.hand.length);
+    if (n <= 0) return 0;
+    let idxs;
+    if (Array.isArray(indices) && indices.length === n) {
+      idxs = indices.map(Number);
+      const uniq = new Set(idxs);
+      if (uniq.size !== idxs.length || idxs.some((i) => !(i >= 0 && i < p.hand.length))) return this.discardNow(pid, n, null, reason);
+    } else {
+      const pool = p.hand.map((c, i) => i);
+      idxs = [];
+      for (let k = 0; k < n; k++) idxs.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    idxs.sort((a, b) => b - a);
+    const gone = [];
+    idxs.forEach((i) => {
+      const card = p.hand.splice(i, 1)[0];
+      if (!card) return;
+      gone.push(card.cid);
+      p.discard.push(card.cid);
+      this.fireCard(pid, card.cid, 'onDiscard');
+      this.notifyDiscard(pid, card.cid);
+    });
+    if (gone.length) {
+      this.log(`${p.name} 弃掉 ${gone.map((c) => (CARDS[c] ? CARDS[c].name : c)).join('、')}${reason ? '（' + reason + '）' : ''}。`);
+    }
+    return gone.length;
+  }
+
+  /* 让玩家选一个己方单位承受伤害；非交互时随机 */
+  needAllyDamage(pid, value, reason) {
+    const p = this.me(pid);
+    const list = p.field.filter(Boolean);
+    if (!list.length) return;
+    if (this.isHuman(pid)) {
+      this.pushPending(pid, { kind: 'allyDamage', value: Number(value) || 0, reason: reason || '己方单位受到伤害' });
+      return;
+    }
+    const one = list[Math.floor(Math.random() * list.length)];
+    this.damageUnit(one, value, { defer: true });
+    this.sweepDead();
   }
 
   // 己方场上这个等级是不是“唯一最高”（没有任何同级或更高的自己人）
@@ -2778,7 +2935,8 @@ class Game {
     if (def.type !== 'unit') fail('指令牌不能部署');
     const free = !!(def.kw && def.kw.freeSlot) || !!(p.limitBreak && p.limitBreak.turns > 0);
     const isDev = !!(def.kw && def.kw.device);
-    const directTop = !!(def.kw && def.kw.directDeployIfNotTop) && !this.isUniqueTopLevel(pid, def.level);
+    // “可以直接部署”：不要求升变材料（和）；空场时也能出，避免手里只有 Ⅱ 级牌就动不了
+    const directTop = !!(def.kw && def.kw.directDeploy);
     if (def.level !== 1 && !directTop && !free && !isDev) fail('只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
     if (def.level !== 1 && isDev) fail('装置不能直接部署，请用升变把它放上场');
     if (isDev) {
@@ -3155,6 +3313,11 @@ class Game {
     // “每回合第 2 张指令 -1 消耗”（若狭悠里），不叠加
     const hasDiscount = p.field.some((u) => u && u.cmdDiscount);
     if (hasDiscount && p.commandsUsedThisTurn >= 1) cost = Math.max(0, cost - 1);
+
+    // 先把效果表确认好再扣费：一张没有效果的指令不该扣掉行动点
+    const effects = Array.isArray(def.effects) ? def.effects : [];
+    if (!effects.length) fail(`【${def.name}】这张指令还没有可结算的效果`);
+
     this.payAp(p, cost);
 
     const cmdIndex = p.commandsUsedThisTurn + 1;
@@ -3163,7 +3326,7 @@ class Game {
     this.log(`${p.name} 使用指令 ${def.name}（第 ${cmdIndex} 张）。`);
     const twice = this.ownHasKw(pid, 'doubleZeroCommand') && (def.cost || 0) === 0;
     for (let k = 0; k < (twice ? 2 : 1); k++) {
-      def.effects.forEach((e) => this.applyEffect(pid, chosenUnit, e, { chosenUnit, cmdIndex, command: true }));
+      effects.forEach((e) => this.applyEffect(pid, chosenUnit, e, { chosenUnit, cmdIndex, command: true }));
     }
     this.sweepDead();
 
@@ -3177,7 +3340,7 @@ class Game {
       p.discard.push(inst.cid);
     }
     // 指令附带“结束回合”（一切都会结束 / K-ON / 茶）
-    if (def.effects.some((e) => e.endTurn) && !this.over) {
+    if (effects.some((e) => e.endTurn) && !this.over) {
       this.log(`${def.name} 的效果让 ${p.name} 结束回合。`);
       this.endTurn(pid);
     }
@@ -3236,7 +3399,9 @@ class Game {
       discard: p.discard.slice(),
       grave: p.grave.slice(),
       exile: p.exile.slice(),
-      mullDone: p.mullDone
+      mullDone: p.mullDone,
+      // 需要玩家自己做选择的事（自己看得到，对手只知道“他在选”）
+      pending: own ? (p.pending || []).slice() : (p.pending || []).length
     };
   }
 

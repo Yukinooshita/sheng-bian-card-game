@@ -37,7 +37,9 @@
     handOrder: [],    // 手牌当前显示顺序（原手牌下标）
     endArmed: 0,      // 结束回合的二次确认（记回合号）
     prev: null,       // 上一帧快照，用来飘伤害数字
-    seenTurn: 0
+    seenTurn: 0,
+    pickSel: new Set(), // 正在挑选的弃牌（手牌下标）
+    pickKey: ''        // 当前选择项的指纹，换了一项就清空选择
   };
 
   /* ---------------- 基础工具 ---------------- */
@@ -503,6 +505,7 @@
     renderDevices('foe');
     renderDevices('me');
     renderHand();
+    renderPick();
     renderCardDetail();
     renderMid();
     renderHintAndBar();
@@ -653,7 +656,7 @@
     return def(card.cid).level || 1;
   }
 
-  // 当前选中的手牌能不能直接“放到空槽”（Ⅰ 级 / 不占槽 / 非唯一最高时可直出）
+  // 当前选中的手牌能不能直接“放到空槽”（Ⅰ 级 / 不占槽 / 卡面写明可直接部署）
   function handDeployMode() {
     if (!S.sel || S.sel.type !== 'hand' || !S.view) return false;
     const hc = S.view.me.hand[S.sel.i];
@@ -662,9 +665,7 @@
     if (cd.type !== 'unit') return false;
     if (cd.level === 1) return true;
     if (cd.kw && cd.kw.freeSlot) return true;
-    if (cd.kw && cd.kw.directDeployIfNotTop) {
-      return !S.view.me.field.filter(Boolean).every((u) => u.level < cd.level);
-    }
+    if (cd.kw && cd.kw.directDeploy) return true;
     return false;
   }
 
@@ -704,11 +705,8 @@
     }
     const lv = cd.level || 1;
     if (lv === 1 || (cd.kw && cd.kw.freeSlot)) return ap >= deployCost(cd);
-    if (cd.kw && cd.kw.directDeployIfNotTop) {
-      const notTop = !v.me.field.filter(Boolean).every((u) => u.level < lv);
-      if (notTop) return ap >= deployCost(cd);
-    }
-    return ap >= (S.cfg.upgradeCost == null ? 1 : S.cfg.upgradeCost) && recipeReady(cd);
+    if (cd.kw && cd.kw.directDeploy) return ap >= deployCost(cd);
+    return ap >= (S.cfg.upgradeCost || 0) && recipeReady(cd);
   }
 
   /* 装置区：不占部署槽，单独一行小卡；点开看详情/装备 */
@@ -764,6 +762,78 @@
       card.dataset.hand = i;
       card.onclick = () => onHandClick(i);
       wrap.appendChild(card);
+    });
+  }
+
+  /* ---------------- 需要玩家自己选：弃牌 / 扣己方血 ---------------- */
+
+  function pendingList() {
+    const v = S.view;
+    if (!v || !v.me || !Array.isArray(v.me.pending)) return [];
+    return v.me.pending;
+  }
+
+  function renderPick() {
+    const wrap = $('pickPanel');
+    if (!wrap) return;
+    if (!S.view || S.view.spectator) { wrap.classList.add('hidden'); return; }
+    const list = pendingList();
+    if (!list.length) { wrap.classList.add('hidden'); S.pickSel.clear(); S.pickKey = ''; return; }
+    const item = list[0];
+    const key = item.kind + '|' + (item.n || '') + '|' + (item.value || '') + '|' + (item.reason || '') + '|' + S.view.me.hand.length + '|' + S.view.turn;
+    if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); }
+
+    wrap.classList.remove('hidden');
+    $('pickTitle').textContent = item.kind === 'discard' ? '选择要弃掉的牌' : '选择承受伤害的单位';
+    const body = $('pickBody');
+    body.innerHTML = '';
+
+    if (item.kind === 'discard') {
+      const hand = S.view.me.hand || [];
+      $('pickTip').textContent = (item.reason || '弃牌') + ' · 已选 ' + S.pickSel.size + '/' + item.n;
+      hand.forEach((hc, i) => {
+        const cd = def(hc.cid);
+        const pill = E('button', 'pick-pill' + (S.pickSel.has(i) ? ' on' : ''));
+        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
+        pill.appendChild(E('span', 'pp-name', cd.name));
+        if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
+        else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          if (S.pickSel.has(i)) S.pickSel.delete(i);
+          else if (S.pickSel.size < item.n) S.pickSel.add(i);
+          renderPick();
+        };
+        body.appendChild(pill);
+      });
+      const btn = E('button', 'btn primary pick-confirm', S.pickSel.size === item.n ? '确认弃掉这 ' + item.n + ' 张' : '还要再选 ' + (item.n - S.pickSel.size) + ' 张');
+      btn.disabled = S.pickSel.size !== item.n;
+      btn.onclick = () => {
+        const cards = [...S.pickSel];
+        S.pickSel.clear();
+        send({ t: 'action', action: { type: 'discardPick', cards } });
+      };
+      body.appendChild(btn);
+      return;
+    }
+
+    // 扣己方血：点一个自己的单位
+    $('pickTip').textContent = (item.reason || '') + '（' + item.value + ' 伤害）';
+    const field = (S.view.me.field || []).filter(Boolean);
+    if (!field.length) {
+      $('pickTip').textContent = '没有可以承受伤害的单位，伤害落空。';
+      return;
+    }
+    field.forEach((u) => {
+      const pill = E('button', 'pick-pill targetable');
+      pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+      pill.appendChild(E('span', 'pp-name', u.name));
+      pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
+      pill.onclick = (ev) => {
+        ev.stopPropagation();
+        send({ t: 'action', action: { type: 'allyDamagePick', uid: u.uid } });
+      };
+      body.appendChild(pill);
     });
   }
 
@@ -827,12 +897,19 @@
         ? ('可部署，但行动点不够（需要 ' + cost + '，现在 ' + v.me.ap + '）。')
         : ('可部署（消耗 ' + cost + ' 行动点）：点一个空部署槽。');
     }
+    if (cd.kw && cd.kw.directDeploy) {
+      const cost = deployCost(cd);
+      return v.me.ap < cost
+        ? ('可直接部署，但行动点不够（需要 ' + cost + '，现在 ' + v.me.ap + '）。')
+        : ('可直接部署（消耗 ' + cost + ' 行动点）：点一个空部署槽；也可以拿 Ⅰ 级单位升变。');
+    }
     const recs = (S.cfg.upgradeRecipes || {})[cd.level] || [];
     const recTxt = recs.map((r) => Object.keys(r).map((lv) => ROMAN[Number(lv)] + '×' + r[lv]).join('+')).join(' 或 ');
     const ok = matchRecipe(cd.level, selectedMats());
+    const upCost = S.cfg.upgradeCost || 0;
     return '升变需要 ' + (recTxt || '未配置配方') +
       '；已选材料：' + (selectedMats().map((u) => ROMAN[u.level]).join('+') || '无') +
-      (ok ? '，可以升变。' : '。');
+      (ok ? '，可以升变' + (upCost ? '（消耗 ' + upCost + ' 行动点）' : '（不消耗行动点）') + '。' : '。');
   }
 
   function renderCardDetail() {
@@ -1126,6 +1203,14 @@
     chip.className = 'turn-chip' + (v.yourTurn ? ' mine' : '');
 
     let hint = '';
+    const pend = pendingList()[0];
+    if (pend) {
+      hint = pend.kind === 'discard'
+        ? ('先选 ' + pend.n + ' 张要弃掉的牌（' + (pend.reason || '弃牌') + '），选完点确认。')
+        : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
+      $('hintBar').textContent = hint;
+      return;
+    }
     if (v.phase === 'mulligan') {
       hint = v.me.mullDone
         ? (S.solo ? '这一边换好了，接着换另一边的牌…' : '已确认换牌，等待对手…')
@@ -1250,6 +1335,7 @@
       return;
     }
     if (v.phase !== 'play') return;
+    if (pendingList().length) { toast('先完成上面的选择', true); return; }
     if (!v.yourTurn) { toast('还没轮到你'); return; }
 
     const hc = v.me.hand[i];
@@ -1337,6 +1423,7 @@
   }
 
   function onMyUnit(uid) {
+    if (pendingList().length) { toast('先完成上面的选择', true); return; }
     if (S.sel && S.sel.type === 'attachDev') {
       const devUid = S.sel.uid;
       clearSel();
@@ -1713,6 +1800,7 @@
   function requestEndTurn() {
     const v = S.view;
     if (!v || !v.yourTurn || v.phase !== 'play') { toast('现在不能结束回合', true); return; }
+    if (pendingList().length) { toast('先完成上面的选择', true); return; }
     if (v.me.ap > 0 && S.endArmed !== v.turn) {
       S.endArmed = v.turn;
       renderMid();
@@ -1768,6 +1856,9 @@
   });
 
   /* ---------------- 启动 ---------------- */
+
+  // 给自动化测试用的调试入口（只暴露已经收到的视角数据，没有额外权限）
+  window.__sbDebug = { S, renderTable, renderPick };
 
   if (S.name) $('nameInput').value = S.name;
   connect();

@@ -323,7 +323,7 @@ const units = {
   },
   // 和：若为己方唯一最高等级 +10/+10；否则可直接部署并抽 1
   x_keion_2: {
-    kw: { directDeployIfNotTop: true },
+    kw: { directDeploy: true },
     aura: [{ scope: 'selfIfSoleHighest', atk: 10, hp: 10 }],
     effects: { onDeploy: [{ op: 'draw', value: 1, cond: { notSoleHighest: true } }] }
   },
