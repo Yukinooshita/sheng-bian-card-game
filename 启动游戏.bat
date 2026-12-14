@@ -34,6 +34,9 @@ if not exist "runtime\node.exe" (
 set "NODEEXE=runtime\node.exe"
 
 :run
+rem Refresh the offline single-file build so it never lags behind the card pool.
+rem Failure here must not block online play, so output and errors are dropped.
+"%NODEEXE%" build_offline.js >nul 2>nul
 start "" /b cmd /c "timeout /t 2 >nul & start http://127.0.0.1:8080"
 "%NODEEXE%" server.js
 echo.
