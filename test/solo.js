@@ -103,7 +103,7 @@ async function main() {
     a.send({ t: 'hello', token: '' });
     const hello = await a.wait((m) => m.t === 'hello', 'hello');
     assert(hello.decks.length >= 20, '应下发 27 套卡组，实际 ' + hello.decks.length);
-    assert(hello.decks.some((d) => d.wip), '应有实验卡组');
+    assert(!hello.decks.some((d) => d.wip), '19 套扩展卡组应全部转正');
     const token = hello.token;
 
     // 单机开局：甲用炎，乙用森

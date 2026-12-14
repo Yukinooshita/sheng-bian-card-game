@@ -610,7 +610,38 @@ const decks = [
  * 所以这些卡组带 wip: true，界面上标“实验”。接线方式见 AGENTS.md。
  */
 const extra = require('./cards_extra');
+const wiring = require('./effects_extra');
 Object.assign(cards, extra.cards);
-extra.decks.forEach((d) => decks.push(d));
+
+// 给已经接线的实验卡补 effects / aura / kw（数据仍在 cards_extra.js，机制写在这里）
+Object.keys(wiring.units).forEach((cid) => {
+  const wire = wiring.units[cid];
+  const card = cards[cid];
+  if (!card) return;
+  if (wire.effects) {
+    // 单位卡的效果是按触发时机分组的对象；指令卡的效果是数组
+    card.effects = Array.isArray(wire.effects)
+      ? wire.effects
+      : Object.assign({}, card.effects || {}, wire.effects);
+  }
+  if (wire.aura) card.aura = wire.aura;
+  if (wire.kw) card.kw = Object.assign({}, card.kw || {}, wire.kw);
+  if (wire.maxUses) card.maxUses = wire.maxUses;
+  if (wire.once) card.once = wire.once;
+  if (wire.discardEffects) card.discardEffects = wire.discardEffects;
+  if (wire.exileEffects) card.exileEffects = wire.exileEffects;
+  if (wire.costIf) card.costIf = wire.costIf;
+  if (wire.costPerUse) card.costPerUse = wire.costPerUse;
+  if (wire.target) card.target = wire.target;
+});
+
+extra.decks.forEach((d) => {
+  if (wiring.readyDecks.indexOf(d.id) >= 0) {
+    d.wip = false;
+    d.desc = String(d.desc || '').replace('【实验】', '');
+    d.parts = wiring.deckParts[d.id] || null;
+  }
+  decks.push(d);
+});
 
 module.exports = { cards, decks, KW_TEXT, KW_DESC };
