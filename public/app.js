@@ -27,6 +27,9 @@
     mulliganSel: new Set(),
     overlayMode: '',
     retry: 0,
+    conn: null,        // 上次的连接状态，用来"断线只提示一次"
+    pingAt: null,      // 发 ping 的时刻，收到 pong 后算延迟
+    pingTimer: null,
     name: localStorage.getItem('sb_name') || '',
     deckFilter: 'all',
     deckQuery: '',
@@ -58,6 +61,28 @@
     t.className = 'toast show' + (isErr ? ' err' : '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.className = 'toast'; }, isErr ? 2600 : 1800);
+  }
+
+  // 复制：https / localhost 用 clipboard；局域网 http 下浏览器不给，退回 execCommand
+  function copyText(text, okMsg) {
+    const fallback = () => {
+      const ta = E('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      toast(ok ? okMsg : text);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => toast(okMsg), fallback);
+      return;
+    }
+    fallback();
   }
 
   function def(cid) { return S.cards[cid] || { id: cid, name: cid, type: 'unit', level: 1, atk: 0, hp: 0, text: '' }; }
@@ -248,6 +273,7 @@
       setConn(true);
       S.retry = 0;
       ws.send(JSON.stringify({ t: 'hello', token: S.token }));
+      startPing();
     };
     ws.onmessage = (ev) => {
       let msg;
@@ -265,8 +291,38 @@
 
   function setConn(on) {
     const d = $('connDot');
+    const was = S.conn;
+    S.conn = on;
     d.className = 'dot ' + (on ? 'online' : 'offline');
     d.title = on ? '已连接' : '连接断开，正在重连…';
+    if (!on) {
+      setRtt(null);
+      if (was === true) toast('连接断开，正在重连…', true);
+    } else if (was === false) {
+      toast('已重新连上');
+    }
+  }
+
+  /* 延迟：每 5 秒 ping 一次，服务端本来就会回 pong。
+     只认自己刚发出那个 ping 的 pong——服务端每 25 秒还会推保活 pong，
+     拿它算延迟会算出一个假的 25 秒。 */
+  function startPing() {
+    if (S.pingTimer) return;
+    const tick = () => {
+      if (!S.ws || S.ws.readyState !== 1) return;
+      S.pingAt = performance.now();
+      S.ws.send(JSON.stringify({ t: 'ping' }));
+    };
+    tick();
+    S.pingTimer = setInterval(tick, 5000);
+  }
+
+  function setRtt(ms) {
+    const el = $('rttLabel');
+    if (!el) return;
+    if (ms == null) { el.textContent = ''; el.className = 'rtt-label'; return; }
+    el.textContent = ms + 'ms';
+    el.className = 'rtt-label' + (ms >= 200 ? ' bad' : (ms >= 90 ? ' warn' : ''));
   }
 
   function send(obj) {
@@ -295,6 +351,7 @@
         $('roomLabel').textContent = S.solo ? '单机练习' : ('房间 ' + msg.code + (S.watch ? '（观战）' : ''));
         if (!S.solo) localStorage.setItem('sb_room', msg.code);
         $('roomPanel').classList.remove('hidden');
+        $('shareBtn').classList.toggle('hidden', S.solo || S.watch);
         if (msg.resumed) toast('已回到房间 ' + msg.code);
         break;
 
@@ -305,6 +362,7 @@
         S.watch = !!msg.watch || msg.you === 'SPEC';
         if (msg.solo) S.solo = true;
         $('roomLabel').textContent = S.solo ? '单机练习' : ('房间 ' + msg.code + (S.watch ? '（观战）' : ''));
+        $('shareBtn').classList.toggle('hidden', S.solo || S.watch);
         renderLobby();
         break;
 
@@ -316,6 +374,14 @@
         if (S.solo) $('roomLabel').textContent = '单机练习 · 你是 ' + (msg.you === 'P1' ? '甲' : '乙');
         showTable();
         renderTable();
+        break;
+
+      case 'pong':
+        if (S.pingAt != null) {
+          const ms = Math.max(1, Math.round(performance.now() - S.pingAt));
+          S.pingAt = null;
+          setRtt(ms);
+        }
         break;
 
       case 'err':
@@ -1621,6 +1687,12 @@
     toast('以观战身份进入…');
   };
 
+  $('shareBtn').onclick = () => {
+    if (!S.code || S.solo) { toast('先建房再发邀请', true); return; }
+    const link = location.origin + '/r/' + S.code;
+    copyText(link, '邀请链接已复制，朋友点开就填好房间码：' + link);
+  };
+
   $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('createBtn').click(); });
 
@@ -1861,5 +1933,15 @@
   window.__sbDebug = { S, renderTable, renderPick };
 
   if (S.name) $('nameInput').value = S.name;
+
+  // 邀请链接：/r/ABCD 会 302 到 /?code=ABCD，这里把码填好、把人引到「加入」
+  const invited = (new URLSearchParams(location.search).get('code') || '')
+    .toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (invited) {
+    $('codeInput').value = invited;
+    const hint = document.querySelector('#lobby .panel .hint');
+    if (hint) hint.textContent = '邀请已填好：房间 ' + invited + '，填个名字点「加入」。';
+    setTimeout(() => $('nameInput').focus(), 300);
+  }
   connect();
 })();

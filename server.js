@@ -64,6 +64,13 @@ const server = http.createServer((req, res) => {
     res.end('ok');
     return;
   }
+  // 邀请链接：/r/ABCD -> /?code=ABCD。朋友点开就自动把房间码填好，只发一条链接
+  if (url.indexOf('/r/') === 0) {
+    const code = url.slice(3).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    res.writeHead(302, { Location: '/?code=' + code, 'Cache-Control': 'no-store' });
+    res.end();
+    return;
+  }
   const target = path.normalize(path.join(PUBLIC_DIR, url));
   if (!target.startsWith(PUBLIC_DIR)) {
     res.writeHead(403);
