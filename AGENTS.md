@@ -34,6 +34,12 @@
 | `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `view` 视角 | 加/改机制、修判定 bug |
 | `engine/ops/*.js` | 137 个效果 op，按主题分 12 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
+| `server.js` 的 `/r/<code>` | 邀请链接：302 到 `/?code=<code>`，前端自动填好房间码 | 改邀请/分享入口 |
+| `engine/offline_host.js` | 离线单机的本地裁判：把 `server.js` 里单机房间那一小段搬到进程内，接口伪装成 WebSocket | 改单机流程、离线版消息格式 |
+| `build_offline.js` | 生成 `offline/升变卡牌-离线版.html`：把 engine + 卡池 + 样式 + 前端内联成一个自包含文件 | 改打包规则、改离线版大厅入口 |
+| `tunnel.js` | 一键异地联机：选空闲端口起 `server.js`、起 cloudflared quick tunnel、解析公网网址、Ctrl+C 一起收 | 改异地联机的启动/收尾 |
+| `get-tunnel.ps1` | 下载 `tunnel/cloudflared.exe`（免费、无需注册；`tunnel/` 已被 git 忽略） | 换下载源/版本 |
+| `异地联机.bat` | 双击入口：找 Node → 缺 cloudflared 就补 → 跑 `tunnel.js`（ASCII 提示，别加中文 echo） | 改启动体验 |
 | `public/index.html` `style.css` `app.js` | 大厅与牌桌前端 | 改界面、交互、提示文案 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
 | `test/rules_new.js` | 44 条新卡组/新机制断言 | 新机制改动必须同步补 |
@@ -43,11 +49,15 @@
 | `test/replay.js` | 记录与回放断言：整局重放、悔棋前缀、篡改检测 | 动了 `action()` 或记录格式时跑 |
 | `test/net.js` | 真联机端到端：建房→加入→开局→部署→拒绝非法攻击→重连→观战 | 动了 `server.js` 必须跑 |
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
-| `test/cdp.js` | 无头 Edge 截图验收（需要本机 Edge，会杀进程删临时 profile） | 动了前端想看图 |
+| `test/cdp.js` | 无头 Edge 截图验收（自己起 8098 服务器；需本机 Edge，会删临时 profile） | 动了前端想看图 |
+| `test/offline.js` | 离线单机协议断言：本地握手→开局→视角翻面→部署→非法操作被拒→重开→拒绝联机入口 | 动了 `engine/offline_host.js` 必须跑 |
+| `test/offline_cdp.js` | 手机尺寸下真打开 `offline/` 里的单文件验收（需本机 Edge） | 动了离线版或前端，想看离线文件到底能不能跑 |
+| `test/tunnel.js` + `test/fake_tunnel.js` | 一键异地联机的自动化测试：用假 cloudflared 走完整流程，不连外网 | 动了 `tunnel.js` 必须跑 |
 | `test/export_cards.js` | 从 `cards.js` 生成 `卡表.md` | 改了卡池就跑 |
 | `tools/check.js` | 零依赖自检：编码 / BOM / CRLF、JS 语法、HTML 标签与本地引用、CSS 配平、硬编码密钥；`--staged` 额外查暂存区 | 加检查规则时 |
 | `get-node.ps1` | 下载免安装 Node 到 `runtime/`（`runtime/` 不入库） | 基本不用改 |
 | `docs/screenshots/` | README 配图 | 界面大改后换图 |
+| `offline/` | 生成的离线单机版单文件（生成物，不要手改） | 由 `build_offline.js` 生成 |
 
 文档：`README.md`（对外门面）、`使用说明.md`（给玩家）、`修改指南.md`（给改代码的人）、`卡表.md`（自动生成，**不要手改**）、`CONTRIBUTING.md`（协作约定）。
 
@@ -71,7 +81,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe test\sim.js 40                       # 40 局机器人对局
 .\runtime\node.exe test\net.js                          # 联机 + 观战
 .\runtime\node.exe test\solo.js                        # 单机（自己打自己）
+.\runtime\node.exe test\offline.js                     # 离线单机协议（不开端口）
+.\runtime\node.exe build_offline.js                    # 生成 offline/升变卡牌-离线版.html
+.\runtime\node.exe test\offline_cdp.js                 # 可选：真打开离线文件验收（需 Edge）
+.\runtime\node.exe test\tunnel.js                      # 一键异地联机（假隧道，不连外网）
 ```
+
+`test/cdp.js` **自己起服务器**（8098 端口）再截图，不要改成连 8080：
+8080 上常常是用户自己开着的另一份拷贝，测到的会是别的版本的代码（真出过一次误报）。
+
+改了 `engine/cards_extra.js` / `effects_extra.js` 之后**还要重新生成离线版**：
+`node build_offline.js`，否则手机里那份还是旧卡池（和 `卡表.md` 是同一类约定）。
 
 装了系统 Node 的机器上，把 `.\runtime\node.exe` 换成 `node` 即可（CI 就是这样跑的）。
 
@@ -85,6 +105,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 - 改了 `server.js` → 必须跑 `test/net.js`（它会真起服务器、真连 WebSocket）；单机/视角相关再跑 `test/solo.js`。
 - 改了前端 → 至少跑一次 `test/net.js` 确认页面还能被托管；有条件跑 `test/cdp.js` 出图。
 - 提交前跑 `node tools/check.js`（`npm run check`）：它拦 BOM/CRLF、语法错、坏引用、硬编码密钥；先 `git add` 再 `node tools/check.js --staged` 可同时查暂存区有没有带上测试产物。
+- 改了 `engine/`、`cards*.js`、`effects_extra.js`、`public/` 任意一处 → 必须重跑 `node build_offline.js`，再跑 `node test/offline.js`。离线版内容陈旧和 `卡表.md` 没更新是同一类错误。
+- 改了 `engine/offline_host.js` 或离线接线 → 跑 `test/offline.js`，有条件再跑 `test/offline_cdp.js`（手机尺寸 + 零前端异常）。
+- 改了 `tunnel.js` / `get-tunnel.ps1` / `异地联机.bat` → 跑 `test/tunnel.js`（不连外网，用假隧道）。
+- 改了 `server.js` 的 `/r/` 或前端邀请/延迟逻辑 → `test/net.js`（跳转断言）和 `test/cdp.js`（复制邀请链接、`/r/` 落地页、顶栏 xxms）都要跑。
 - **不要在测试里放宽断言来"让它变绿"**。测试挂了要么改代码，要么改断言并在提交信息里说明为什么原断言是错的。
 - 不要为了让测试通过而引入 `try/catch` 吞异常。
 
@@ -114,7 +138,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 ## 8. 不要碰的东西
 
 - `LICENSE` 与 README 末尾的**同人非商用声明**。卡池角色均属原版权方，本项目为非商业二创，这条不能改。
-- `.gitignore` 里对 `runtime/`、`test/*.png` 的排除规则。
+- `.gitignore` 里对 `runtime/`、`tunnel/`、`test/*.png` 的排除规则。
+- `offline/` 里的 html 是生成物，**不要手改**；要改就改源头再生成。
+- `tunnel/cloudflared.exe` 是第三方二进制（约 60MB），不入库；`get-tunnel.ps1` 只从 Cloudflare 官方 Releases 取。
 - `runtime/`（免安装 Node，已被 git 忽略，体积 83MB，**不要提交**）。
 - 已有的房间码位数（4 位）、WebSocket 协议字段名（`type`/`action` 等），改了会同时破坏前端与 `test/net.js`。
 
