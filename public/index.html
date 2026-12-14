@@ -20,6 +20,7 @@
     <div class="top-right">
       <span id="connDot" class="dot" title="连接状态"></span>
       <span id="roomLabel" class="room-label"></span>
+      <span id="rttLabel" class="rtt-label" title="服务器延迟，每 5 秒测一次"></span>
     </div>
   </header>
 
@@ -62,6 +63,7 @@
       <div id="deckList" class="deck-list"></div>
 
       <div class="row gap end">
+        <button id="shareBtn" class="btn ghost small" title="把带房间码的链接发给朋友，点开就自动填好">复制邀请链接</button>
         <button id="readyBtn" class="btn primary">准备</button>
       </div>
       <p class="hint" id="roomHint"></p>

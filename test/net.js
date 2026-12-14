@@ -4,6 +4,7 @@
  * 用法： node test/net.js
  */
 const net = require('net');
+const http = require('http');
 const crypto = require('crypto');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -116,12 +117,41 @@ function assert(cond, msg) {
   if (!cond) throw new Error('断言失败：' + msg);
 }
 
+// 邀请链接：GET /r/ABCD 应 302 到 /?code=ABCD（朋友点开就自动填好房间码）
+function getPath(p) {
+  return new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: PORT, path: p }, (res) => {
+      let body = '';
+      res.on('data', (d) => { body += d; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    }).on('error', reject);
+  });
+}
+
+async function checkInviteRoute() {
+  const r = await getPath('/r/ab3d');
+  assert(r.status === 302, '/r/xx 应 302 跳转，实际 ' + r.status);
+  assert(r.headers.location === '/?code=AB3D', '/r/xx 应跳 /?code=AB3D，实际 ' + r.headers.location);
+
+  // 乱七八糟的字符要被清掉，别把用户输入原样拼进 Location
+  const dirty = await getPath('/r/a%3Cb%3E?x=1');
+  assert(dirty.status === 302, '带查询串的邀请链接也应跳转');
+  assert(/^\/\?code=[A-Z0-9]{0,6}$/.test(dirty.headers.location), '房间码应只留字母数字，实际 ' + dirty.headers.location);
+
+  const page = await getPath('/?code=AB3D');
+  assert(page.status === 200, '/?code= 应能打开大厅，实际 ' + page.status);
+  assert(String(page.headers['content-type']).indexOf('text/html') >= 0, '大厅应是 html');
+  assert(page.body.indexOf('id="codeInput"') >= 0, '大厅要有房间码输入框，前端才填得进去');
+}
+
 async function main() {
   const server = spawn(process.execPath, ['server.js', String(PORT)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stderr.on('data', (d) => console.error('SERVER ERR', d.toString()));
   await new Promise((r) => setTimeout(r, 900));
 
   try {
+    await checkInviteRoute();
+
     const a = new Client('A');
     const b = new Client('B');
     await a.connect();
