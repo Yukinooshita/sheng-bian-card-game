@@ -162,6 +162,16 @@ async function main() {
       fs.writeFileSync(path.join(__dirname, name), Buffer.from(r.data, 'base64'));
     };
 
+    // v0.7.0 起"还剩行动点时结束回合"要先点一次确认，所以封装成两步
+    const endTurn = async () => {
+      await cdp.eval(`(function(){const b=document.getElementById('endTurnBtn'); if(b) b.click();})()`);
+      await sleep(280);
+      const txt = await cdp.eval(`(document.getElementById('endTurnBtn')||{textContent:''}).textContent`);
+      if (String(txt).indexOf('确认结束') >= 0) {
+        await cdp.eval(`(function(){const b=document.getElementById('endTurnBtn'); if(b) b.click();})()`);
+      }
+    };
+
     const waitFor = async (expr, label, ms = 8000) => {
       for (let i = 0; i < ms / 200; i++) {
         try { if (await cdp.eval(expr)) return true; } catch (e) { /* 页面还在跑 */ }
@@ -273,20 +283,14 @@ async function main() {
         sawDeploy = true;
         break;
       }
-      await cdp.eval(`(function(){
-        const b=[...document.querySelectorAll('#midActions .btn')].find(x=>x.textContent==='结束回合');
-        if(b) b.click();
-      })()`);
+      await endTurn();
       await sleep(700);
     }
     if (!sawDeploy) throw new Error('4 个回合内都没抽到 Ⅰ 级单位，无法验证部署');
 
     /* 结束回合 → 视角翻到另一边，刚部署的单位出现在对面 */
     const beforeName = await cdp.eval(`document.getElementById('myName').textContent`);
-    await cdp.eval(`(function(){
-      const b=[...document.querySelectorAll('#midActions .btn')].find(x=>x.textContent==='结束回合');
-      if(b) b.click();
-    })()`);
+    await endTurn();
     await sleep(800);
     const flipped = JSON.parse(await cdp.eval(`(function(){
       return JSON.stringify({

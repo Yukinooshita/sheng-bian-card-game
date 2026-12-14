@@ -58,7 +58,8 @@ async function main() {
   const cardCount = Object.keys(hello.cards).length;
   assert(cardCount === Object.keys(CARD_DATA.cards).length, '卡池应与 engine/cards.js 完全一致');
   assert(hello.decks.length >= 27, '应下发 27 套卡组，实际 ' + hello.decks.length);
-  assert(hello.decks.some((d) => d.wip), '应包含实验卡组');
+  // v0.7.0 起 27 套全部转正，wip 标记已取消，这里改认具体卡组 id
+  assert(hello.decks.some((d) => d.id === 'mayfly'), '应包含“蜉蝣”（原实验卡组）');
   assert(hello.config && hello.config.actionPointsPerTurn >= 1, '应下发规则数值');
   assert(Object.keys(hello.kwDesc).length > 0, '应下发关键词释义（界面“卡牌详情”要用）');
 
