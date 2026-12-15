@@ -41,6 +41,7 @@
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
 | `test/cdp.js` | 无头 Edge 截图验收（需要本机 Edge，会杀进程删临时 profile） | 动了前端想看图 |
 | `test/export_cards.js` | 从 `cards.js` 生成 `卡表.md` | 改了卡池就跑 |
+| `tools/check.js` | 零依赖自检：编码 / BOM / CRLF、JS 语法、HTML 标签与本地引用、CSS 配平、硬编码密钥；`--staged` 额外查暂存区 | 加检查规则时 |
 | `get-node.ps1` | 下载免安装 Node 到 `runtime/`（`runtime/` 不入库） | 基本不用改 |
 | `docs/screenshots/` | README 配图 | 界面大改后换图 |
 
@@ -75,6 +76,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 - 改了 `cards.js` → 跑 `node test/export_cards.js` 重新生成 `卡表.md`，并跑 `test\sim.js 40` 确认没崩溃。
 - 改了 `server.js` → 必须跑 `test/net.js`（它会真起服务器、真连 WebSocket）；单机/视角相关再跑 `test/solo.js`。
 - 改了前端 → 至少跑一次 `test/net.js` 确认页面还能被托管；有条件跑 `test/cdp.js` 出图。
+- 提交前跑 `node tools/check.js`（`npm run check`）：它拦 BOM/CRLF、语法错、坏引用、硬编码密钥；先 `git add` 再 `node tools/check.js --staged` 可同时查暂存区有没有带上测试产物。
 - **不要在测试里放宽断言来"让它变绿"**。测试挂了要么改代码，要么改断言并在提交信息里说明为什么原断言是错的。
 - 不要为了让测试通过而引入 `try/catch` 吞异常。
 
@@ -99,6 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 - 不写 class 继承、不用装饰器、不用 `async` 做同步逻辑。`server.js` 里手写 WebSocket 帧解析是刻意为之，不要换成 `ws` 库。
 - 单个函数超过 ~80 行就该拆；单文件超过 400 行 `test/arch.js` 会报错。加机制请进 `engine/game/` 或 `engine/ops/`，不要堆回 `engine.js`。
 - 新增文件一律放在既有目录层级里，不要新建 `src/`、`lib/` 之类的新顶层目录。
+- 源码一律 UTF-8 无 BOM、LF 换行；`.vscode/settings.json` 与 `.gitattributes` 已固定，不要改成 CRLF（`.bat` 除外，cmd 需要 CRLF）。
 
 ## 8. 不要碰的东西
 

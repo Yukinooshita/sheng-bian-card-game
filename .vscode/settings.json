@@ -1,0 +1,19 @@
+{
+  // ===== 这个项目专用的编辑器设置 =====
+  // 仓库里中文注释很多，编码或换行一变，diff 会显示成整文件重写。
+
+  // 固定 UTF-8（不带 BOM）。带 BOM 会让 node 读到的第一个字符变成乱码。
+  "files.encoding": "utf8",
+  "files.autoGuessEncoding": false,
+
+  // 固定 LF。.gitattributes 已对 js/md/html/css/json/yml 指定 eol=lf，
+  // 编辑器这边保持一致，避免 Windows 上存出 CRLF。
+  "files.eol": "\n",
+
+  // 保存时删掉行尾空格，减少无意义的 diff。
+  "files.trimTrailingWhitespace": true,
+
+  // 项目统一 2 空格缩进。
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true
+}
