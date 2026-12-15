@@ -33,14 +33,16 @@
 | `engine/record.js` | 按记录重放：种子 + 卡组 + 动作序列 → 同一状态 | 改记录格式或 `action()` 时 |
 | `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `view` 视角 | 加/改机制、修判定 bug |
 | `engine/ops/*.js` | 137 个效果 op，按主题分 12 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
-| `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
+| `server.js` | 零依赖 HTTP + 手写 WebSocket 帧：静态托管、`/health`、`/r/`、把连接接到 `room_core` | 改传输层/HTTP 路由 |
+| `room_core.js` | 房间与消息协议核心（Node 与 Worker 共用）：建房/加入/观战/断线重连/单机/错码冷却/保活清理 | **改消息格式或房间规则只改这里**（两边同时生效） |
+| `worker/index.mjs` + `wrangler.toml` | Cloudflare Workers 版：`/health`、`/r/`、`/ws`→全局 Durable Object（`GameRoom`）、静态资源；部署 `npx wrangler@4 deploy` | 改 Worker 路由/DO 外壳；免费档必须 `new_sqlite_classes` |
 | `server.js` 的 `/r/<code>` | 邀请链接：302 到 `/?code=<code>`，前端自动填好房间码 | 改邀请/分享入口 |
 | `engine/offline_host.js` | 离线单机的本地裁判：把 `server.js` 里单机房间那一小段搬到进程内，接口伪装成 WebSocket | 改单机流程、离线版消息格式 |
 | `build_offline.js` | 生成 `offline/升变卡牌-离线版.html`：把 engine + 卡池 + 样式 + 前端内联成一个自包含文件；依赖按“去注释后的 require”收集，Node 内建 `crypto` 用浏览器垫片补 | 改打包规则、改离线版大厅入口 |
 | `tunnel.js` | 一键异地联机：选空闲端口起 `server.js`、起 cloudflared quick tunnel、解析公网网址、Ctrl+C 一起收 | 改异地联机的启动/收尾 |
 | `get-tunnel.ps1` | 下载 `tunnel/cloudflared.exe`（免费、无需注册；`tunnel/` 已被 git 忽略） | 换下载源/版本 |
 | `异地联机.bat` | 双击入口：找 Node → 缺 cloudflared 就补 → 跑 `tunnel.js`（ASCII 提示，别加中文 echo） | 改启动体验 |
-| `render.yaml` + `云托管.md` | Render 免费蓝图（`startCommand: node server.js`、`healthCheckPath: /health`）+ 手机上发起异地联机的部署说明 | 改云部署方式/免费档说明 |
+| `render.yaml` + `云托管.md` | Render 免费蓝图（要绑卡）与 Cloudflare Workers（不绑卡）两条免费路（`startCommand: node server.js`、`healthCheckPath: /health`）+ 手机上发起异地联机的部署说明 | 改云部署方式/免费档说明 |
 | `server.js` 的 `joinCooling` | 公网部署防枚举：同 IP 连续错码 8 次 → 冷却 30 秒（来源取 `X-Forwarded-For` 首段） | 调限流阈值或部署到新反代时确认转发头 |
 | `public/index.html` `style.css` `app.js` | 大厅与牌桌前端 | 改界面、交互、提示文案 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
@@ -55,6 +57,7 @@
 | `test/offline.js` | 离线单机协议断言：本地握手→开局→视角翻面→部署→非法操作被拒→重开→拒绝联机入口 | 动了 `engine/offline_host.js` 必须跑 |
 | `test/offline_cdp.js` | 手机尺寸下真打开 `offline/` 里的单文件验收（需本机 Edge） | 动了离线版或前端，想看离线文件到底能不能跑 |
 | `test/tunnel.js` + `test/fake_tunnel.js` | 一键异地联机的自动化测试：用假 cloudflared 走完整流程，不连外网 | 动了 `tunnel.js` 必须跑 |
+| `test/worker.js` | Worker 版测试：假连接驱动 `room_core` + 假 `WebSocketPair`/`Response` 测路由与 `GameRoom` 外壳，不需 CF 账号 | 动了 `room_core.js` / `worker/` 必须跑 |
 | `test/export_cards.js` | 从 `cards.js` 生成 `卡表.md` | 改了卡池就跑 |
 | `tools/check.js` | 零依赖自检：编码 / BOM / CRLF、JS 语法、HTML 标签与本地引用、CSS 配平、硬编码密钥；`--staged` 额外查暂存区 | 加检查规则时 |
 | `get-node.ps1` | 下载免安装 Node 到 `runtime/`（`runtime/` 不入库） | 基本不用改 |
@@ -87,6 +90,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe build_offline.js                    # 生成 offline/升变卡牌-离线版.html
 .\runtime\node.exe test\offline_cdp.js                 # 可选：真打开离线文件验收（需 Edge）
 .\runtime\node.exe test\tunnel.js                      # 一键异地联机（假隧道，不连外网）
+.\runtime\node.exe test\worker.js                      # Cloudflare Worker 版协议/路由/DO 外壳（不需 CF 账号）
 ```
 
 `test/cdp.js` **自己起服务器**（8098 端口）再截图，不要改成连 8080：
@@ -111,6 +115,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 - 改了 `engine/offline_host.js` 或离线接线 → 跑 `test/offline.js`，有条件再跑 `test/offline_cdp.js`（手机尺寸 + 零前端异常）。
 - 改了 `tunnel.js` / `get-tunnel.ps1` / `异地联机.bat` → 跑 `test/tunnel.js`（不连外网，用假隧道）。
 - 改了 `server.js` 的 `/r/` 或前端邀请/延迟逻辑 → `test/net.js`（跳转断言）和 `test/cdp.js`（复制邀请链接、`/r/` 落地页、顶栏 xxms）都要跑。
+- 改了 `room_core.js` / `worker/` → `test/worker.js` + `test/net.js` + `test/solo.js` 都要跑；`server.js` 与 Worker 走同一份协议，别只改一边。
+- 前端 `wsUrl()` 固定走 `/ws`（Worker 靠它路由到 Durable Object）；Node 版 `upgrade` 不挑路径，别改回无路径。
 - 改了 `joinCooling` / 握手取 IP → `test/net.js` 末尾有「连错 8 次→冷却」断言；注意它按 IP 计、必须留在最后。
 - **不要在测试里放宽断言来"让它变绿"**。测试挂了要么改代码，要么改断言并在提交信息里说明为什么原断言是错的。
 - 不要为了让测试通过而引入 `try/catch` 吞异常。

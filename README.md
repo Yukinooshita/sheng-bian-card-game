@@ -74,6 +74,8 @@ node server.js 8080      # 或 npm start
 把服务端原样部署到 Render（免费档、零代码改动），得到固定 `https://xxx.onrender.com`：
 **手机直接打开它点「创建房间」→「复制邀请链接」发微信**，全程不用开电脑、不用配置穿透。
 部署 3 步、免费档休眠与保活、安全说明都在 **`云托管.md`**；仓库根目录的 `render.yaml` 可直接一键识别。
+**不想绑卡**：同一仓库自带 **Cloudflare Workers 版**（`worker/index.mjs` + `wrangler.toml`，协议与 Node 共用 `room_core.js`），
+免费账号 `npx wrangler@4 login && npx wrangler@4 deploy` 即可，见 `云托管.md`「零」。
 （仍想用自己电脑当房主：看下面「异地、不想配置」的 `异地联机.bat`。）
 
 ### 手机离线单机（不需要电脑、不需要网络）
@@ -188,7 +190,10 @@ node build_offline.js    # 生成 offline/升变卡牌-离线版.html
 ├─ build_offline.js      生成手机离线单机版（一个自包含的 html）
 ├─ get-node.ps1          下载免安装 Node 到 runtime/（runtime 不入库）
 ├─ AGENTS.md             给 AI 编码助手的项目约定（Cursor/Claude Code/Codex 会自动读）
-├─ server.js             零依赖 HTTP + WebSocket：房间、座位、观战、重连
+├─ server.js             零依赖 HTTP + WebSocket：静态托管、转发握手（协议核心在 room_core.js）
+├─ room_core.js          房间与消息协议核心：Node 与 Cloudflare Worker 共用同一份
+├─ worker/index.mjs      Cloudflare Workers 版入口 + GameRoom（Durable Object）
+├─ wrangler.toml         Workers 部署配置（assets=public、DO 绑定、SQLite 后备）
 ├─ engine/
 │  ├─ config.js          所有数值（生命/行动点/槽位/抽牌/耐久/升变配方/取整）
 │  ├─ cards.js           71 张卡 + 8 套正式卡组 + 关键词中文名
@@ -227,6 +232,7 @@ node build_offline.js    # 生成 offline/升变卡牌-离线版.html
 │  ├─ offline.js         离线单机协议测试（不开端口、不连服务器）
 │  ├─ offline_cdp.js     离线单文件真机验收（无头 Edge 直接打开本地 html）
 │  ├─ tunnel.js + fake_tunnel.js   一键异地联机测试（假隧道，不连外网）
+│  ├─ worker.js          Worker 版协议 + 路由 + DO 外壳测试（假 WebSocketPair，不需 CF 账号）
 │  └─ export_cards.js    生成 卡表.md
 ├─ offline/              离线单机版产出（生成的单文件 html，手机就是用它）
 ├─ runtime/node.exe      本地运行时（git 忽略，首次运行自动下载）
@@ -344,6 +350,7 @@ node test/net.js               # 建房→加入→开局→部署→拒绝非�
 node test/solo.js
 node test/offline.js           # 离线单机协议（不开端口）
 node test/tunnel.js            # 一键异地联机（假隧道，不连外网）
+node test/worker.js            # Cloudflare Worker 版协议/路由/DO 外壳（不需 CF 账号）
 node build_offline.js          # 重新生成 offline/升变卡牌-离线版.html
 node test/offline_cdp.js       # 可选：手机尺寸下真打开离线文件（需 Edge）              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
 ```

@@ -17,77 +17,82 @@ if errorlevel 1 if not exist "runtime\node.exe" (
 
 echo.
 if exist ".git" (
-  echo  [1/14] project self-check (encoding / syntax / refs / secrets)
+  echo  [1/15] project self-check (encoding / syntax / refs / secrets)
   "%NODE_EXE%" tools\check.js
   if errorlevel 1 goto fail
 ) else (
-  echo  [1/14] skip project self-check ^(not a git checkout^)
+  echo  [1/15] skip project self-check ^(not a git checkout^)
 )
 
 echo.
-echo  [2/14] architecture guard
+echo  [2/15] architecture guard
 "%NODE_EXE%" test\arch.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [3/14] deterministic (same seed - same fingerprint)
+echo  [3/15] deterministic (same seed - same fingerprint)
 "%NODE_EXE%" test\deterministic.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [4/14] record / replay
+echo  [4/15] record / replay
 "%NODE_EXE%" test\replay.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [5/14] rules unit test
+echo  [5/15] rules unit test
 "%NODE_EXE%" test\rules.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [6/14] new deck rules test
+echo  [6/15] new deck rules test
 "%NODE_EXE%" test\rules_new.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [7/14] deck mechanics
+echo  [7/15] deck mechanics
 "%NODE_EXE%" test\mechanics.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [8/14] regression fixes
+echo  [8/15] regression fixes
 "%NODE_EXE%" test\fixes.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [9/14] every command card once
+echo  [9/15] every command card once
 "%NODE_EXE%" test\commands_smoke.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [10/14] 100 auto-played games
+echo  [10/15] 100 auto-played games
 "%NODE_EXE%" test\sim.js 100
 if errorlevel 1 goto fail
 
 echo.
-echo  [11/14] online end-to-end test
+echo  [11/15] online end-to-end test
 "%NODE_EXE%" test\net.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [12/14] solo (self vs self) test
+echo  [12/15] solo (self vs self) test
 "%NODE_EXE%" test\solo.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [13/14] offline single-file build + protocol
+echo  [13/15] Cloudflare Worker protocol + routes + DO wrapper
+"%NODE_EXE%" test\worker.js
+if errorlevel 1 goto fail
+
+echo.
+echo  [14/15] offline single-file build + protocol
 "%NODE_EXE%" build_offline.js
 if errorlevel 1 goto fail
 "%NODE_EXE%" test\offline.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [14/14] one-click remote play (fake tunnel)
+echo  [15/15] one-click remote play (fake tunnel)
 "%NODE_EXE%" test\tunnel.js
 if errorlevel 1 goto fail
 
