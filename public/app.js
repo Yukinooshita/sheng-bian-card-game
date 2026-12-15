@@ -265,7 +265,9 @@
 
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    return proto + location.host;
+    // 固定走 /ws：Cloudflare Worker 需要靠路径把升级请求路由给 Durable Object；
+    // Node 版 server.js 的 upgrade 不挑路径，所以本地/云服务器原样可用
+    return proto + location.host + '/ws';
   }
 
   function connect() {

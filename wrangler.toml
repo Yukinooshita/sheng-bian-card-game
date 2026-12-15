@@ -1,0 +1,33 @@
+# Cloudflare Workers 部署配置（免费计划，不用绑卡）
+#
+# 部署：  npx wrangler login
+#         npx wrangler deploy
+# 产出：  https://sheng-bian-card.<你的子域>.workers.dev
+#
+# 说明：
+#  - main 是 Worker 入口（ESM）；它 `import` 根目录的 room_core.js + engine/，
+#    wrangler 内置的 esbuild 会自动打包这些 CommonJS 模块，不需要 npm install 依赖。
+#  - 静态页面（index.html / app.js / style.css）由 [assets] 直接从 ./public 托管；
+#    run_worker_first = true 让所有请求先过 Worker，再由它决定静态还是 /ws。
+#  - Durable Object 用 SQLite 后备（new_sqlite_classes）——免费计划只支持这种。
+#  - nodejs_compat 只是为了打包时能解析 engine/engine.js 里那行
+#    require('crypto')（Worker 实际走的是 seed() 注入，不会执行到它）。
+
+name = "sheng-bian-card"
+main = "worker/index.mjs"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "GAME"
+class_name = "GameRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
