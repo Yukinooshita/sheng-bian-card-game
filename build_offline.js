@@ -58,9 +58,16 @@ function collect(entry) {
     seen[id] = true;
     const code = read(id);
     order.push({ id, code });
+    // 只在“去掉注释后的代码”里找依赖：注释里的用法示例也写着 require('./xxx')。
+    // 必须一遍扫完：先删块注释的话，行注释里出现的 `/*`（如 engine/wiring/*）
+    // 会把它后面几十行的真 require 全吞掉。
+    const COMMENT_OR_STRING = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g;
+    const scan = code.replace(COMMENT_OR_STRING, (m) => (m.charAt(0) === '/' ? ' ' : m));
     let m;
     REQUIRE_RE.lastIndex = 0;
-    while ((m = REQUIRE_RE.exec(code))) {
+    while ((m = REQUIRE_RE.exec(scan))) {
+      // Node 内建模块（如 crypto）没有源文件，运行时用垫片直接返回
+      if (m[1].charAt(0) !== '.') continue;
       queue.push(resolveId(id, m[1]));
     }
   }
@@ -99,8 +106,23 @@ function buildBundle(mods) {
     '    return id;',
     '  }',
     '',
+    '  // Node 内建模的浏览器垫片：引擎只用 crypto.randomBytes(n).readUInt32LE(0) 取种子',
+    '  var builtins = {',
+    '    crypto: {',
+    '      randomBytes: function (n) {',
+    '        var a = new Uint8Array(n);',
+    '        (window.crypto || window.msCrypto).getRandomValues(a);',
+    '        return { readUInt32LE: function (o) {',
+    '          o = o || 0;',
+    '          return (a[o] | (a[o + 1] << 8) | (a[o + 2] << 16) | (a[o + 3] << 24)) >>> 0;',
+    '        } };',
+    '      }',
+    '    }',
+    '  };',
+    '',
     '  function load(id) {',
     '    if (cache[id]) return cache[id].exports;',
+    '    if (builtins[id]) return builtins[id];',
     '    var def = defs[id];',
     "    if (!def) throw new Error('离线包里缺少模块：' + id);",
     '    var mod = { exports: {} };',
@@ -215,7 +237,7 @@ function main() {
 
   const kb = (Buffer.byteLength(out, 'utf8') / 1024).toFixed(1);
   console.log('离线单机版已生成：' + path.relative(ROOT, OUT_FILE));
-  console.log('  装入模块 ' + mods.length + ' 个：' + mods.map((m) => m.id).join('、'));
+  console.log('  装入模块 ' + mods.length + ' 个（含 Node 内建垫片 crypto）');
   console.log('  体积 ' + kb + ' KB，单文件、无外部依赖');
 }
 

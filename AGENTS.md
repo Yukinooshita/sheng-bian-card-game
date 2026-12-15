@@ -36,7 +36,7 @@
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
 | `server.js` 的 `/r/<code>` | 邀请链接：302 到 `/?code=<code>`，前端自动填好房间码 | 改邀请/分享入口 |
 | `engine/offline_host.js` | 离线单机的本地裁判：把 `server.js` 里单机房间那一小段搬到进程内，接口伪装成 WebSocket | 改单机流程、离线版消息格式 |
-| `build_offline.js` | 生成 `offline/升变卡牌-离线版.html`：把 engine + 卡池 + 样式 + 前端内联成一个自包含文件 | 改打包规则、改离线版大厅入口 |
+| `build_offline.js` | 生成 `offline/升变卡牌-离线版.html`：把 engine + 卡池 + 样式 + 前端内联成一个自包含文件；依赖按“去注释后的 require”收集，Node 内建 `crypto` 用浏览器垫片补 | 改打包规则、改离线版大厅入口 |
 | `tunnel.js` | 一键异地联机：选空闲端口起 `server.js`、起 cloudflared quick tunnel、解析公网网址、Ctrl+C 一起收 | 改异地联机的启动/收尾 |
 | `get-tunnel.ps1` | 下载 `tunnel/cloudflared.exe`（免费、无需注册；`tunnel/` 已被 git 忽略） | 换下载源/版本 |
 | `异地联机.bat` | 双击入口：找 Node → 缺 cloudflared 就补 → 跑 `tunnel.js`（ASCII 提示，别加中文 echo） | 改启动体验 |
