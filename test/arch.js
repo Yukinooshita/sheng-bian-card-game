@@ -56,7 +56,7 @@ const missing = [...used.keys()].filter((op) => !registered.has(op));
 ok(missing.length === 0, `这些 op 写了但没有实现：${missing.join('、')}`);
 
 /* ---------- 3. 文件行数上限 ---------- */
-const LIMITS = { 'engine/engine.js': 120, 'engine/shared.js': 120 };
+const LIMITS = { 'engine/engine.js': 120, 'engine/shared.js': 120, 'engine/effects_extra.js': 150 };
 function lines(p) {
   return fs.readFileSync(p, 'utf8').split(/\r?\n/).length;
 }
@@ -64,15 +64,22 @@ Object.keys(LIMITS).forEach((rel) => {
   const n = lines(path.join(ROOT, rel));
   ok(n <= LIMITS[rel], `${rel} 有 ${n} 行，超过约定上限 ${LIMITS[rel]} 行（逻辑别堆回装配层）`);
 });
-['engine/game', 'engine/ops'].forEach((dir) => {
+// 一文件一件事：结算模块和效果模块 400 行，卡组接线（纯数据）200 行
+const DIR_LIMITS = { 'engine/game': 400, 'engine/ops': 400, 'engine/wiring': 200 };
+Object.keys(DIR_LIMITS).forEach((dir) => {
   const abs = path.join(ROOT, dir);
   fs.readdirSync(abs)
     .filter((f) => f.endsWith('.js'))
     .forEach((f) => {
       const n = lines(path.join(abs, f));
-      ok(n <= 400, `${dir}/${f} 有 ${n} 行，超过 400 行，请按职责再拆一层`);
+      ok(n <= DIR_LIMITS[dir], `${dir}/${f} 有 ${n} 行，超过 ${DIR_LIMITS[dir]} 行，请按职责再拆一层`);
     });
 });
+
+/* ---------- 3.5 接线层：每个卡组一个文件，不许再合回一个巨型对象 ---------- */
+const wiringDir = path.join(ROOT, 'engine', 'wiring');
+const wiringFiles = fs.readdirSync(wiringDir).filter((f) => f.endsWith('.js'));
+ok(wiringFiles.length >= 19, `engine/wiring 只有 ${wiringFiles.length} 个文件，接线表可能又被合并了`);
 
 /* ---------- 4. 分层约定：game/* 不许直接操作别的玩家的内部数组 ---------- */
 const allowed = new Set(['engine/game/core.js', 'engine/game/state.js', 'engine/game/view.js']);

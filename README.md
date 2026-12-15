@@ -1,4 +1,4 @@
-# 升变卡牌 · 可联机原型 v0.8.1
+# 升变卡牌 · 可联机原型 v0.8.2
 
 [![tests](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml/badge.svg)](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml)
 [![release](https://img.shields.io/github/v/release/Yukinooshita/sheng-bian-card-game?label=下载)](https://github.com/Yukinooshita/sheng-bian-card-game/releases)
@@ -24,7 +24,7 @@
 
 ![单机](docs/screenshots/solo.webp)
 
-- **引擎按职责拆开**：`engine.js` 只做装配（68 行），规则在 `engine/game/*`（11 个模块），137 个效果 op 在 `engine/ops/*`（12 个模块）；`test/arch.js` 守着"op 都有实现、单文件不超 400 行"
+- **引擎按职责拆开**：`engine.js` 只做装配（68 行），规则在 `engine/game/*`（11 个模块），137 个效果 op 在 `engine/ops/*`（12 个模块），19 套卡组的接线在 `engine/wiring/*`（一套一个文件）；`test/arch.js` 守着"op 都有实现、单文件不超 400 行、接线表不被合并回巨型对象"
 - **弃牌看得见**：需要弃牌时手牌上方滑出选择条，选中的牌弹一下、确认后飞进弃牌区，右侧「弃」的数字同时亮起；右上角写明这次是谁的效果、要弃几张
 - **顺手一点的界面**：大厅卡组可搜索，每套能先「看卡表」不选也能看；牌桌的战报能收起、右上角随时「返回大厅」，选中能直出的单位（Ⅰ 级 / 不占槽 / 非唯一最高）都会多一个「放到空槽」按钮，手牌里的累积加成（+20/+20 这类）直接标在卡角上；需要选目标的指令会高亮所有可选单位（包括"任意一方单位"的卡）
 
@@ -40,7 +40,7 @@
 
 ### 方式一：下载整合包（Windows，最省事）
 
-到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.8.1-win-x64.zip`（已内置 Node 运行时，解压即玩）：
+到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.8.2-win-x64.zip`（已内置 Node 运行时，解压即玩）：
 
 1. 解压到任意位置（别只解压到 C 盘根目录）。
 2. 双击 **`启动游戏.bat`**，窗口里会打印本机与局域网网址。
@@ -162,12 +162,14 @@ node server.js 8080      # 或 npm start
 │  ├─ config.js          所有数值（生命/行动点/槽位/抽牌/耐久/升变配方/取整）
 │  ├─ cards.js           71 张卡 + 8 套正式卡组 + 关键词中文名
 │  ├─ cards_extra.js     19 套扩展卡组的卡面数据（脚本从卡组文本导入，见文件头注释）
-│  ├─ effects_extra.js   扩展卡组的机制接线表（effects/aura/kw）
+│  ├─ effects_extra.js   接线合并 + readyDecks / deckParts（70 行）
+│  ├─ wiring/            每个卡组一个接线文件（kessoku / mayfly / … / revuestar，纯数据）
 │  ├─ engine.js          装配层：Game 构造函数 + 把 game/* 装到原型上
 │  ├─ shared.js          跨模块小工具（otherOf / fail / shuffle / r5）
 │  ├─ game/              规则结算：core / state / cards / combat / units / device /
 │  │                     deploy / turn / effects / commands / view（一文件一件事）
-│  └─ ops/               137 个效果 op，按主题分成 12 个模块（basic / board / summon / …）
+│  ├─ ops/               137 个效果 op，按主题分成 12 个模块（basic / board / summon / …）
+│  └─ wiring/            19 套卡组的接线数据，一套一个文件
 ├─ public/
 │  ├─ index.html         大厅 + 牌桌
 │  ├─ style.css          深色牌桌、手机适配
@@ -207,7 +209,7 @@ node server.js 8080      # 或 npm start
 | --- | --- | --- | --- |
 | 数据 | `engine/cards.js`、`cards_extra.js` | 卡面（名称/等级/攻血/关键词文案）、卡组构成 | 任何 if / 结算逻辑 |
 | 数值 | `engine/config.js` | 生命、行动点、槽位、抽牌数、耐久、升变配方 | 某张卡的例外 |
-| 接线 | `engine/effects_extra.js` | 把卡面翻译成 op 列表：`{op:'damage', value:20, target:'chosen'}` | 结算实现 |
+| 接线 | `engine/effects_extra.js` + `engine/wiring/*`（19 个卡组一个文件） | 把卡面翻译成 op 列表：`{op:'damage', value:20, target:'chosen'}` | 结算实现 |
 | 装配 | `engine/engine.js`（68 行） | `Game` 构造函数 + 把 `game/*` 装到原型上 | 具体规则 |
 | 决策 | `engine/game/commands.js` | `action()` 入口：轮到谁、够不够费、有没有待选择 | 伤害怎么算 |
 | 状态 | `engine/game/state.js` | `snapshot` / `restore`（出错整局回滚） | 业务判断 |
@@ -293,7 +295,7 @@ Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cd
 
 CI：每次 push / PR 都会在 GitHub Actions 里跑 arch / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo（`.github/workflows/test.yml`）。
 
-当前状态：`36 项架构检查 + 41 + 44 + 168 + 26 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`57 项架构检查 + 41 + 44 + 168 + 26 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 

@@ -26,7 +26,8 @@
 | `engine/config.js` | 全部数值常量：生命、行动点、槽位数、抽牌数、耐久衰减、升变配方、取整规则 | 调规则数值 |
 | `engine/cards.js` | 71 张正式卡 + 8 套卡组 + 关键词中文名；末尾把 `cards_extra` 合并进来 | 改正式卡面数值、加卡、加卡组 |
 | `engine/cards_extra.js` | 19 套扩展卡组的**卡面数据**（卡名/等级/攻血/耐久/文字/静态关键词），默认 `wip: true` | 改卡面数据；不要在这里写机制 |
-| `engine/effects_extra.js` | 实验卡组的**机制接线表**：`units[cid]` 里的 effects/aura/kw/target/maxUses，`readyDecks` 声明哪几套已转正，`deckParts` 给界面显示已接线清单 | 给实验卡组接机制、把某套从“实验”转正 |
+| `engine/wiring/*.js` | 每套卡组一个**机制接线文件**：按卡 id 写 effects/aura/kw/target/maxUses（纯数据） | 给某张卡接机制 |
+| `engine/effects_extra.js` | 合并 19 个接线文件；`readyDecks` 声明哪几套已转正，`deckParts` 给界面显示已接线清单 | 把某套从“实验”转正 |
 | `engine/engine.js` | 装配层：`Game` 构造函数 + 把 `game/*` 装到原型上（约 70 行，不要往里写规则） | 改对局的内存结构 |
 | `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `view` 视角 | 加/改机制、修判定 bug |
 | `engine/ops/*.js` | 137 个效果 op，按主题分 12 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
@@ -113,7 +114,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 | 改某张卡的数值 | `cards.js` 里找到卡 → 改 `atk/hp/cost` 等 → `export_cards.js` → `sim.js 40` |
 | 加一张卡 | `cards.js` 里按现有对象结构加 → 加进对应卡组 id 列表 → 加断言 → 重新生成卡表 |
 | 加一套卡组 | 正式卡：`cards.js` 加卡 + 加 `decks` 条目；实验卡：`cards_extra.js` 加卡 + 加 `decks`（带 `wip:true`）→ `server.js` 的卡组下拉是读 `decks` 的，无需改前端 → 跑 sim |
-| 给实验卡接机制 | 先在 `engine/ops/` 对应主题文件补新 op（或 `engine/game/effects.js` 补触发钩子）（`onTurnEnd`、`onDamaged`、`onKill`、`onDiscard`、`onExile` 都已就位）→ 在 `engine/effects_extra.js` 的 `units[cid]` 写 effects/aura/kw → 把卡组 id 加进 `readyDecks`、`deckParts` 写清哪些机制生效 → `test/mechanics.js` 补断言 |
+| 给实验卡接机制 | 先在 `engine/ops/` 对应主题文件补新 op（或 `engine/game/effects.js` 补触发钩子）（`onTurnEnd`、`onDamaged`、`onKill`、`onDiscard`、`onExile` 都已就位）→ 在 `engine/wiring/<卡组id>.js` 里按 cid 写 effects/aura/kw → 把卡组 id 加进 `readyDecks`、`deckParts` 写清哪些机制生效 → `test/mechanics.js` 补断言 |
 | 加一个关键词机制 | 在 `engine/game/` 里找到现有 `kw.` 用法加结算分支→ `cards.js` 的 `KW_TEXT` 与 `KW_DESC` 各加一条（`KW_DESC` 是给「卡牌详情 / 卡组说明」看的释义，漏了界面会出现"（还没写释义）"）→ `rules_new.js` 补断言 |
 | 调平衡 | 先跑 `sim.js` 收集胜率，再改 `cards.js` 数值，再跑对比；**数值变更需人工确认** |
 | 改界面 | `public/` 三个文件；改完跑 `test/cdp.js` 出图对比 |
