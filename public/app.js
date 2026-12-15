@@ -521,7 +521,19 @@
     [].concat(v.me.field || [], v.foe.field || []).forEach((u) => {
       if (u && u.uid) units[u.uid] = { hp: u.hp, dmg: u.dmg, dur: u.dur };
     });
-    return { units, life: { me: v.me.life, foe: v.foe.life }, turn: v.turn, active: v.active, phase: v.phase };
+    return {
+    units,
+    life: { me: v.me.life, foe: v.foe.life },
+    zones: {
+      meDiscard: (v.me.discard || []).length,
+      meGrave: (v.me.grave || []).length,
+      foeDiscard: (v.foe.discard || []).length,
+      foeGrave: (v.foe.grave || []).length
+    },
+    turn: v.turn,
+    active: v.active,
+    phase: v.phase
+  };
   }
 
   function floatAt(el, text, cls) {
@@ -549,6 +561,22 @@
       if (dMe < 0) floatAt($('myLife').parentElement, '+' + (-dMe), 'heal');
       if (dFoe > 0) floatAt($('foeLife').parentElement, '-' + dFoe, 'dmg');
       if (dFoe < 0) floatAt($('foeLife').parentElement, '+' + (-dFoe), 'heal');
+      // 弃牌 / 阵亡：让“弃”“墓”的数字亮一下，告诉玩家牌去哪了
+      const z = prev.zones || {};
+      const pulse = (id, d, label) => {
+        if (!d) return;
+        const n = $(id);
+        if (!n) return;
+        const chip = n.parentElement;
+        chip.classList.remove('pulse');
+        void chip.offsetWidth;
+        chip.classList.add('pulse');
+        floatAt(chip, (d > 0 ? '+' : '') + d + ' ' + label, d > 0 ? 'dmg' : 'heal');
+      };
+      if (z.meDiscard != null) pulse('myDiscard', (v.me.discard || []).length - z.meDiscard, '弃');
+      if (z.meGrave != null) pulse('myGrave', (v.me.grave || []).length - z.meGrave, '墓');
+      if (z.foeDiscard != null) pulse('foeDiscard', (v.foe.discard || []).length - z.foeDiscard, '弃');
+      if (z.foeGrave != null) pulse('foeGrave', (v.foe.grave || []).length - z.foeGrave, '墓');
     }
     // 回合切换：只让现有的回合标签亮一下，不额外遮住牌桌
     if (v.phase === 'play' && (!prev || prev.turn !== v.turn || prev.active !== v.active)) {
@@ -785,6 +813,10 @@
 
     wrap.classList.remove('hidden');
     $('pickTitle').textContent = item.kind === 'discard' ? '选择要弃掉的牌' : '选择承受伤害的单位';
+    $('pickRule').textContent =
+      item.kind === 'discard'
+        ? '规则：弃牌由你自己挑' + (S.view.yourTurn ? '' : '（对手的效果，轮到你也能先选）')
+        : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
     const body = $('pickBody');
     body.innerHTML = '';
 
@@ -811,7 +843,10 @@
       btn.onclick = () => {
         const cards = [...S.pickSel];
         S.pickSel.clear();
-        send({ t: 'action', action: { type: 'discardPick', cards } });
+        // 先让选中的牌“飞走”，再发请求，避免刚点确认画面就整块刷新
+        body.querySelectorAll('.pick-pill.on').forEach((el) => el.classList.add('dropping'));
+        btn.disabled = true;
+        setTimeout(() => send({ t: 'action', action: { type: 'discardPick', cards } }), 150);
       };
       body.appendChild(btn);
       return;

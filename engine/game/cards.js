@@ -1,0 +1,195 @@
+'use strict';
+/**
+ * engine/game/cards.js — 牌库 / 手牌 / 弃牌 / 阵亡 / 除外 的流动，以及“等玩家选”的 pending 队列
+ *
+ * 这些方法会被 engine.js 装配到 Game.prototype 上，文件里不需要 import Game。
+ * 约定：只通过 this.xxx() 调用其它模块，不直接改别人的内部结构。
+ */
+const DB = require('../cards');
+const DEFAULTS = require('../config');
+const CARDS = DB.cards;
+const DECKS = DB.decks;
+const { otherOf, fail, shuffle, r5 } = require('../shared');
+
+module.exports = {
+
+
+  /* ---------------- 抽牌 / 弃牌 / 死亡 ---------------- */
+
+  // 抽牌封锁：某些单位会让某类抽牌失效
+  drawBlocked(pid, reason) {
+    const p = this.me(pid);
+    const foe = this.foe(pid);
+    const has = (list, key) => list.some((u) => u && u.kw && u.kw[key]);
+    if (reason === '回合开始') {
+      // 力量：己方回合结束时无法抽牌；由宇：双方回合开始时无法抽牌
+      if (has(p.field, 'blockTurnStartDraw')) return '效果封锁了回合开始的抽牌';
+      if (has(foe.field, 'blockFoeTurnStartDraw')) return '对方效果封锁了回合开始的抽牌';
+      if (has(p.field, 'blockAllTurnStartDraw') || has(foe.field, 'blockAllTurnStartDraw')) return '由宇封锁了回合开始的抽牌';
+    }
+    if (reason === '未使用行动点') {
+      if (has(p.field, 'blockEndDraw')) return '效果封锁了回合结束的抽牌';
+      if (has(foe.field, 'blockFoeEndDraw')) return '对方效果封锁了回合结束的抽牌';
+    }
+    return null;
+  },
+
+
+  draw(pid, n, reason) {
+    const p = this.me(pid);
+    if (p.noDrawTurns > 0) {
+      this.log(`${p.name} 本回合无法抽牌（娱乐部！）。`);
+      return;
+    }
+    const blocked = this.drawBlocked(pid, reason);
+    if (blocked) {
+      this.log(`${p.name} 本回合无法抽牌（${blocked}）。`);
+      return;
+    }
+    for (let k = 0; k < n; k++) {
+      if (p.deck.length === 0) {
+        if (p.discard.length === 0) {
+          this.log(`${p.name} 牌库与弃牌区均为空，无牌可抽。`);
+          break;
+        }
+        p.deck = shuffle(p.discard.slice());
+        p.discard = [];
+        this.log(`${p.name} 的弃牌区洗回牌库。`);
+        p.field.forEach((u) => { if (u) this.fire(u, 'onShuffle', {}); });
+      }
+      const cid = p.deck.pop();
+      p.hand.push({ cid, uses: 0 });
+      p.totalDraw++;
+    }
+    if (reason && n > 0) this.log(`${p.name} 抽 ${n} 张（${reason}），手牌 ${p.hand.length} 张。`);
+  },
+
+
+  // 有人弃牌时，对面手牌里的“弃牌成长”卡累积加成（死亡主宰）
+  notifyDiscard(pid) {
+    const q = otherOf(pid);
+    const qp = this.me(q);
+    qp.hand.forEach((h) => {
+      const def = CARDS[h.cid];
+      const v = def && def.kw && def.kw.handBuffOnFoeDiscard;
+      if (!v) return;
+      h.hAtk = (h.hAtk || 0) + v;
+      h.hHp = (h.hHp || 0) + v;
+      this.log(`${qp.name} 手牌中的 ${def.name} 累计 +${h.hAtk}/+${h.hHp}（直到其回合结束）。`);
+    });
+  },
+
+
+  // 把一张牌放进弃牌区，并触发它的“进入弃牌区”效果
+  toDiscard(pid, cid, reason) {
+    const p = this.me(pid);
+    p.discard.push(cid);
+    this.fireCard(pid, cid, 'onDiscard');
+    if (reason) this.log(`${p.name} 的 ${CARDS[cid] ? CARDS[cid].name : cid} 进入弃牌区（${reason}）。`);
+  },
+
+
+  // 触发“某张卡”的效果（没有实体单位时用，例如它已经在阵亡区/弃牌区了）
+  fireCard(pid, cid, hook, ctx) {
+    const def = CARDS[cid];
+    const list = def && ((def.effects && def.effects[hook]) || (hook === 'onDiscard' && def.discardEffects) || (hook === 'onExile' && def.exileEffects));
+    if (!list) return;
+    if (this._firing) return; // 防止连锁递归
+    this._firing = true;
+    try {
+      list.forEach((e) => {
+        this.applyEffect(pid, { owner: pid, name: def.name, cardId: cid, level: def.level }, e, ctx || {});
+      });
+    } finally {
+      this._firing = false;
+    }
+  },
+
+
+  /* 随机弃牌（原有行为），交互模式下改成“等玩家选” */
+  discardRandom(pid, n, reason) {
+    n = Number(n) || 0;
+    if (n <= 0) return 0;
+    const p = this.me(pid);
+    if (this.isHuman(pid) && p.hand.length) {
+      const real = Math.min(n, p.hand.length);
+      this.pushPending(pid, { kind: 'discard', n: real, reason: reason || '弃牌' });
+      return 0;
+    }
+    return this.discardNow(pid, n, null, reason);
+  },
+
+
+  /* 立刻弃牌；indices 为空时随机挑 */
+  discardNow(pid, n, indices, reason) {
+    const p = this.me(pid);
+    n = Math.min(Number(n) || 0, p.hand.length);
+    if (n <= 0) return 0;
+    let idxs;
+    if (Array.isArray(indices) && indices.length === n) {
+      idxs = indices.map(Number);
+      const uniq = new Set(idxs);
+      if (uniq.size !== idxs.length || idxs.some((i) => !(i >= 0 && i < p.hand.length))) return this.discardNow(pid, n, null, reason);
+    } else {
+      const pool = p.hand.map((c, i) => i);
+      idxs = [];
+      for (let k = 0; k < n; k++) idxs.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    idxs.sort((a, b) => b - a);
+    const gone = [];
+    idxs.forEach((i) => {
+      const card = p.hand.splice(i, 1)[0];
+      if (!card) return;
+      gone.push(card.cid);
+      p.discard.push(card.cid);
+      this.fireCard(pid, card.cid, 'onDiscard');
+      this.notifyDiscard(pid, card.cid);
+    });
+    if (gone.length) {
+      this.log(`${p.name} 弃掉 ${gone.map((c) => (CARDS[c] ? CARDS[c].name : c)).join('、')}${reason ? '（' + reason + '）' : ''}。`);
+    }
+    return gone.length;
+  },
+
+
+  pushPending(pid, item) {
+    const p = this.me(pid);
+    p.pending = p.pending || [];
+    p.pending.push(item);
+    this.log(`${p.name} 需要选择：${item.reason || (item.kind === 'discard' ? '弃牌' : '承受伤害的单位')}。`);
+  },
+
+
+  hasPending(pid) {
+    const p = this.me(pid);
+    return !!(p && p.pending && p.pending.length);
+  },
+
+
+  /* ---------------- 待玩家选择（弃牌 / 扣己方血） ----------------
+   * 服务端权威 + 同步结算，所以不能中途“卡住等回复”。
+   * 做法：把需要选择的事记进 p.pending，玩家的下一次操作前必须先
+   * 用 discardPick / allyDamagePick 把它清掉；非交互（机器人、测试）
+   * 直接随机结算。
+   */
+  isHuman(pid) {
+    if (!this.cfg.interactive) return false;
+    if (this.cfg.bot && this.cfg.bot[pid]) return false;
+    return true;
+  },
+
+
+  /* 让玩家选一个己方单位承受伤害；非交互时随机 */
+  needAllyDamage(pid, value, reason) {
+    const p = this.me(pid);
+    const list = p.field.filter(Boolean);
+    if (!list.length) return;
+    if (this.isHuman(pid)) {
+      this.pushPending(pid, { kind: 'allyDamage', value: Number(value) || 0, reason: reason || '己方单位受到伤害' });
+      return;
+    }
+    const one = list[Math.floor(Math.random() * list.length)];
+    this.damageUnit(one, value, { defer: true });
+    this.sweepDead();
+  }
+};

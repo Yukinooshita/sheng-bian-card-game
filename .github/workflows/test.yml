@@ -15,6 +15,9 @@ jobs:
         with:
           node-version: 20
 
+      - name: 架构守卫（op 都有实现 / 单文件不超 400 行）
+        run: node test/arch.js
+
       - name: 规则断言（基础）
         run: node test/rules.js
 

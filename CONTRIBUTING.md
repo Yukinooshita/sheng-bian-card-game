@@ -41,7 +41,7 @@ node server.js 8080     # 起服务器，浏览器开 http://127.0.0.1:8080
 
 ## 加机制
 
-- 新效果：`engine/engine.js` 的 `applyEffect` 里加 `case`，目标解析在 `resolveTargets`
+- 新效果：在 `engine/ops/` 对应主题文件里加 `case`（伤害/回血 → `basic`，场面 → `board`，牌库墓地 → `zones`…），目标解析在 `engine/game/effects.js` 的 `resolveTargets`；写完跑 `node test/arch.js`
 - 新条件：`checkCond` 里加分支
 - 新触发时点：目前有 `onPlay / onDeath / onGrave / onDiscard / onAttack / whenAttackIndex`，加新的要同时在 `applyEffect` 和触发处补
 - 光环类（持续生效）走 `recalcAll()` + `auraTargets()`，别在回合里临时改 `atk/hp`，否则光环消失时会算错

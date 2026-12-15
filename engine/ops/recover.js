@@ -1,0 +1,218 @@
+'use strict';
+/**
+ * engine/ops/recover.js — 洗回与复制：幻象、免费部署、复制装置、集体触发
+ *
+ * 每个 case 只负责「这个 op 怎么算」；返回 true 表示已处理。
+ * 派发逻辑在 engine/game/effects.js 的 applyEffect。
+ */
+const DB = require('../cards');
+const CARDS = DB.cards;
+const { otherOf, fail, shuffle } = require('../shared');
+
+module.exports = function (pid, source, e, ctx, t) {
+  const me = this.me(pid);
+  const foe = this.foe(pid);
+  switch (e.op) {
+    // 获得幻象（回合结束时除外）
+    case 'grantPhantasm': {
+      t.units.forEach((u) => { u.kw.phantasm = true; this.log(`${u.name} 获得幻象。`); });
+      break;
+    }
+    // 弃牌区洗回牌库，抽 N 张，并让来源获得幻象（女主 / 沙耶）
+    case 'shuffleDiscardDraw': {
+      const p = this.me(pid);
+      p.deck = shuffle(p.deck.concat(p.discard));
+      p.discard = [];
+      this.log(`${p.name} 把弃牌区洗回牌库。`);
+      this.draw(pid, e.value || 4, '效果');
+      if (e.phantasm && source && !source.dead) {
+        source.kw.phantasm = true;
+        this.log(`${source.name} 获得幻象。`);
+      }
+      break;
+    }
+    // 从手牌免费部署 1 张 ≤Ⅰ 的单位（原肠生物）
+    case 'deployFromHandFree': {
+      const p = this.me(pid);
+      const idx = p.hand.findIndex((h) => CARDS[h.cid] && CARDS[h.cid].type === 'unit' && CARDS[h.cid].level <= (e.levelMax || 1));
+      if (idx < 0) { this.log('手牌里没有可以免费部署的低级单位。'); break; }
+      const slot = p.field.findIndex((x) => !x);
+      if (slot < 0) { this.log('没有空部署槽。'); break; }
+      const card = p.hand.splice(idx, 1)[0];
+      const def = CARDS[card.cid];
+      const u = this.placeUnit(pid, card, card.cid);
+      p.field[slot] = u;
+      this.log(`${p.name} 免费部署 ${def.name} 到第 ${slot + 1} 槽。`);
+      this.recalcAll();
+      this.fire(u, 'onDeploy', {});
+      this.afterDeploy(pid, u, def);
+      break;
+    }
+    // 按名字召回（从阵亡区或弃牌区拿指定卡）
+    case 'recallNamed': {
+      const p = this.me(pid);
+      const zone = e.from === 'discard' ? p.discard : p.grave;
+      for (let k = 0; k < (e.value || 1); k++) {
+        const pool = (e.cids || []).filter((cid) => zone.indexOf(cid) >= 0);
+        if (!pool.length) { this.log('没有可以召回的指定卡。'); break; }
+        const cid = pool[Math.floor(Math.random() * pool.length)];
+        zone.splice(zone.indexOf(cid), 1);
+        p.hand.push({ cid, uses: 0 });
+        this.log(`${p.name} 召回 ${CARDS[cid].name}。`);
+      }
+      break;
+    }
+    // 复制敌方场上的装置（乙坂有宇 / 夺取）
+    case 'copyEnemyDevices': {
+      const fp = this.foe(pid);
+      let n = 0;
+      fp.devices.forEach((d) => {
+        if (d && !d.dead) { this.me(pid).hand.push({ cid: d.cardId, uses: 0 }); n += 1; }
+      });
+      fp.field.filter(Boolean).forEach((u) => {
+        if (u.kw && u.kw.device) { this.me(pid).hand.push({ cid: u.cardId, uses: 0 }); n += 1; }
+      });
+      this.log(`${this.me(pid).name} 复制了 ${n} 张装置。`);
+      break;
+    }
+    // 消灭 1 张己方其它单位（阿虚 / 原肠生物 / 吐槽的近似）
+    case 'destroyOwnOther': {
+      const list = t.units.length ? t.units : me.field.filter((u) => u && u !== source);
+      if (!list.length) { this.log('没有可以消灭的己方单位。'); break; }
+      const pick = list[Math.floor(Math.random() * list.length)];
+      this.log(`${pick.name} 被消灭（作为代价）。`);
+      this.killUnit(pick, true);
+      break;
+    }
+    // 触发场上所有己方单位的亡计（回忆）
+    case 'triggerAllDeathrattle': {
+      const p = this.me(pid);
+      const myGrave = p.grave.slice();
+      myGrave.forEach((cid) => {
+        const def = CARDS[cid];
+        if (def && def.effects && def.effects.onDeath) {
+          this.log(`亡计触发：${def.name}。`);
+          def.effects.onDeath.forEach((ef) => this.applyEffect(pid, { owner: pid, name: def.name }, ef, {}));
+        }
+      });
+      this.sweepDead();
+      break;
+    }
+    // 立即触发 1 张己方其它单位的部署效果（凉宫春日 / SOS团）
+    case 'triggerRandomAllyDeploy': {
+      const pool = me.field.filter((u) => u && u !== source && CARDS[u.cardId] && CARDS[u.cardId].effects && CARDS[u.cardId].effects.onDeploy);
+      const list = pool.length ? pool : me.field.filter((u) => u && u !== source);
+      if (!list.length) { this.log('没有可以触发效果的己方单位。'); break; }
+      const pick = list[Math.floor(Math.random() * list.length)];
+      this.log(`立即触发 ${pick.name} 的部署效果。`);
+      this.fire(pick, 'onDeploy', {});
+      if (e.attack) this.forceAttack(pick);
+      break;
+    }
+    // 弃牌区顶的牌进入阵亡区（神明）
+    case 'millTopDiscardToGrave': {
+      const sides = e.side === 'both' ? ['P1', 'P2'] : [pid];
+      sides.forEach((q) => {
+        const p = this.me(q);
+        for (let k = 0; k < (e.value || 1); k++) {
+          const cid = p.discard.pop();
+          if (!cid) break;
+          p.grave.push(cid);
+          this.log(`${p.name} 将弃牌区顶的 ${CARDS[cid] ? CARDS[cid].name : cid} 放入阵亡区。`);
+        }
+      });
+      break;
+    }
+    // 除外所有手牌，每张给己方全体 +10/+10 并抽 1（五十海里的天空）
+    case 'exileAllHandBuff': {
+      const p = this.me(pid);
+      const n = p.hand.length;
+      for (let k = 0; k < n; k++) {
+        const card = p.hand.pop();
+        p.exile.push(card.cid);
+        this.fireCard(pid, card.cid, 'onExile');
+        this.log(`${p.name} 除外 ${CARDS[card.cid].name}。`);
+        this.notifyOwnExile(pid, null);
+        p.field.forEach((u) => { if (u) { u.atkMod += this.r5(e.atk || 10); u.hpMod += e.hp || 10; } });
+        this.draw(pid, e.draw || 1, '效果');
+      }
+      this.recalcAll();
+      break;
+    }
+    // 眩晕等级更低的敌方单位（天堂真矢）
+    case 'stunLowerEnemy': {
+      const list = this.foe(pid).field.filter((u) => u && u.level < (source ? source.level : 99));
+      if (!list.length) { this.log('没有等级更低的敌方单位。'); break; }
+      const pick = list[Math.floor(Math.random() * list.length)];
+      pick.stunned = true;
+      pick.stunTurns = Math.max(pick.stunTurns || 0, e.value || 1);
+      this.log(`${pick.name} 被眩晕。`);
+      break;
+    }
+    // 压制等级更高的敌方单位（克洛）
+    case 'suppressHigherEnemy': {
+      const list = this.foe(pid).field.filter((u) => u && u.level > (source ? source.level : 0) && !(u.kw && u.kw.unsuppressible));
+      if (!list.length) { this.log('没有等级更高的敌方单位。'); break; }
+      const pick = list[Math.floor(Math.random() * list.length)];
+      pick.suppress = Math.min(2, (pick.suppress || 0) + (e.value || 1));
+      pick.suppressTurns = 1;
+      this.log(`${pick.name} 被压制 ${pick.suppress} 层。`);
+      break;
+    }
+    // 对目标相邻单位造成伤害（克洛冲击）
+    case 'damageAdjacent': {
+      const target = ctx.attackTarget || t.units[0];
+      if (!target) break;
+      const p = this.me(target.owner);
+      const idx = p.field.findIndex((x) => x === target);
+      [p.field[idx - 1], p.field[idx + 1]].filter((u) => u && !u.dead).forEach((u) => {
+        this.damageUnit(u, e.value || 20, { ignoreDefense: true, defer: true, source });
+      });
+      this.sweepDead();
+      break;
+    }
+    // 神乐光离场：把 1 张“爱城华恋”加入手牌（近似“部署 1 张异名单位”）
+    case 'addNamedAlly': {
+      this.me(pid).hand.push({ cid: e.cid, uses: 0 });
+      this.log(`${this.me(pid).name} 获得 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
+      break;
+    }
+    // 限制解除！：3 回合内友方不占槽、≥Ⅳ +10/+10、回合开始 +1 AP 抽 2
+    case 'limitBreak': {
+      const p = this.me(pid);
+      p.limitBreak = { turns: e.turns || 3 };
+      this.recalcAll();
+      this.log(`${p.name} 开启限制解除，持续 ${e.turns || 3} 个己方回合。`);
+      break;
+    }
+    // 本回合己方不再受到己方伤害（本间芽衣亡计）
+    case 'immuneOwnDamage': {
+      const p = this.me(pid);
+      p.immuneOwnDamageTurn = this.turn;
+      this.log(`${p.name} 本回合不再受到己方伤害。`);
+      break;
+    }
+    // 修复所有己方单位，每修复 1 张给全体 +10/+10、生命 +1（烟火）
+    case 'repairAllBuff': {
+      const p = this.me(pid);
+      const list = p.field.filter(Boolean);
+      const wounded = list.filter((u) => u.dmg > 0);
+      wounded.forEach((u) => this.repairUnit(u));
+      if (wounded.length) {
+        list.forEach((u) => {
+          u.atkMod += this.r5(e.value || 10);
+          u.hpMod += e.value || 10;
+        });
+        p.life += wounded.length;
+        this.log(`修复 ${wounded.length} 张单位：己方全体 +${(e.value || 10) * 1}/+${e.value || 10}，生命 +${wounded.length}。`);
+        this.recalcAll();
+      } else {
+        this.log('没有受伤的己方单位，烟火不结算。');
+      }
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+};

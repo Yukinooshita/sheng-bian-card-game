@@ -1,0 +1,193 @@
+'use strict';
+/**
+ * engine/game/deploy.js — 部署 / 升变 / 装备：费用与配方校验在这里
+ *
+ * 这些方法会被 engine.js 装配到 Game.prototype 上，文件里不需要 import Game。
+ * 约定：只通过 this.xxx() 调用其它模块，不直接改别人的内部结构。
+ */
+const DB = require('../cards');
+const DEFAULTS = require('../config');
+const CARDS = DB.cards;
+const DECKS = DB.decks;
+const { otherOf, fail, shuffle, r5 } = require('../shared');
+
+module.exports = {
+
+  doDeploy(pid, a) {
+    const p = this.me(pid);
+    const i = Number(a.hand);
+    let slot = Number(a.slot);
+    const card = p.hand[i];
+    if (!card) fail('手牌不存在');
+    const def = CARDS[card.cid];
+    if (def.type !== 'unit') fail('指令牌不能部署');
+    const free = !!(def.kw && def.kw.freeSlot) || !!(p.limitBreak && p.limitBreak.turns > 0);
+    const isDev = !!(def.kw && def.kw.device);
+    // “可以直接部署”：不要求升变材料（和）；空场时也能出，避免手里只有 Ⅱ 级牌就动不了
+    const directTop = !!(def.kw && def.kw.directDeploy);
+    if (def.level !== 1 && !directTop && !free && !isDev) fail('只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
+    if (def.level !== 1 && isDev) fail('装置不能直接部署，请用升变把它放上场');
+    if (isDev) {
+      // 装置不占部署槽
+    } else if (free) {
+      // 不占部署槽：直接追加到最右边
+      slot = p.field.length;
+    } else if (!(slot >= 0 && slot <= p.field.length)) {
+      fail('部署位置不合法');
+    } else if (slot < p.field.length && p.field[slot]) {
+      fail('这个部署槽已有单位');
+    }
+    let cost = def.kw && def.kw.immediate ? 0 : this.cfg.deployCost;
+    if (this.freeLevel2 && def.level === 2) cost = 0;
+    this.payAp(p, cost);
+    p.hand.splice(i, 1);
+    const unit = this.placeUnit(pid, card, card.cid);
+    if (isDev) {
+      p.devices.push(unit);
+      this.log(`${p.name} 部署装置 ${def.name}（不占部署槽）。`);
+      this.recalcAll();
+      this.fire(unit, 'onDeploy', {});
+      this.afterDeviceDeploy(pid, unit);
+      this.afterDeploy(pid, unit, def);
+      return { ok: true };
+    }
+    if (slot >= p.field.length) p.field.push(null);
+    p.field[slot] = unit;
+    this.log(`${p.name} 部署 ${def.name} 到第 ${slot + 1} 槽${free ? '（不占部署槽）' : ''}。`);
+    this.recalcAll();
+    this.fire(unit, 'onDeploy', {});
+    this.afterDeploy(pid, unit, def);
+    return { ok: true };
+  },
+
+
+  matchRecipe(level, materials) {
+    const recipes = this.cfg.upgradeRecipes[level] || [];
+    const got = materials.map((u) => u.level).sort();
+    return recipes.find((rec) => {
+      const need = [];
+      Object.keys(rec).forEach((lv) => {
+        for (let k = 0; k < rec[lv]; k++) need.push(Number(lv));
+      });
+      need.sort();
+      return need.length === got.length && need.every((v, idx) => v === got[idx]);
+    }) || null;
+  },
+
+
+  doUpgrade(pid, a) {
+    const p = this.me(pid);
+    const i = Number(a.hand);
+    const card = p.hand[i];
+    if (!card) fail('手牌不存在');
+    const def = CARDS[card.cid];
+    if (def.type !== 'unit') fail('指令牌不能升变');
+    if (def.level <= 1) fail('只有 Ⅱ 级及以上单位需要升变');
+
+    const uids = (a.materials || []).map(String);
+    if (!uids.length) fail('没有选择升变材料');
+    const mats = uids.map((uid) => {
+      const u = this.owUnit(pid, uid);
+      if (!u) fail('升变材料不在己方场上');
+      return u;
+    });
+    if (new Set(mats.map((u) => u.uid)).size !== mats.length) fail('材料重复');
+    if (mats.some((u) => u.stunned)) fail('眩晕单位无法升变');
+    if (mats.some((u) => u.pressure >= 2)) fail('逼制 2 层，无法升变');
+
+    const rec = this.matchRecipe(def.level, mats);
+    if (!rec) fail('材料等级不满足升变配方');
+    if (def.kw && def.kw.noUpgradeFrom && mats.some((u) => u.level === def.kw.noUpgradeFrom)) {
+      fail(`${def.name} 无法由 ${def.kw.noUpgradeFrom} 级单位升变`);
+    }
+
+    const extra = Math.max(0, ...mats.map((u) => u.pressure || 0));
+    this.payAp(p, this.cfg.upgradeCost + extra);
+
+    const slot = p.field.findIndex((u) => u && u.uid === mats[0].uid);
+    if (slot < 0) fail('材料位置异常');
+    const matNames = mats.map((u) => u.name).join(' + ');
+    const inherited = [];
+    mats.forEach((u) => {
+      const idx = p.field.findIndex((x) => x && x.uid === u.uid);
+      if (idx >= 0) {
+        p.field[idx] = null;
+        u.dead = true;
+        u.equip.forEach((e) => inherited.push(e)); // 装备跟着新单位走
+        this.toDiscard(pid, u.cardId, '升变材料');
+      }
+    });
+    p.hand.splice(i, 1);
+    const unit = this.placeUnit(pid, card, card.cid);
+    unit.equip = inherited;
+    if (def.kw && def.kw.device) {
+      p.devices.push(unit);
+      this.recalcAll();
+      this.log(`${p.name} 以 ${matNames} 升变出装置 ${def.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
+      this.fire(unit, 'onDeploy', {});
+      this.afterDeviceDeploy(pid, unit);
+      this.afterDeploy(pid, unit, def);
+      return { ok: true };
+    }
+    p.field[slot] = unit;
+    this.recalcAll();
+    this.log(`${p.name} 以 ${matNames} 升变出 ${def.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
+    this.fire(unit, 'onDeploy', {});
+    this.afterDeploy(pid, unit, def);
+    return { ok: true };
+  },
+
+
+  /* 装备：把手牌里的“装备型”单位挂到己方 Ⅱ 级及以上单位身上 */
+  doEquip(pid, a) {
+    const p = this.me(pid);
+    const i = Number(a.hand);
+    const card = p.hand[i];
+    if (!card) fail('手牌不存在');
+    const def = CARDS[card.cid];
+    if (def.type !== 'unit') fail('指令牌不能装备');
+    if (!(def.kw && def.kw.equip)) fail('这张牌不能装备');
+    const host = this.owUnit(pid, String(a.uid));
+    if (!host) fail('装备目标不在己方场上');
+    if (host.level < (def.kw.equipMinLevel || 2)) fail('装备目标等级不够（需要 ' + (def.kw.equipMinLevel || 2) + ' 级及以上）');
+    this.payAp(p, this.cfg.equipCost == null ? 1 : this.cfg.equipCost);
+    p.hand.splice(i, 1);
+    host.equip.push({
+      cid: card.cid, atk: def.atk || 0, hp: def.hp || 0,
+      defense: (def.kw && def.kw.equipDefense) || 0
+    });
+    this.recalcAll();
+    this.log(`${p.name} 把 ${def.name} 装备到 ${host.name}（+${def.atk || 0}/+${def.hp || 0}）。`);
+    if (def.kw && def.kw.equipRepair) this.repairUnit(host);
+    if (def.kw && def.kw.equipSwift) {
+      host.kw.swift = true;
+      host.dur -= 1;
+      this.log(`${host.name} 获得迅速，耐久 -1（剩 ${host.dur}）。`);
+      if (host.dur <= 0) this.killUnit(host, !!host.kw.wither);
+    }
+    return { ok: true };
+  },
+
+
+  /* 装置装备：把场上的装置挂到己方单位身下（攻击/血量照加，GQuX 还加防御与反击） */
+  doAttach(pid, a) {
+    const p = this.me(pid);
+    const dev = p.devices.find((d) => d && !d.dead && d.uid === String(a.uid));
+    if (!dev) fail('装置不在场上');
+    const def = CARDS[dev.cardId];
+    if (!(def.kw && def.kw.attach)) fail('这个装置不能装备');
+    const host = this.owUnit(pid, String(a.host));
+    if (!host) fail('装备目标不在己方场上');
+    this.payAp(p, this.cfg.equipCost == null ? 1 : this.cfg.equipCost);
+    p.devices = p.devices.filter((d) => d !== dev);
+    dev.dead = true;
+    const b = def.attachBonus || (def.kw && def.kw.attachBonus) || {};
+    host.equip.push({
+      cid: dev.cardId, atk: dev.atk || 0, hp: dev.hp || 0,
+      defense: b.defense || 0, counter: b.counter || 0
+    });
+    this.recalcAll();
+    this.log(`${p.name} 把装置 ${dev.name} 装备到 ${host.name}（+${dev.atk || 0}/+${dev.hp || 0}${b.defense ? '，+' + b.defense + ' 防御' : ''}${b.counter ? '，+' + b.counter + ' 反击' : ''}）。`);
+    return { ok: true };
+  }
+};

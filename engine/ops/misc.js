@@ -1,0 +1,279 @@
+'use strict';
+/**
+ * engine/ops/misc.js — 战斗与部署触发：连击、反击、压制、装备、弃牌惩罚
+ *
+ * 每个 case 只负责「这个 op 怎么算」；返回 true 表示已处理。
+ * 派发逻辑在 engine/game/effects.js 的 applyEffect。
+ */
+const DB = require('../cards');
+const CARDS = DB.cards;
+const { otherOf, fail, shuffle } = require('../shared');
+
+module.exports = function (pid, source, e, ctx, t) {
+  const me = this.me(pid);
+  const foe = this.foe(pid);
+  switch (e.op) {
+    // 恢复冲击与攻击次数
+    case 'resetImpact': {
+      t.units.forEach((u) => {
+        u.impactUsed = false;
+        u.attacksLeft = u.maxAttacks;
+        u.tapped = false;
+        this.log(`${u.name} 的攻击次数与冲击已恢复。`);
+      });
+      break;
+    }
+    // 双方各将 N 张手牌放入阵亡区，再各抽 N 张
+    case 'millBothDrawBoth': {
+      const n = e.value || 1;
+      ['P1', 'P2'].forEach((q) => {
+        const qp = this.me(q);
+        for (let k = 0; k < n; k++) {
+          if (!qp.hand.length) break;
+          const i = Math.floor(Math.random() * qp.hand.length);
+          const card = qp.hand.splice(i, 1)[0];
+          qp.grave.push(card.cid);
+          this.fireCard(q, card.cid, 'onGrave');
+        }
+        this.log(`${qp.name} 将 ${n} 张手牌放入阵亡区。`);
+        this.draw(q, n, '效果');
+      });
+      break;
+    }
+    // 完全遏制（压制 2 层）双方场上等级最低的单位（暴走）
+    case 'suppressAllLowest': {
+      ['P1', 'P2'].forEach((q) => {
+        const list = this.me(q).field.filter(Boolean);
+        if (!list.length) return;
+        const minLv = Math.min(...list.map((u) => u.level));
+        list.filter((u) => u.level === minLv).forEach((u) => {
+          if (u.kw && u.kw.unsuppressible) return;
+          u.suppress = 2;
+          u.suppressTurns = 2;
+          this.log(`${u.name} 被完全遏制。`);
+        });
+      });
+      break;
+    }
+    // 从几张候选里随机拿 1 张入手牌（暴走：狂岩射手 或 由宇）
+    case 'addOneOf': {
+      const p = this.me(pid);
+      const pool = (e.cids || []).filter((cid) => {
+        if (!e.cap) return true;
+        return p.hand.filter((h) => h.cid === cid).length < e.cap;
+      });
+      if (!pool.length) { this.log('没有可加入手牌的卡。'); break; }
+      const cid = pool[Math.floor(Math.random() * pool.length)];
+      p.hand.push({ cid, uses: 0 });
+      this.log(`${p.name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
+      break;
+    }
+    // 从阵亡区把单位当装备挂到一张高等级单位身上，并修复它（小小鸟）
+    case 'equipFromGrave': {
+      const target = t.units.find((u) => u.level >= (e.minLevel || 4));
+      if (!target) { this.log('没有等级足够的单位可以装备。'); break; }
+      const p = this.me(target.owner);
+      const pool = p.grave.filter((cid) => CARDS[cid] && CARDS[cid].type === 'unit');
+      if (!pool.length) { this.log('阵亡区没有单位。'); break; }
+      let n = 0;
+      for (let k = 0; k < (e.value || 2) && pool.length; k++) {
+        const cid = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+        const gi = p.grave.indexOf(cid);
+        if (gi < 0) continue;
+        p.grave.splice(gi, 1);
+        const d = CARDS[cid];
+        target.equip.push({ cid, atk: d.atk || 0, hp: d.hp || 0, level: d.level });
+        n += 1;
+        this.log(`${d.name} 作为装备挂到 ${target.name} 上（攻 +${d.atk || 0}）。`);
+      }
+      target.dmg = 0;
+      this.recalcAll();
+      this.log(`${target.name} 被修复${n ? '，并继承 ' + n + ' 张装备' : ''}。`);
+      break;
+    }
+    // 遏制 1 张敌方单位，若没有则敌方弃 1 张（黑金锯手）
+    case 'suppressOrDiscardFoe': {
+      const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.unsuppressible));
+      if (!list.length) {
+        this.log('敌方没有可遏制的单位，改为弃牌。');
+        this.discardRandom(otherOf(pid), e.value || 1);
+        break;
+      }
+      const one = list[Math.floor(Math.random() * list.length)];
+      one.suppress = Math.min(2, (one.suppress || 0) + 1);
+      one.suppressTurns = 1;
+      this.log(`${one.name} 被遏制 ${one.suppress} 层。`);
+      break;
+    }
+    // 对己方随机单位造成伤害，若没有单位则失去 1 点生命（御灶神）
+    case 'damageOrLoseLife': {
+      const list = this.me(pid).field.filter(Boolean);
+      if (list.length) {
+        this.needAllyDamage(pid, e.value || 20, '御灶神：选择一个己方单位承受 ' + (e.value || 20) + ' 伤害');
+        this.sweepDead();
+      } else {
+        this.damagePlayer(pid, 1, source);
+      }
+      break;
+    }
+    // 给“刚部署的那个单位”加成（小佐和）
+    case 'buffDeployed': {
+      const u = ctx && ctx.deployed;
+      if (!u || u.dead) break;
+      if (e.atk) { u.atkMod += this.r5(e.atk); this.log(`${u.name} 部署后攻击 +${e.atk}`); }
+      if (e.hp) { u.hpMod += e.hp; this.log(`${u.name} 部署后血量 +${e.hp}`); }
+      this.recalcAll();
+      break;
+    }
+    // 结束回合由 doCommand 统一处理（避免效果中直接换人）
+    case 'endTurn': break;
+    // 双方各随机弃 N 张（北条沙都子）
+    case 'discardBoth': {
+      const n = e.value || 1;
+      this.discardRandom(pid, n);
+      this.discardRandom(otherOf(pid), n);
+      break;
+    }
+    // 弃掉某一方/双方手里所有指定卡（御灶神）
+    case 'purgeNamed': {
+      const sides = e.side === 'both' ? ['P1', 'P2'] : [e.side === 'foe' ? otherOf(pid) : pid];
+      sides.forEach((q) => {
+        const qp = this.me(q);
+        let n = 0;
+        for (let i = qp.hand.length - 1; i >= 0; i--) {
+          if (qp.hand[i].cid !== e.cid) continue;
+          qp.hand.splice(i, 1);
+          qp.discard.push(e.cid);
+          n += 1;
+          this.fireCard(q, e.cid, 'onDiscard');
+          this.notifyDiscard(q);
+        }
+        this.log(`${qp.name} 弃掉 ${n} 张 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
+      });
+      break;
+    }
+    // 雏见泽症候群：双方弃掉所有御灶神，每弃 1 张其主人吃 20 伤害（没有单位就掉 1 血）
+    case 'feast': {
+      ['P1', 'P2'].forEach((q) => {
+        const qp = this.me(q);
+        let n = 0;
+        for (let i = qp.hand.length - 1; i >= 0; i--) {
+          if (qp.hand[i].cid !== e.cid) continue;
+          qp.hand.splice(i, 1);
+          qp.discard.push(e.cid);
+          n += 1;
+          this.fireCard(q, e.cid, 'onDiscard');
+          this.notifyDiscard(q);
+        }
+        for (let k = 0; k < n; k++) {
+          const list = qp.field.filter(Boolean);
+          if (list.length) {
+            const one = list[Math.floor(Math.random() * list.length)];
+            this.damageUnit(one, e.value || 20, { defer: true });
+          } else {
+            this.damagePlayer(q, 1, source);
+          }
+        }
+        this.log(`${qp.name} 弃掉 ${n} 张 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}，结算 ${n} 次。`);
+      });
+      this.sweepDead();
+      this.recalcAll();
+      break;
+    }
+    // 对目标造成伤害，并压制它左右相邻的单位（惩罚）
+    case 'damageAndSuppressAdjacent': {
+      t.units.forEach((u) => {
+        this.damageUnit(u, e.value || 50, { defer: true });
+        const p = this.me(u.owner);
+        const idx = p.field.findIndex((x) => x === u);
+        [p.field[idx - 1], p.field[idx + 1]].forEach((nb) => {
+          if (!nb || nb.dead || (nb.kw && nb.kw.unsuppressible)) return;
+          nb.suppress = Math.min(2, (nb.suppress || 0) + 1);
+          nb.suppressTurns = 1;
+          this.log(`${nb.name} 被压制 ${nb.suppress} 层。`);
+        });
+      });
+      break;
+    }
+    // 压制所有攻击力低于来源的敌方单位（秋山澪）
+    case 'suppressLowerAtk': {
+      const base = source && source.uid ? source.atk : 0;
+      this.foe(pid).field.filter(Boolean).forEach((u) => {
+        if (u.atk >= base || (u.kw && u.kw.unsuppressible)) return;
+        u.suppress = Math.min(2, (u.suppress || 0) + 1);
+        u.suppressTurns = 1;
+        this.log(`${u.name} 攻击低于 ${source ? source.name : '来源'}，被压制 ${u.suppress} 层。`);
+      });
+      break;
+    }
+    // 按己方场上“等级 ≥ N 的单位数”给目标乘算加成（平泽唯 / K-ON）
+    case 'scaledBuff': {
+      const n = this.me(pid).field.filter((u) => u && u.level >= (e.minLevel || 3) && !(e.excludeSelf && u === source)).length;
+      if (!n) { this.log('没有满足等级条件的己方单位，加成不结算。'); break; }
+      const add = (e.value || 10) * n;
+      t.units.forEach((u) => { u.atkMod += add; u.hpMod += add; });
+      this.recalcAll();
+      this.log(`己方有 ${n} 张 ${e.minLevel || 3} 级及以上单位，${t.units.length} 个单位 +${add}/+${add}。`);
+      break;
+    }
+    // 按“等级 ≥ N 的单位数”抽牌（律）
+    case 'scaledDraw': {
+      const n = this.me(pid).field.filter((u) => u && u.level >= (e.minLevel || 3) && !(e.excludeSelf && u === source)).length;
+      if (!n) { this.log('没有满足等级条件的己方单位，不抽牌。'); break; }
+      this.draw(pid, n * (e.per || 2), '效果');
+      break;
+    }
+    // 之后部署的己方单位获得临时加成（滑滑蛋）
+    case 'deployBuff': {
+      const p = this.me(pid);
+      p.deployBuff = { atk: e.atk || 20, hp: e.hp || 20, left: e.turns || 2 };
+      this.log(`${p.name} 之后部署的单位 +${e.atk || 20}/+${e.hp || 20}（持续 ${e.turns || 2} 个己方回合）。`);
+      break;
+    }
+    // 把指定卡洗进牌库（园崎诗音把魅音洗回牌库）
+    // 若对方场上没有单位，对方失去生命（蠕动潜行而来）
+    case 'damagePlayerIfEmpty': {
+      const foe = this.foe(pid);
+      if (!foe.field.some(Boolean)) this.damagePlayer(foe.id, e.value || 5, source);
+      break;
+    }
+    // 眩晕双方等级 ≥ N 的单位（冬之钟）
+    case 'stunLevelAtLeast': {
+      ['P1', 'P2'].forEach((q) => {
+        this.me(q).field.forEach((u) => {
+          if (u && u.level >= (e.level || 3) && !(u.kw && u.kw.immuneStun)) {
+            u.stunned = true;
+            u.stunTurns = Math.max(u.stunTurns || 0, e.value || 1);
+            this.log(`${u.name} 被眩晕 ${e.value || 1} 回合。`);
+          }
+        });
+      });
+      break;
+    }
+    // 直接生成 1 张单位/装置并放上场（怀表、星空、红之惨剧）
+    case 'deployToken': {
+      const d = CARDS[e.cid];
+      if (!d) { this.log('未知的衍生物：' + e.cid); break; }
+      const p = this.me(pid);
+      const u = this.makeUnit(e.cid, pid);
+      if (d.kw && d.kw.device) {
+        p.devices.push(u);
+        this.recalcAll();
+        this.log(`${p.name} 部署装置 ${d.name}（不占部署槽）。`);
+        this.fire(u, 'onDeploy', {});
+        this.afterDeviceDeploy(pid, u);
+      } else {
+        const slot = p.field.findIndex((x) => !x);
+        if (slot < 0) { this.log('没有空部署槽，衍生物无法部署。'); break; }
+        p.field[slot] = u;
+        this.recalcAll();
+        this.log(`${p.name} 部署 ${d.name} 到第 ${slot + 1} 槽。`);
+        this.fire(u, 'onDeploy', {});
+      }
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+};

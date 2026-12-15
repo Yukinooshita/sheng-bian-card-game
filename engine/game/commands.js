@@ -1,0 +1,235 @@
+'use strict';
+/**
+ * engine/game/commands.js — 客户端动作入口：轮次、费用、pending 拦截、指令卡使用
+ *
+ * 这些方法会被 engine.js 装配到 Game.prototype 上，文件里不需要 import Game。
+ * 约定：只通过 this.xxx() 调用其它模块，不直接改别人的内部结构。
+ */
+const DB = require('../cards');
+const DEFAULTS = require('../config');
+const CARDS = DB.cards;
+const DECKS = DB.decks;
+const { otherOf, fail, shuffle, r5 } = require('../shared');
+
+module.exports = {
+
+  /* ---------------- 行动 ---------------- */
+
+  action(pid, a) {
+    if (!a || typeof a !== 'object') return { ok: false, error: '无效操作' };
+    const snap = this.snapshot();
+    try {
+      if (this.phase === 'over') return { ok: false, error: '对局已结束' };
+
+      if (a.type === 'mulligan') return this.doMulligan(pid, a);
+
+      if (this.phase !== 'play') return { ok: false, error: '对局尚未开始' };
+
+      // 有待选择的事（弃牌 / 扣己方血）时，先处理完才能继续操作
+      if (a.type === 'discardPick' || a.type === 'allyDamagePick') {
+        // 自己回合、对手回合都可以先把这个选择做完
+        const r = a.type === 'discardPick' ? this.doDiscardPick(pid, a) : this.doAllyDamagePick(pid, a);
+        return r;
+      }
+      if (this.hasPending(pid)) {
+        return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
+      }
+      if (pid !== this.active) return { ok: false, error: '还没轮到你' };
+
+      switch (a.type) {
+        case 'deploy': return this.doDeploy(pid, a);
+        case 'upgrade': return this.doUpgrade(pid, a);
+        case 'equip': return this.doEquip(pid, a);
+        case 'attach': return this.doAttach(pid, a);
+        case 'attack': return this.doAttack(pid, a);
+        case 'command': return this.doCommand(pid, a);
+        case 'deathrattle': return this.doDeathrattle(pid, a);
+        case 'endTurn': this.endTurn(pid); return { ok: true };
+        default: return { ok: false, error: '未知操作' };
+      }
+    } catch (err) {
+      // 任何意外都整局回滚，避免“扣了行动点但效果没发生”
+      this.restore(snap);
+      if (!err.userFacing) {
+        console.error('[引擎] 结算异常，已回滚：', err && err.stack ? err.stack.split('\n').slice(0, 4).join('\n') : err);
+      }
+      return { ok: false, error: err.userFacing ? err.message : '结算出错，本次操作已撤销（行动点不会扣除）' };
+    }
+  },
+
+
+  /* 玩家选择要弃掉的牌：cards 为手牌下标 */
+  doDiscardPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'discard');
+    if (!item) fail('现在没有要弃的牌');
+    const list = Array.isArray(a.cards) ? [...new Set(a.cards.map(Number))] : [];
+    const need = Math.min(item.n, p.hand.length);
+    if (list.length !== need) fail(`请选择 ${need} 张牌`);
+    if (list.some((i) => !(i >= 0 && i < p.hand.length))) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.discardNow(pid, need, list, item.reason);
+    return { ok: true };
+  },
+
+
+  /* 玩家选择哪个己方单位承受伤害 */
+  doAllyDamagePick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'allyDamage');
+    if (!item) fail('现在没有要结算的伤害');
+    const u = this.owUnit(pid, String(a.uid));
+    if (!u) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.damageUnit(u, item.value, { defer: true });
+    this.sweepDead();
+    this.recalcAll();
+    return { ok: true };
+  },
+
+
+  doMulligan(pid, a) {
+    if (this.phase !== 'mulligan') return { ok: false, error: '现在不能换牌' };
+    const p = this.me(pid);
+    if (p.mullDone) return { ok: false, error: '已经换过牌了' };
+    const cfg = this.cfg;
+    if (!cfg.mulliganEnabled) {
+      p.mullDone = true;
+      this.tryStart();
+      return { ok: true };
+    }
+    const back = Array.isArray(a.cards) ? a.cards.slice() : [];
+    const uniq = [...new Set(back.map(Number))];
+    uniq.forEach((i) => {
+      if (!(i >= 0 && i < p.hand.length)) fail('换牌选择不合法');
+    });
+    uniq.forEach((i) => {
+      const card = p.hand[i];
+      if (card) p.discard.push(card.cid);
+    });
+    p.hand = p.hand.filter((c, i) => !uniq.includes(i));
+    this.draw(pid, uniq.length, '换牌');
+    p.mullDone = true;
+    this.log(`${p.name} 换掉 ${uniq.length} 张牌。`);
+    this.tryStart();
+    return { ok: true };
+  },
+
+
+  tryStart() {
+    if (this.players.P1.mullDone && this.players.P2.mullDone) this.startPlay();
+  },
+
+
+  payAp(p, cost) {
+    if (p.ap < cost) fail(`行动点不足（需要 ${cost}，现有 ${p.ap}）`);
+    p.ap -= cost;
+    p.apSpentThisTurn = (p.apSpentThisTurn || 0) + cost;
+  },
+
+
+  doCommand(pid, a) {
+    const p = this.me(pid);
+    const i = Number(a.hand);
+    const card = p.hand[i];
+    if (!card) fail('手牌不存在');
+    const def = CARDS[card.cid];
+    if (def.type !== 'command') fail('这不是指令牌');
+    if (def.maxUses && (p.commandUses[card.cid] || 0) >= def.maxUses) {
+      fail(`${def.name} 一副牌只能使用 ${def.maxUses} 次`);
+    }
+
+    // 指令自己写的使用条件（例如“仅当 Ⅳ 级及以上单位在场时可用”）
+    if (def.require && def.require.ownHasLevelAtLeast) {
+      if (!p.field.some((u) => u && u.level >= def.require.ownHasLevelAtLeast)) {
+        fail(`需要己方有 ${def.require.ownHasLevelAtLeast} 级及以上单位在场才能使用`);
+      }
+    }
+
+    let chosenUnit = null;
+    const tgt = a.target || {};
+    if (def.target === 'enemyUnit' || def.target === 'unit') {
+      if (tgt.side === 'ally' && def.target === 'unit') {
+        chosenUnit = this.owUnit(pid, String(tgt.uid));
+      } else {
+        chosenUnit = this.foeUnit(pid, String(tgt.uid));
+      }
+      if (!chosenUnit) fail('需要选择一个单位');
+      if (chosenUnit.owner !== pid) {
+        if (!this.targetable(pid, chosenUnit)) fail('该单位处于隐匿状态');
+        if (chosenUnit.kw && chosenUnit.kw.immuneCmd) fail(`${chosenUnit.name} 不受敌方指令影响`);
+      }
+    } else if (def.target === 'allyUnit') {
+      chosenUnit = this.owUnit(pid, String(tgt.uid));
+      if (!chosenUnit) fail('需要选择一个己方单位');
+    }
+
+    let cost = def.cost || 0;
+    // 每使用过 1 次，消耗 +N（单刀直入）
+    if (def.costPerUse) cost += (p.commandUses[card.cid] || 0) * def.costPerUse;
+    // 动态费用：例如霸王色，场上有 Ⅴ 级时只花 1 点
+    if (def.costIf && def.costIf.level && p.field.some((u) => u && u.level >= def.costIf.level)) {
+      cost = def.costIf.cost;
+    }
+    if (def.kw && def.kw.immediate) cost = 0;
+    // “每回合第 2 张指令 -1 消耗”（若狭悠里），不叠加
+    const hasDiscount = p.field.some((u) => u && u.cmdDiscount);
+    if (hasDiscount && p.commandsUsedThisTurn >= 1) cost = Math.max(0, cost - 1);
+
+    // 先把效果表确认好再扣费：一张没有效果的指令不该扣掉行动点
+    const effects = Array.isArray(def.effects) ? def.effects : [];
+    if (!effects.length) fail(`【${def.name}】这张指令还没有可结算的效果`);
+
+    this.payAp(p, cost);
+
+    const cmdIndex = p.commandsUsedThisTurn + 1;
+    const inst = p.hand.splice(i, 1)[0];
+    p.commandsUsedThisTurn += 1;
+    this.log(`${p.name} 使用指令 ${def.name}（第 ${cmdIndex} 张）。`);
+    const twice = this.ownHasKw(pid, 'doubleZeroCommand') && (def.cost || 0) === 0;
+    for (let k = 0; k < (twice ? 2 : 1); k++) {
+      effects.forEach((e) => this.applyEffect(pid, chosenUnit, e, { chosenUnit, cmdIndex, command: true }));
+    }
+    this.sweepDead();
+
+    inst.uses += 1;
+    const used = (p.commandUses[inst.cid] = (p.commandUses[inst.cid] || 0) + 1);
+    if (used >= this.cfg.commandUsesBeforeExile || def.once) {
+      p.exile.push(inst.cid);
+      this.fireCard(pid, inst.cid, 'onExile');
+      this.log(`${def.name} ${def.once ? '一次性，使用后除外' : '第 ' + used + ' 次使用，除外'}。`);
+    } else {
+      p.discard.push(inst.cid);
+    }
+    // 指令附带“结束回合”（一切都会结束 / K-ON / 茶）
+    if (effects.some((e) => e.endTurn) && !this.over) {
+      this.log(`${def.name} 的效果让 ${p.name} 结束回合。`);
+      this.endTurn(pid);
+    }
+    return { ok: true };
+  },
+
+
+  doDeathrattle(pid, a) {
+    const p = this.me(pid);
+    const i = Number(a.grave);
+    const cid = p.grave[i];
+    if (!cid) fail('阵亡区没有这张牌');
+    const def = CARDS[cid];
+    if (!def.effects || !def.effects.onDeath) fail('这张牌没有亡计');
+    p.grave.splice(i, 1);
+    this.log(`${p.name} 发动亡计：${def.name}。`);
+    p.deathrattleCount = (p.deathrattleCount || 0) + 1;
+    p.field.forEach((u) => { if (u && !u.dead) this.fire(u, 'onDeathrattle', { cardId: cid }); });
+    const times = this.ownHasKw(pid, 'doubleDeathrattle') ? 2 : 1;
+    for (let k = 0; k < times; k++) {
+      def.effects.onDeath.forEach((e) => {
+        this.applyEffect(pid, { owner: pid, name: def.name }, e, {});
+      });
+    }
+    this.sweepDead();
+    p.exile.push(cid);
+    this.log(`${def.name} 发动后除外。`);
+    return { ok: true };
+  }
+};

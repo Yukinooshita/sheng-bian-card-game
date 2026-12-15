@@ -1,0 +1,288 @@
+'use strict';
+/**
+ * engine/game/combat.js — 伤害、阵亡、攻击（含连击 / 冲击 / 格挡）、临时加成
+ *
+ * 这些方法会被 engine.js 装配到 Game.prototype 上，文件里不需要 import Game。
+ * 约定：只通过 this.xxx() 调用其它模块，不直接改别人的内部结构。
+ */
+const DB = require('../cards');
+const DEFAULTS = require('../config');
+const CARDS = DB.cards;
+const DECKS = DB.decks;
+const { otherOf, fail, shuffle, r5 } = require('../shared');
+
+module.exports = {
+
+  damageUnit(unit, amount, opts = {}) {
+    if (!unit || unit.dead) return 0;
+    const targetOwner = unit.owner;
+    // 本间芽衣：本回合己方不再受到己方伤害
+    if (opts.source && opts.source.owner === targetOwner && this.me(targetOwner).immuneOwnDamageTurn === this.turn) return 0;
+    let dmg = this.r5(amount);
+    // 安城鸣子：己方光环让“敌方受伤单位”多受 20
+    const srcPid = opts.source && opts.source.owner;
+    if (srcPid && srcPid !== targetOwner && unit.hp < unit.hpMax) {
+      const extra = this.me(srcPid).field.reduce((n, u) => n + (u && !u.dead && u.kw && u.kw.woundedBonus ? u.kw.woundedBonus : 0), 0);
+      if (extra) dmg += extra;
+    }
+    // 库洛：己方指令伤害 +10
+    if (opts.command && srcPid) {
+      const extra = this.me(srcPid).field.reduce((n, u) => n + (u && !u.dead && u.kw && u.kw.commandDamageBonus ? u.kw.commandDamageBonus : 0), 0);
+      if (extra) dmg += extra;
+    }
+    const def = (unit.kw.defense || 0) + (unit.defBonus || 0) + (unit.equipDefBonus || 0);
+    if (!opts.ignoreDefense && def) dmg = Math.max(0, dmg - def);
+    unit.dmg += dmg;
+    unit.hp = unit.hpMax - unit.dmg;
+    // “受到伤害时”触发：同一次伤害只触发一次，且限制递归层数，避免互伤死循环
+    if (dmg > 0 && !unit._dmgFiring && (this._dmgDepth || 0) < 4) {
+      unit._dmgFiring = true;
+      this._dmgDepth = (this._dmgDepth || 0) + 1;
+      try {
+        this.fire(unit, 'onDamaged', { amount: dmg, source: opts.source || null });
+      } finally {
+        this._dmgDepth -= 1;
+        unit._dmgFiring = false;
+      }
+    }
+    if (!opts.defer && unit.hp <= 0) this.killUnit(unit, true);
+    return dmg;
+  },
+
+
+  damagePlayer(pid, amount, source) {
+    const p = this.me(pid);
+    let lost = Number(amount) || 0;
+    // 天童木更：双方失去生命 +1
+    const plus = ['P1', 'P2'].some((q) => this.me(q).field.some((u) => u && !u.dead && u.kw && u.kw.lifeLossPlus));
+    if (plus && lost > 0) lost += 1;
+    p.life -= lost;
+    this.log(`${p.name} 失去 ${lost} 点生命，剩余 ${p.life}。`);
+    if (lost > 0) p.field.forEach((u) => { if (u) this.fire(u, 'onLoseLife', {}); });
+    this.checkWin();
+  },
+
+
+  checkWin() {
+    if (this.phase === 'over') return;
+    const dead = ['P1', 'P2'].filter((pid) => this.players[pid].life <= 0);
+    if (dead.length) {
+      if (dead.length === 2) {
+        this.winner = 'draw';
+        this.log('双方生命同时归零，平局。');
+      } else {
+        this.winner = otherOf(dead[0]);
+        this.log(`${this.players[this.winner].name} 获胜！`);
+      }
+      this.phase = 'over';
+    }
+  },
+
+
+  killUnit(unit, toGrave) {
+    if (!unit || unit.dead) return;
+    const p = this.me(unit.owner);
+    const idx = p.field.findIndex((u) => u && u.uid === unit.uid);
+    if (idx < 0) return;
+    p.field[idx] = null;
+    unit.dead = true;
+    // 装备跟着主人一起走
+    (unit.equip || []).forEach((e) => this.toDiscard(unit.owner, e.cid, '装备随主人阵亡'));
+    unit.equip = [];
+    const goGrave = toGrave && !unit.dieToDiscard;
+    if (goGrave) {
+      p.grave.push(unit.cardId);
+      this.log(`${p.name} 的 ${unit.name} 阵亡，进入阵亡区。`);
+      const twice = this.ownHasKw(unit.owner, 'doubleDeathrattle');
+      this.fireCard(unit.owner, unit.cardId, 'onGrave');
+      if (twice) this.fireCard(unit.owner, unit.cardId, 'onGrave');
+    } else {
+      p.discard.push(unit.cardId);
+      this.log(`${p.name} 的 ${unit.name} 耐久耗尽，进入弃牌区。`);
+      this.fireCard(unit.owner, unit.cardId, 'onDiscard');
+    }
+    this.fire(unit, 'onLeaveField', { death: true });
+    this.notifyAllyDeath(unit.owner, unit);
+    this.recalcAll();
+  },
+
+
+  sweepDead() {
+    ['P1', 'P2'].forEach((pid) => {
+      this.me(pid).field.forEach((u) => {
+        if (u && !u.dead && u.hp <= 0) this.killUnit(u, true);
+      });
+    });
+  },
+
+
+  doAttack(pid, a) {
+    const p = this.me(pid);
+    const foe = this.foe(pid);
+    const atk = this.owUnit(pid, String(a.uid));
+    if (!atk) fail('攻击单位不存在');
+    if (atk.attacksLeft <= 0) fail('该单位本回合已经行动完了');
+    if (atk.stunned) fail('眩晕单位无法攻击');
+    if (atk.sick && !(atk.kw && atk.kw.swift)) fail('部署当回合不能攻击（需要“迅捷”）');
+    if (atk.suppress >= 2) fail('压制 2 层，无法攻击');
+
+    let cost = atk.kw && atk.kw.immediate ? 0 : this.cfg.attackCost + (atk.suppress || 0);
+    if (this.freeLevel2 && atk.level === 2) cost = 0;
+
+    // 先校验目标，再扣行动点，避免非法操作消耗资源
+    const tgt = a.target || {};
+    let def = null;
+    if (tgt.kind === 'player') {
+      const canBypass = atk.kw && atk.kw.bypassLower
+        && foe.field.filter(Boolean).every((u) => u.level < atk.level);
+      if (foe.field.some(Boolean) && this.cfg.playerAttackRequiresEmptyField && !canBypass) {
+        fail('敌方场上还有单位，不能攻击玩家');
+      }
+      if (canBypass && foe.field.some(Boolean)) this.log(`${atk.name} 无视等级更低的单位，直接攻击玩家。`);
+    } else {
+      def = this.foeUnit(pid, String(tgt.uid));
+      if (!def) fail('目标单位不存在');
+      if (!this.targetable(pid, def)) fail('该单位处于隐匿状态，无法被攻击');
+    }
+
+    this.payAp(p, cost);
+    atk.attacksLeft -= 1;
+    atk.attacksUsedThisTurn += 1;
+    atk.tapped = atk.attacksLeft <= 0;
+    const attackIndex = atk.attacksUsedThisTurn;
+    const actx = { attackIndex };
+
+    if (tgt.kind === 'player') {
+      this.log(`${atk.name} 攻击 ${foe.name}，造成 ${atk.level} 点生命伤害。`);
+      this.damagePlayer(foe.id, atk.level, atk);
+      this.draw(foe.id, this.cfg.drawWhenAttacked, '被攻击');
+      this.fire(atk, 'onAttack', actx);
+      this.sweepDead();
+      return { ok: true };
+    }
+    const woundedBefore = def.hp < def.hpMax;
+    const foeUidsBefore = new Set(foe.field.filter(Boolean).map((u) => u.uid));
+    let atkVal = atk.atk;
+    // 小夜美：攻击前弃手牌，每张 +30 伤害（自动最多弃 2 张）
+    if (atk.kw.handFuel) {
+      let n = 0;
+      for (let k = 0; k < (atk.kw.handFuelMax || 2); k++) {
+        if (!p.hand.length) break;
+        this.discardRandom(pid, 1);
+        n += 1;
+      }
+      if (n) {
+        atkVal += 30 * n;
+        this.log(`${atk.name} 弃掉 ${n} 张手牌，攻击 +${30 * n}。`);
+      }
+    }
+    // “对压制/遏制的单位 +N 攻击”
+    if (atk.kw.bonusVsSuppressed && (def.suppress || 0) > 0) {
+      atkVal += atk.kw.bonusVsSuppressed;
+      this.log(`${atk.name} 攻击被压制的单位，攻击 +${atk.kw.bonusVsSuppressed}。`);
+    }
+    this.log(`${atk.name}（攻 ${atkVal}）攻击 ${def.name}（血 ${def.hp}）。`);
+
+    // 基础伤害
+    this.damageUnit(def, atkVal, { defer: true, source: atk });
+
+    // 冲击 / 追击：决定是否触发 onAttack 效果
+    const def_card = CARDS[atk.cardId];
+    const hasOnAttack = !!(def_card.effects && def_card.effects.onAttack);
+    let fireOnAttack = hasOnAttack;
+    if (hasOnAttack && atk.kw.impact) {
+      if (atk.impactUsed) fireOnAttack = false;
+      else atk.impactUsed = true;
+    }
+    if (hasOnAttack && atk.kw.pursuit && !woundedBefore) fireOnAttack = false;
+    if (fireOnAttack) {
+      const actx = { attackTarget: def, attackIndex };
+      if (atk.kw.impact) {
+        actx.impact = true;
+        actx.impactBonus = atk.impactBonus || 0;
+        if ((def.suppress || 0) > 0 && atk.impactVsSuppressed) actx.impactMult = 2;
+      }
+      this.fire(atk, 'onAttack', actx);
+    }
+
+    // 群攻 / 弹射：对其它敌方单位溅射
+    if (atk.kw.cleave) {
+      foe.field.forEach((u) => {
+        if (u && u !== def) this.damageUnit(u, atk.atk, { defer: true });
+      });
+      this.log(`${atk.name} 触发群攻。`);
+    }
+    if (atk.kw.ricochet) {
+      const count = Math.max(1, foe.field.filter(Boolean).length);
+      const per = Math.ceil(atk.atk / count / this.cfg.roundStep) * this.cfg.roundStep;
+      foe.field.forEach((u) => {
+        if (u && u !== def) this.damageUnit(u, per, { defer: true });
+      });
+      this.log(`${atk.name} 触发弹射，每个其它敌方单位受到 ${per}。`);
+    }
+
+    // 反击
+    if ((def.kw.counter || def.equipCounter) && !def.dead) {
+      const cv = (def.kw.counter || 0) + (def.equipCounter || 0);
+      this.damageUnit(atk, cv, { ignoreDefense: true, defer: true });
+      this.log(`${def.name} 反击 ${atk.name} ${cv}。`);
+      // “己方触发反击时抽 1 张”
+      if (def.counterDraw) this.draw(def.owner, 1, '反击');
+    }
+
+    this.sweepDead();
+    // “每击杀 1 个单位”类效果
+    if (!atk.dead) {
+      const killed = [];
+      foeUidsBefore.forEach((uid) => {
+        if (!foe.field.some((u) => u && u.uid === uid)) killed.push(uid);
+      });
+      killed.forEach(() => this.fire(atk, 'onKill', {}));
+    }
+    // “己方单位攻击后”（忧）
+    if (!atk.dead) {
+      p.field.forEach((u) => { if (u && u.uid !== atk.uid && !u.dead) this.fire(u, 'onAllyAttack', {}); });
+    }
+    return { ok: true };
+  },
+
+
+  // 不消耗行动点的“立即攻击 1 次”（SOS 团 / 爱城华恋 / 神乐光）
+  forceAttack(unit) {
+    if (!unit || unit.dead || unit.stunned) return;
+    const foe = this.foe(unit.owner);
+    const list = foe.field.filter((u) => u && this.targetable(unit.owner, u));
+    if (list.length) {
+      const def = list[Math.floor(Math.random() * list.length)];
+      this.log(`${unit.name} 立即攻击 ${def.name}（攻 ${unit.atk}）。`);
+      this.damageUnit(def, unit.atk, { defer: true, source: unit });
+      this.fire(unit, 'onAttack', { attackTarget: def, attackIndex: 1 });
+      this.sweepDead();
+      return;
+    }
+    this.log(`${unit.name} 立即攻击 ${foe.name}，造成 ${unit.level} 点生命伤害。`);
+    this.damagePlayer(foe.id, unit.level, unit);
+  },
+
+
+  targetable(pid, unit) {
+    if (!unit || unit.dead) return false;
+    if (!unit.kw.stealth) return true;
+    const own = this.me(unit.owner).field.filter(Boolean);
+    return !own.some((u) => u !== unit && !u.kw.stealth);
+  },
+
+
+  // 临时攻血（到期在 endTurn 里扣回）
+  buffTempOn(u, atk, hp, turns) {
+    if (!u || u.dead) return;
+    const a = this.r5(atk || 0);
+    const h = hp || 0;
+    u.atkMod += a;
+    u.hpMod += h;
+    u.tempBuffs = u.tempBuffs || [];
+    u.tempBuffs.push({ atk: a, hp: h, left: turns || 1 });
+    this.log(`${u.name} 临时 +${a}/+${h}（${turns || 1} 回合）。`);
+    this.recalcAll();
+  }
+};

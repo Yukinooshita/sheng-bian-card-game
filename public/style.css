@@ -294,6 +294,7 @@ html, body {
 
 .p-zones { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
 .zone-chip {
+  position: relative;
   font-size: 10px; color: var(--muted);
   background: rgba(0, 0, 0, .22); border: 1px solid var(--line);
   border-radius: 7px; padding: 3px 7px; cursor: pointer; font-family: inherit;
@@ -581,9 +582,18 @@ html, body {
   box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
 }
 .pick-panel.hidden { display: none !important; }
+
+/* 出现时从手牌方向滑上来，提醒“现在轮到你做一个选择” */
+@keyframes pickIn {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+.pick-panel:not(.hidden) { animation: pickIn .22s ease-out; }
+
 .pick-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
 .pick-title { font-size: 13px; font-weight: 700; color: #ffd58a; }
 .pick-tip { font-size: 11px; color: var(--muted); }
+.pick-rule { font-size: 10px; color: rgba(255, 213, 138, .62); margin-left: auto; }
 .pick-body {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
   padding-bottom: 2px;
@@ -594,15 +604,36 @@ html, body {
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, .05);
   color: var(--text); font-family: inherit; font-size: 12px; cursor: pointer;
+  transition: border-color .12s, background .12s, transform .12s;
 }
 .pick-pill:hover { border-color: var(--gold-dim); background: rgba(255, 255, 255, .1); }
+.pick-pill:active { transform: scale(.96); }
 .pick-pill.on { border-color: #e8b45a; background: rgba(232, 180, 90, .18); box-shadow: 0 0 0 1px rgba(232,180,90,.35) inset; }
+
+/* 选中时弹一下，确认后往弃牌区方向飞走 */
+@keyframes pillPop { 0% { transform: scale(1); } 45% { transform: scale(1.07); } 100% { transform: scale(1); } }
+.pick-pill.on { animation: pillPop .18s ease-out; }
+@keyframes pillDrop {
+  to { opacity: 0; transform: translateY(-12px) scale(.86); }
+}
+.pick-pill.dropping { animation: pillDrop .22s ease-in forwards; pointer-events: none; }
 .pick-pill.targetable { cursor: crosshair; }
 .pp-lv { font-size: 11px; color: #ffd58a; font-weight: 700; }
 .pp-name { font-weight: 600; }
 .pp-cost { font-size: 11px; color: var(--muted); }
 .pp-num { font-size: 11px; color: var(--muted); }
 .pick-body .pick-confirm { align-self: center; margin-left: 4px; white-space: nowrap; }
+
+/* 弃牌区数字被“推”一下，让人看见牌去哪了 */
+@keyframes chipPulse {
+  0% { color: #ffd58a; border-color: #e8b45a; }
+  100% { color: inherit; border-color: var(--line); }
+}
+.zone-chip.pulse { animation: chipPulse .6s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pick-panel:not(.hidden), .pick-pill.on, .pick-pill.dropping, .zone-chip.pulse { animation: none; }
+}
 
 /* ---------------- 选中牌的完整说明 ---------------- */
 /* 占布局而不是悬浮：不再盖住自己的牌库/弃牌/阵亡一行 */

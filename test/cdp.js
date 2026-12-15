@@ -569,12 +569,15 @@ async function main() {
       const visible = panel && !panel.classList.contains('hidden');
       const cards = document.querySelectorAll('#pickBody .pick-pill').length;
       const title = document.getElementById('pickTitle').textContent;
-      return JSON.stringify({ visible: !!visible, cards: cards, title: title });
+      const rule = (document.getElementById('pickRule') || {}).textContent || '';
+      const anim = getComputedStyle(panel).animationName;
+      return JSON.stringify({ visible: !!visible, cards: cards, title: title, rule: rule, anim: anim });
     })()`));
     console.log('弃牌选择面板', pickInfo);
     if (!pickInfo.visible) throw new Error('有待选弃牌时面板应该出现');
     if (pickInfo.cards < 1) throw new Error('选择面板里没有手牌可选');
     if (pickInfo.title.indexOf('弃') < 0) throw new Error('面板标题不对：' + pickInfo.title);
+    if (!pickInfo.rule || pickInfo.rule.indexOf('规则') < 0) throw new Error('缺少弃牌规则提示：' + pickInfo.rule);
     await shot3('shot_pick_discard.png');
     // 点第一张牌，确认按钮应可用
     await eval3(`document.querySelector('#pickBody .pick-pill').click()`);

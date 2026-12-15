@@ -1,0 +1,180 @@
+'use strict';
+/**
+ * engine/game/effects.js — 触发与结算入口：fire / resolveTargets / checkCond，op 由 engine/ops/* 派发
+ *
+ * 这些方法会被 engine.js 装配到 Game.prototype 上，文件里不需要 import Game。
+ * 约定：只通过 this.xxx() 调用其它模块，不直接改别人的内部结构。
+ */
+const DB = require('../cards');
+const DEFAULTS = require('../config');
+const CARDS = DB.cards;
+const DECKS = DB.decks;
+const { otherOf, fail, shuffle, r5 } = require('../shared');
+
+// 效果注册表：每个模块导出一个按 op 分组的处理器，applyEffect 依次询问
+const OP_GROUPS = [
+  require('../ops/basic'),
+  require('../ops/board'),
+  require('../ops/summon'),
+  require('../ops/zones'),
+  require('../ops/misc'),
+  require('../ops/device'),
+  require('../ops/exile'),
+  require('../ops/hand'),
+  require('../ops/recover'),
+  require('../ops/support'),
+  require('../ops/archetype'),
+  require('../ops/finale')
+];
+
+module.exports = {
+
+  /* ---------------- 效果执行 ---------------- */
+
+  fire(unit, hook, ctx) {
+    if (!unit || unit.dead) return;
+    const def = CARDS[unit.cardId];
+    const list = def && def.effects && def.effects[hook];
+    if (!list) return;
+    list.forEach((e) => this.applyEffect(unit.owner, unit, e, Object.assign({}, ctx || {}, { source: (ctx && ctx.source) || unit })));
+  },
+
+
+  resolveTargets(pid, source, target, ctx, e) {
+    const me = this.me(pid);
+    const foe = this.foe(pid);
+    switch (target) {
+      case 'self': return { units: source && !source.dead && source.uid ? [source] : [] };
+      case 'chosen': return { units: ctx.chosenUnit && !ctx.chosenUnit.dead ? [ctx.chosenUnit] : [] };
+      case 'attackTarget': return { units: ctx.attackTarget && !ctx.attackTarget.dead ? [ctx.attackTarget] : [] };
+      case 'allEnemyUnits': return { units: foe.field.filter(Boolean) };
+      case 'allAllies': return { units: me.field.filter(Boolean) };
+      // 刚部署的那台装置（军警 / 白毛）
+      case 'deviceDeployed': return { units: ctx.device && !ctx.device.dead ? [ctx.device] : [] };
+      case 'allOwnDevices': return { units: me.devices.filter(Boolean) };
+      // 己方场上除自己以外的单位（古兰吉涅尔）
+      case 'allAlliesExceptSelf': return { units: me.field.filter((u) => u && u !== source) };
+      // 双方场上所有单位（“场上所有单位”类效果）
+      case 'allUnits': return { units: me.field.concat(foe.field).filter(Boolean) };
+      // 效果来源自己左右相邻的己方单位
+      case 'sourceAdjacent': {
+        if (!source || !source.uid) return { units: [] };
+        const idx = me.field.findIndex((u) => u === source);
+        if (idx < 0) return { units: [] };
+        return { units: [me.field[idx - 1], me.field[idx + 1]].filter((u) => u && u !== source) };
+      }
+      // 己方等级刚好等于 N 的单位（N 写在 e.level）
+      case 'allyLevelExactly': return { units: me.field.filter((u) => u && u.level === (e && e.level)) };
+      // 己方随机一个单位
+      case 'allyRandom': {
+        const list = me.field.filter(Boolean);
+        return { units: list.length ? [list[Math.floor(Math.random() * list.length)]] : [] };
+      }
+      // 己方等级 ≥ N 的单位（N 写在 e.level）
+      case 'allyLevelAtLeast': return { units: me.field.filter((u) => u && u.level >= ((e && e.level) || 4)) };
+      case 'enemyUnitRandom': {
+        const list = foe.field.filter(Boolean);
+        return { units: list.length ? [list[Math.floor(Math.random() * list.length)]] : [] };
+      }
+      // 己方受伤最重的单位（回血类效果用）
+      case 'allyMostWounded': {
+        const list = me.field.filter(Boolean);
+        if (!list.length) return { units: [] };
+        const worst = list.slice().sort((a, b) => (a.hpMax - a.hp) - (b.hpMax - b.hp))[list.length - 1];
+        return { units: [worst] };
+      }
+      // 敌方等级 ≤ N 的单位
+      // 双方场上除来源以外的所有单位（本间芽衣）
+      case 'allUnitsExceptSelf': return { units: me.field.concat(foe.field).filter((u) => u && u !== source) };
+      // 己方场上另一个随机单位（异名类效果的近似）
+      case 'allyOtherRandom': {
+        const list = me.field.filter((u) => u && u !== source);
+        return { units: list.length ? [list[Math.floor(Math.random() * list.length)]] : [] };
+      }
+      case 'enemyLevelAtMost': return { units: foe.field.filter((u) => u && u.level <= ((e && e.level) || 2)) };
+      case 'enemyLevelAtLeast': return { units: foe.field.filter((u) => u && u.level >= ((e && e.level) || 4)) };
+      case 'enemyHighestLevel': {
+        const list = foe.field.filter(Boolean);
+        if (!list.length) return { units: [] };
+        const max = Math.max(...list.map((u) => u.level));
+        return { units: list.filter((u) => u.level === max) };
+      }
+      case 'enemyPlayer': return { player: foe.id };
+      case 'selfPlayer': return { player: me.id };
+      default: return { units: [] };
+    }
+  },
+
+
+  /* 条件判断：写 { cond:{...} } 的效果只在条件满足时执行 */
+  checkCond(pid, source, e, ctx) {
+    const c = e.cond;
+    if (!c) return true;
+    const p = this.me(pid);
+    const all = p.field.filter(Boolean);
+    if (c.sole) return this.soleAll || all.length === 1;
+    if (c.notSole) return !(this.soleAll || all.length === 1);
+    if (c.handAtMost != null) return this.me(pid).hand.length <= c.handAtMost;
+    // 己方“其它”等级 ≥ N 的单位至少 1 张（秋山澪）
+    if (c.otherLevelAtLeast != null) {
+      return all.some((u) => u !== source && u.level >= c.otherLevelAtLeast);
+    }
+    if (c.noOtherLevelAtLeast != null) {
+      return !all.some((u) => u !== source && u.level >= c.noOtherLevelAtLeast);
+    }
+    // 己方等级 ≥ N 的单位数量 ≥ count（平泽唯的“若其数不小于 3”）
+    if (c.levelAtLeastCount) {
+      const n = all.filter((u) => u.level >= (c.levelAtLeastCount.level || 3)).length;
+      return n >= (c.levelAtLeastCount.count || 3);
+    }
+    if (c.handAtLeast != null) return this.me(pid).hand.length >= c.handAtLeast;
+    if (c.minTotalUnits) {
+      const total = ['P1', 'P2'].reduce((n, q) => n + this.me(q).field.filter(Boolean).length, 0);
+      return total >= c.minTotalUnits;
+    }
+    if (c.hasEquip) {
+      if (!source || !source.uid) return false;
+      return (source.equip || []).length > 0;
+    }
+    if (c.ownAtLeast) return all.length >= c.ownAtLeast;
+    if (c.hasLevelAtLeast) return all.some((u) => u.level >= c.hasLevelAtLeast);
+    if (c.notHasLevelAtLeast) return !all.some((u) => u.level >= c.notHasLevelAtLeast);
+    // “己方唯一最高等级”：自己等级严格高于其它己方单位
+    if (c.soleHighest) {
+      if (!source || !source.uid) return false;
+      return all.length === 1 || all.every((u) => u === source || u.level < source.level);
+    }
+    if (c.cmdIndexAtLeast) return (ctx.cmdIndex || 1) >= c.cmdIndexAtLeast;
+    if (c.apAtLeast) return this.me(pid).ap >= c.apAtLeast;
+    if (c.notSoleHighest) {
+      if (!source || !source.uid) return true;
+      return !all.every((u) => u === source || u.level < source.level);
+    }
+    // 这次伤害是不是“己方来源”（龙宫礼奈：己方伤害才 +20/+20）
+    if (c.selfDamage) {
+      if (!ctx || !ctx.source || !source) return false;
+      return ctx.source.owner === source.owner;
+    }
+    if (c.enemyHasLevelAtLeast) {
+      return this.foe(pid).field.some((u) => u && u.level >= c.enemyHasLevelAtLeast);
+    }
+    if (c.ownFieldEmpty) return this.me(pid).field.filter(Boolean).length === 0;
+    if (c.handEmpty) return this.me(pid).hand.length === 0;
+    if (c.ownTurn) return this.active === pid && this.phase === 'play';
+    if (c.deathrattleCountAtLeast != null) return (this.me(pid).deathrattleCount || 0) >= c.deathrattleCountAtLeast;
+    return true;
+  },
+
+
+  applyEffect(pid, source, e, ctx) {
+    ctx = ctx || {};
+    if (!this.checkCond(pid, source, e, ctx)) return;
+    // 只在第 N 次攻击时触发的效果（例如巴麻美）
+    if (e.whenAttackIndex && ctx.attackIndex !== e.whenAttackIndex) return;
+    const t = this.resolveTargets(pid, source, e.target, ctx, e);
+    for (const group of OP_GROUPS) {
+      if (group.call(this, pid, source, e, ctx, t)) return;
+    }
+    this.log(`（未实现的效果类型：${e.op}）`);
+  }
+};

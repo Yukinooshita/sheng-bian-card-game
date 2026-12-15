@@ -1,0 +1,106 @@
+'use strict';
+/**
+ * engine/ops/basic.js — 基础效果：伤害 / 回血 / 加成 / 抽牌 / 关键词 / 基础弃牌
+ *
+ * 每个 case 只负责「这个 op 怎么算」；返回 true 表示已处理。
+ * 派发逻辑在 engine/game/effects.js 的 applyEffect。
+ */
+const DB = require('../cards');
+const CARDS = DB.cards;
+const { otherOf, fail, shuffle } = require('../shared');
+
+module.exports = function (pid, source, e, ctx, t) {
+  const me = this.me(pid);
+  const foe = this.foe(pid);
+  switch (e.op) {
+    case 'damage': {
+      // “对己方随机一个单位造成伤害”改成由玩家自己挑，避免糊里糊涂打好自己人
+      if (e.target === 'allyRandom' && !ctx.impact) {
+        this.needAllyDamage(pid, this.r5(e.value), (source && source.name ? source.name : '效果') + '：选择一个己方单位承受 ' + this.r5(e.value) + ' 伤害');
+        break;
+      }
+      t.units.forEach((u) => {
+        let v = e.value;
+        if (e.woundedValue && u.hp < u.hpMax) v = e.woundedValue;
+        if (e.soleValue && this.isSoleOnField(u)) v = e.soleValue;
+        // 冲击加成：己方光环（如“己方冲击伤害+10”）与“压制单位受冲击伤害+100%”
+        if (ctx.impact && e.target === 'attackTarget') {
+          v = (Number(v) || 0) + (ctx.impactBonus || 0);
+          if (ctx.impactMult && ctx.impactMult !== 1) v = v * ctx.impactMult;
+        }
+        // 己方装置造成的伤害 +N（柴郡猫）
+        if (ctx.source && ctx.source.kw && ctx.source.kw.device) v = Number(v) + this.deviceDamageBonus(pid);
+        this.damageUnit(u, v, { ignoreDefense: true, defer: true, command: !!ctx.command });
+      });
+      this.sweepDead();
+      break;
+    }
+    case 'damagePlayer': {
+      if (e.target === 'enemyPlayer') this.damagePlayer(otherOf(pid), e.value, source);
+      else this.damagePlayer(pid, e.value, source);
+      break;
+    }
+    case 'healFull': {
+      t.units.forEach((u) => this.repairUnit(u));
+      break;
+    }
+    case 'healPlayer': {
+      const p = this.me(pid);
+      p.life += Number(e.value) || 0;
+      this.log(`${p.name} 回复 ${e.value} 点生命，现有 ${p.life}。`);
+      break;
+    }
+    // 永久加攻/加血（走 atkMod / hpMod，光环重算时不会被冲掉）
+    case 'buff': {
+      t.units.forEach((u) => {
+        if (e.atk) { u.atkMod += this.r5(e.atk); this.log(`${u.name} 永久攻击 +${e.atk}`); }
+        if (e.hp) { u.hpMod += e.hp; this.log(`${u.name} 永久血量 +${e.hp}`); }
+        if (e.level) { u.level = e.level > 0 ? e.level : u.level + e.level; }
+      });
+      this.recalcAll();
+      break;
+    }
+    // 按百分比加（武装色：+50%/+50%）
+    case 'buffPct': {
+      t.units.forEach((u) => {
+        const a = this.r5(u.atk * (e.atkPct || 0) / 100);
+        const h = this.r5(u.hpMax * (e.hpPct || 0) / 100);
+        u.atkMod += a;
+        u.hpMod += h;
+        this.log(`${u.name} 攻击 +${a}、血量 +${h}（${e.atkPct}%）`);
+      });
+      this.recalcAll();
+      break;
+    }
+    case 'draw': this.draw(pid, e.value, '效果'); break;
+    case 'kw': {
+      t.units.forEach((u) => { u.kw[e.key] = e.value; });
+      break;
+    }
+    case 'ready': {
+      t.units.forEach((u) => { u.tapped = false; u.sick = false; u.attacksLeft = 1; });
+      break;
+    }
+    case 'discardRandom': this.discardRandom(pid, e.value); break;
+    // 随机弃牌，但弃掉的牌进阵亡区（“加入墓地”）
+    case 'discardToGrave': {
+      const p = this.me(pid);
+      for (let k = 0; k < (e.value || 1); k++) {
+        if (!p.hand.length) break;
+        const i = Math.floor(Math.random() * p.hand.length);
+        const card = p.hand.splice(i, 1)[0];
+        p.grave.push(card.cid);
+        this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
+      }
+      break;
+    }
+    case 'gainAp': {
+      this.me(pid).ap += Number(e.value) || 0;
+      if (e.debt) this.me(pid).apDebt += Number(e.debt);
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+};

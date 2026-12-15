@@ -1,4 +1,4 @@
-# 升变卡牌 · 可联机原型 v0.8
+# 升变卡牌 · 可联机原型 v0.8.1
 
 [![tests](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml/badge.svg)](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml)
 [![release](https://img.shields.io/github/v/release/Yukinooshita/sheng-bian-card-game?label=下载)](https://github.com/Yukinooshita/sheng-bian-card-game/releases)
@@ -24,6 +24,8 @@
 
 ![单机](docs/screenshots/solo.webp)
 
+- **引擎按职责拆开**：`engine.js` 只做装配（68 行），规则在 `engine/game/*`（11 个模块），137 个效果 op 在 `engine/ops/*`（12 个模块）；`test/arch.js` 守着"op 都有实现、单文件不超 400 行"
+- **弃牌看得见**：需要弃牌时手牌上方滑出选择条，选中的牌弹一下、确认后飞进弃牌区，右侧「弃」的数字同时亮起；右上角写明这次是谁的效果、要弃几张
 - **顺手一点的界面**：大厅卡组可搜索，每套能先「看卡表」不选也能看；牌桌的战报能收起、右上角随时「返回大厅」，选中能直出的单位（Ⅰ 级 / 不占槽 / 非唯一最高）都会多一个「放到空槽」按钮，手牌里的累积加成（+20/+20 这类）直接标在卡角上；需要选目标的指令会高亮所有可选单位（包括"任意一方单位"的卡）
 
 选中一张手牌，完整说明连同关键词释义显示在手牌上方（占布局，不会盖住牌库/弃牌一行），点右上角 × 收起；对局中随时点右上角"卡组说明"看整套牌：
@@ -38,7 +40,7 @@
 
 ### 方式一：下载整合包（Windows，最省事）
 
-到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.8.0-win-x64.zip`（已内置 Node 运行时，解压即玩）：
+到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.8.1-win-x64.zip`（已内置 Node 运行时，解压即玩）：
 
 1. 解压到任意位置（别只解压到 C 盘根目录）。
 2. 双击 **`启动游戏.bat`**，窗口里会打印本机与局域网网址。
@@ -161,7 +163,11 @@ node server.js 8080      # 或 npm start
 │  ├─ cards.js           71 张卡 + 8 套正式卡组 + 关键词中文名
 │  ├─ cards_extra.js     19 套扩展卡组的卡面数据（脚本从卡组文本导入，见文件头注释）
 │  ├─ effects_extra.js   扩展卡组的机制接线表（effects/aura/kw）
-│  └─ engine.js          规则裁判：部署/升变/攻击/装备/效果结算/视角过滤
+│  ├─ engine.js          装配层：Game 构造函数 + 把 game/* 装到原型上
+│  ├─ shared.js          跨模块小工具（otherOf / fail / shuffle / r5）
+│  ├─ game/              规则结算：core / state / cards / combat / units / device /
+│  │                     deploy / turn / effects / commands / view（一文件一件事）
+│  └─ ops/               137 个效果 op，按主题分成 12 个模块（basic / board / summon / …）
 ├─ public/
 │  ├─ index.html         大厅 + 牌桌
 │  ├─ style.css          深色牌桌、手机适配
@@ -170,6 +176,7 @@ node server.js 8080      # 或 npm start
 │  ├─ rules.js           基础规则 41 条断言
 │  ├─ rules_new.js       新卡组/新机制 44 条断言
 │  ├─ mechanics.js       27 套卡组机制 168 条断言（四批）
+│  ├─ arch.js            架构守卫：op 全部有实现、单文件不超 400 行
 │  ├─ fixes.js           反馈修复断言 26 条（指令回滚 / 升变免费 / 可选弃牌）
 │  ├─ commands_smoke.js  87 张指令卡逐张使用冒烟（+1 张被动卡）
 │  ├─ fuzz.js            随机对局模糊测试（INTERACTIVE=1 可测交互模式）
@@ -190,10 +197,88 @@ node server.js 8080      # 或 npm start
 
 ---
 
+## 引擎架构
+
+引擎是「服务器端裁判」：客户端只发动作，所有判定都在这里做，客户端改不了结果。规则代码按「一层决策、一层结算、一层效果」拆开，**卡面数据和规则实现彻底分开**，单个文件都不超过 400 行（拆分前 `engine.js` 是 3435 行，`applyEffect` 一个 `switch` 就 1640 行）。
+
+### 分层与职责
+
+| 层 | 位置 | 放什么 | 不放什么 |
+| --- | --- | --- | --- |
+| 数据 | `engine/cards.js`、`cards_extra.js` | 卡面（名称/等级/攻血/关键词文案）、卡组构成 | 任何 if / 结算逻辑 |
+| 数值 | `engine/config.js` | 生命、行动点、槽位、抽牌数、耐久、升变配方 | 某张卡的例外 |
+| 接线 | `engine/effects_extra.js` | 把卡面翻译成 op 列表：`{op:'damage', value:20, target:'chosen'}` | 结算实现 |
+| 装配 | `engine/engine.js`（68 行） | `Game` 构造函数 + 把 `game/*` 装到原型上 | 具体规则 |
+| 决策 | `engine/game/commands.js` | `action()` 入口：轮到谁、够不够费、有没有待选择 | 伤害怎么算 |
+| 状态 | `engine/game/state.js` | `snapshot` / `restore`（出错整局回滚） | 业务判断 |
+| 结算 | `engine/game/{cards,combat,units,device,deploy,turn}.js` | 抽弃牌、伤害与攻击、进场离场、装置、部署升变、回合流转 | 某张卡的组合 |
+| 效果 | `engine/ops/*.js`（12 个模块 / 137 个 op） | 每个 op「怎么算」，按主题分组 | 入口校验、视图 |
+| 视图 | `engine/game/view.js` | 谁能看到什么 | 改状态 |
+
+### 目录
+
+```
+engine/
+├─ engine.js        装配层：Game 构造函数 + Object.assign(Game.prototype, game/*)
+├─ shared.js        跨模块小工具：otherOf / fail / shuffle / r5
+├─ config.js        数值
+├─ cards.js         基础卡池 + 8 套正式卡组
+├─ cards_extra.js   19 套扩展卡组的卡面
+├─ effects_extra.js 扩展卡组的 op 接线表
+├─ game/            规则结算（按职责，一文件一件事）
+│  ├─ core.js       玩家/单位结构、光环重算 recalcAll / auraTargets
+│  ├─ state.js      快照与回滚
+│  ├─ cards.js      抽牌、弃牌、pending 队列
+│  ├─ combat.js     伤害、攻击、阵亡、临时加成
+│  ├─ units.js      进场离场、修复、返回、除外、亡计通知
+│  ├─ device.js     装置耐久与销毁
+│  ├─ deploy.js     部署 / 升变 / 装备
+│  ├─ turn.js       回合开始与结束
+│  ├─ effects.js    触发入口 + op 派发（不含具体 op）
+│  ├─ commands.js   action() 与各类动作
+│  └─ view.js       playerView / view / specView
+└─ ops/             效果实现（137 个 op，按主题分组）
+   ├─ basic.js      伤害 / 回血 / 加成 / 抽牌 / 关键词 / 基础弃牌
+   ├─ board.js      眩晕 / 压制 / 返回 / 消灭 / 除外
+   ├─ summon.js     衍生物 / 清场 / 额外攻击 / 等级耐久
+   ├─ zones.js      牌库·墓地·手牌流动
+   ├─ misc.js       连击、反击、压制、装备、弃牌惩罚
+   ├─ device.js     装置增益、群体伤害
+   ├─ exile.js      除外与返回
+   ├─ hand.js       手牌上限、抽牌封锁、临时加成
+   ├─ recover.js    洗回、免费部署、复制、集体触发
+   ├─ support.js    受伤连招、互毁、击杀惩罚
+   ├─ archetype.js  卡组专属连招（人偶 / 红书 / 屠杀 / 星见）
+   └─ finale.js     收尾类（唯一加成、按等级行动点、亡计召回）
+```
+
+### 架构约定（改代码前先看这段）
+
+1. **一次操作只走一条路**：客户端动作 → `action()` 校验（轮到谁 / 行动点 / pending）→ 结算层方法 → 视图。校验失败用 `fail()`，抛错前不改状态；结算中途抛错由 `action()` 的 `snapshot`/`restore` 整局回滚，行动点不扣。
+2. **卡面只写数据**：新卡的效果写成 op 数组，不写函数。op 名字必须是 `engine/ops/*` 里注册过的，写错会在日志里显示「（未实现的效果类型：xxx）」。
+3. **加一个 op 的完整流程**：① 在 `engine/ops/` 里选主题最近的文件加 `case`（只写「这个 op 怎么算」）；② 需要选目标就写 `target`，需要玩家做选择就走 pending（见第 6 条）；③ 在 `test/mechanics.js` 加断言；④ `npm test` 全绿再提交。
+4. **一个 op 只允许在一个 `case` 里实现**：不要把一个效果拆到「部署时判断 + 攻击时判断 + 回合结束时判断」三处；需要复用就抽成 `this.xxx()` 放到结算层。
+5. **状态只能通过方法改**：`players` / `field` / `hand` 的结构只在 `core.js` 的 `makePlayer` / `makeUnit` 里定义；其它地方通过 `this.draw()`、`this.discardNow()`、`this.killUnit()` 这类方法动状态，别直接 `p.hand.pop()`，否则触发（弃牌 / 进墓 / 离场）会漏。
+6. **需要玩家做选择的，一律走 pending**：`discardRandom` / `needAllyDamage` 在 `interactive` 模式下会挂起成 `p.pending`，等 `discardPick` / `allyDamagePick`；机器人模式（`interactive:false`）直接随机结算，保证 `sim.js` 能跑。
+7. **随机只出现在结算层**，并且必须能被打断成 pending；不要在视图层或 `action()` 里摇随机数。
+8. **视图只读**：`view.js` 里的函数不许改状态，只能拼对象；观战视角不能泄露手牌。
+9. **视图字段向后兼容**：给前端加字段可以，删字段前先改 `public/app.js`。
+10. **改了规则就加断言**：`test/rules*.js` 管基础规则，`mechanics.js` 管卡组机制，`fixes.js` 管「出错不扣费 / 不崩」这类回归。没有断言的规则改动视为未完成。
+
+### 这些约定由测试守着
+
+`test/arch.js` 会检查：
+
+- `cards.js` / `cards_extra.js` / `effects_extra.js` 里出现的每个 `op` 都真的有实现（防止打错字变成「静默不触发」）；
+- 没有人偷偷把逻辑堆回 `engine.js`（装配层 > 120 行就报错）、也没有单文件超过 400 行。
+
+---
+
 ## 测试
 
 ```bash
-npm test                       # = 下面八条
+npm test                       # = 下面九条
+node test/arch.js              # 架构守卫：op 都有实现 / 单文件不超 400 行
 node test/rules.js             # 41 条基础规则
 node test/rules_new.js         # 44 条新机制
 node test/mechanics.js         # 168 条卡组机制（四批）
@@ -206,9 +291,9 @@ node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视�
 
 Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cdp.js`（会输出 9 张截图）。
 
-CI：每次 push / PR 都会在 GitHub Actions 里跑 rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo（`.github/workflows/test.yml`）。
+CI：每次 push / PR 都会在 GitHub Actions 里跑 arch / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo（`.github/workflows/test.yml`）。
 
-当前状态：`41 + 44 + 168 + 26 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`36 项架构检查 + 41 + 44 + 168 + 26 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 
@@ -229,7 +314,7 @@ CI：每次 push / PR 都会在 GitHub Actions 里跑 rules / rules_new / mechan
 
 一句话开局：
 
-> 读 `AGENTS.md`，然后帮我改 xxx。先给方案和改动清单，别直接改代码；改完跑 `test/rules.js`、`test/rules_new.js`、`test/sim.js 40`，把输出贴给我。
+> 读 `AGENTS.md` 和 README 的「引擎架构」，然后帮我改 xxx。先给方案和改动清单，别直接改代码；改完跑 `test/arch.js`、`test/rules.js`、`test/rules_new.js`、`test/sim.js 40`，把输出贴给我。
 
 ---
 
