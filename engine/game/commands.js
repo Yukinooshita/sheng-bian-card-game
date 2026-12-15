@@ -18,34 +18,33 @@ module.exports = {
   action(pid, a) {
     if (!a || typeof a !== 'object') return { ok: false, error: '无效操作' };
     const snap = this.snapshot();
+    let result;
     try {
       if (this.phase === 'over') return { ok: false, error: '对局已结束' };
 
-      if (a.type === 'mulligan') return this.doMulligan(pid, a);
-
-      if (this.phase !== 'play') return { ok: false, error: '对局尚未开始' };
-
-      // 有待选择的事（弃牌 / 扣己方血）时，先处理完才能继续操作
-      if (a.type === 'discardPick' || a.type === 'allyDamagePick') {
+      if (a.type === 'mulligan') {
+        result = this.doMulligan(pid, a);
+      } else if (this.phase !== 'play') {
+        return { ok: false, error: '对局尚未开始' };
+      } else if (a.type === 'discardPick' || a.type === 'allyDamagePick') {
         // 自己回合、对手回合都可以先把这个选择做完
-        const r = a.type === 'discardPick' ? this.doDiscardPick(pid, a) : this.doAllyDamagePick(pid, a);
-        return r;
-      }
-      if (this.hasPending(pid)) {
+        result = a.type === 'discardPick' ? this.doDiscardPick(pid, a) : this.doAllyDamagePick(pid, a);
+      } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
-      }
-      if (pid !== this.active) return { ok: false, error: '还没轮到你' };
-
-      switch (a.type) {
-        case 'deploy': return this.doDeploy(pid, a);
-        case 'upgrade': return this.doUpgrade(pid, a);
-        case 'equip': return this.doEquip(pid, a);
-        case 'attach': return this.doAttach(pid, a);
-        case 'attack': return this.doAttack(pid, a);
-        case 'command': return this.doCommand(pid, a);
-        case 'deathrattle': return this.doDeathrattle(pid, a);
-        case 'endTurn': this.endTurn(pid); return { ok: true };
-        default: return { ok: false, error: '未知操作' };
+      } else if (pid !== this.active) {
+        return { ok: false, error: '还没轮到你' };
+      } else {
+        switch (a.type) {
+          case 'deploy': result = this.doDeploy(pid, a); break;
+          case 'upgrade': result = this.doUpgrade(pid, a); break;
+          case 'equip': result = this.doEquip(pid, a); break;
+          case 'attach': result = this.doAttach(pid, a); break;
+          case 'attack': result = this.doAttack(pid, a); break;
+          case 'command': result = this.doCommand(pid, a); break;
+          case 'deathrattle': result = this.doDeathrattle(pid, a); break;
+          case 'endTurn': this.endTurn(pid); result = { ok: true }; break;
+          default: return { ok: false, error: '未知操作' };
+        }
       }
     } catch (err) {
       // 任何意外都整局回滚，避免“扣了行动点但效果没发生”
@@ -55,6 +54,9 @@ module.exports = {
       }
       return { ok: false, error: err.userFacing ? err.message : '结算出错，本次操作已撤销（行动点不会扣除）' };
     }
+    // 只有成功落地的动作才进记录：回放照着再跑一遍就能得到同一状态
+    if (result && result.ok) this.history.push({ pid, action: a });
+    return result;
   },
 
 
