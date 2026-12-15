@@ -16,9 +16,13 @@ if errorlevel 1 if not exist "runtime\node.exe" (
 )
 
 echo.
-echo  [1/12] project self-check (encoding / syntax / refs / secrets)
-"%NODE_EXE%" tools\check.js
-if errorlevel 1 goto fail
+if exist ".git" (
+  echo  [1/12] project self-check (encoding / syntax / refs / secrets)
+  "%NODE_EXE%" tools\check.js
+  if errorlevel 1 goto fail
+) else (
+  echo  [1/12] skip project self-check ^(not a git checkout^)
+)
 
 echo.
 echo  [2/12] architecture guard
