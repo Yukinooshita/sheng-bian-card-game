@@ -296,7 +296,23 @@ async function main() {
     b2.close();
     a.close();
 
-    console.log('✅ 联机端到端测试通过：建房 / 加入 / 选卡组 / 开局 / 部署 / 拒绝非法攻击 / 换手 / 断线重连');
+    // 房间码试错冷却：公网托管后 4 位码可能被枚举，同一 IP 连错 8 次要冷却 30 秒
+    // （这条必须放最后：冷却按 IP 算，前面所有正常 join 都来自 127.0.0.1）
+    const brute = new Client('BRUTE');
+    await brute.connect();
+    brute.send({ t: 'hello', token: '' });
+    await brute.wait((m) => m.t === 'hello', 'hello BRUTE');
+    for (let i = 0; i < 8; i++) {
+      brute.send({ t: 'join', code: 'Z' + i + 'Z' + i, name: '猜码' });
+      const e = await brute.wait((m) => m.t === 'err', '错码提示 ' + i);
+      assert(e.msg.indexOf('不存在') >= 0, '错码应提示房间不存在，实际：' + e.msg);
+    }
+    brute.send({ t: 'join', code, name: '猜码的' });
+    const cool = await brute.wait((m) => m.t === 'err', '冷却提示');
+    assert(cool.msg.indexOf('试错') >= 0, '连错 8 次后应被冷却，实际：' + cool.msg);
+    brute.close();
+
+    console.log('✅ 联机端到端测试通过：建房 / 加入 / 选卡组 / 开局 / 部署 / 拒绝非法攻击 / 换手 / 断线重连 / 错码冷却');
   } finally {
     server.kill();
   }

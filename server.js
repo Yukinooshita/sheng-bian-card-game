@@ -192,6 +192,37 @@ function newCode() {
 
 function newToken() { return crypto.randomBytes(9).toString('hex'); }
 
+// 公网托管后 4 位房间码可能被脚本枚举：同一 IP 连续输错就冷却一会儿。
+// 房间码空间 32^4 ≈ 100 万，限住每个 IP 每分钟 8 次就没什么可担心的。
+const JOIN_FAIL_LIMIT = 8;
+const JOIN_FAIL_WINDOW = 60 * 1000;
+const JOIN_COOLDOWN = 30 * 1000;
+const joinFails = new Map(); // ip -> { n, resetAt, until }
+
+function joinCooling(ip, now) {
+  const f = joinFails.get(ip);
+  return !!(f && f.until && now < f.until);
+}
+
+function noteJoinFail(ip, now) {
+  if (joinFails.size > 5000) {
+    joinFails.forEach((f, k) => {
+      if ((!f.until || now > f.until) && now > f.resetAt) joinFails.delete(k);
+    });
+  }
+  const f = joinFails.get(ip) || { n: 0, resetAt: 0, until: 0 };
+  if (now > f.resetAt) { f.n = 0; f.resetAt = now + JOIN_FAIL_WINDOW; }
+  f.n += 1;
+  if (f.n >= JOIN_FAIL_LIMIT) { f.n = 0; f.until = now + JOIN_COOLDOWN; }
+  joinFails.set(ip, f);
+}
+
+// 在反向代理（Render / nginx / cloudflared）后面时真实来源在 X-Forwarded-For 第一段
+function clientIp(req, socket) {
+  const xff = String((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim();
+  return xff || socket.remoteAddress || 'unknown';
+}
+
 function makeRoom() {
   const code = newCode();
   const room = { code, seats: { P1: null, P2: null }, spectators: [], game: null, status: 'lobby', solo: false, createdAt: Date.now() };
@@ -352,10 +383,21 @@ function handle(ws, raw) {
   }
 
   if (t === 'join') {
+    const now = Date.now();
+    const ip = ws.ip || 'unknown';
+    if (joinCooling(ip, now)) {
+      ws.send({ t: 'err', msg: '房间码试错太多次，先歇 30 秒再来' });
+      return;
+    }
     const code = String(msg.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const room = rooms.get(code);
-    if (!room) { ws.send({ t: 'err', msg: '房间不存在，检查一下房间码' }); return; }
+    if (!room) {
+      noteJoinFail(ip, now);
+      ws.send({ t: 'err', msg: '房间不存在，检查一下房间码' });
+      return;
+    }
     if (ws.room) { ws.send({ t: 'err', msg: '你已经在房间里了' }); return; }
+    joinFails.delete(ip);
     if (msg.watch) {
       // 观战：不占座位，只收状态
       ws.room = room; ws.slot = 'SPEC';
@@ -477,6 +519,7 @@ server.on('upgrade', (req, socket) => {
     'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n'
   );
   const ws = new Conn(socket);
+  ws.ip = clientIp(req, socket);
   ws.onMessage = (text) => handle(ws, text);
   ws.onClose = () => {
     if (!ws.room) return;
