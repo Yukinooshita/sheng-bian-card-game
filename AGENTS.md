@@ -40,6 +40,8 @@
 | `tunnel.js` | 一键异地联机：选空闲端口起 `server.js`、起 cloudflared quick tunnel、解析公网网址、Ctrl+C 一起收 | 改异地联机的启动/收尾 |
 | `get-tunnel.ps1` | 下载 `tunnel/cloudflared.exe`（免费、无需注册；`tunnel/` 已被 git 忽略） | 换下载源/版本 |
 | `异地联机.bat` | 双击入口：找 Node → 缺 cloudflared 就补 → 跑 `tunnel.js`（ASCII 提示，别加中文 echo） | 改启动体验 |
+| `render.yaml` + `云托管.md` | Render 免费蓝图（`startCommand: node server.js`、`healthCheckPath: /health`）+ 手机上发起异地联机的部署说明 | 改云部署方式/免费档说明 |
+| `server.js` 的 `joinCooling` | 公网部署防枚举：同 IP 连续错码 8 次 → 冷却 30 秒（来源取 `X-Forwarded-For` 首段） | 调限流阈值或部署到新反代时确认转发头 |
 | `public/index.html` `style.css` `app.js` | 大厅与牌桌前端 | 改界面、交互、提示文案 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
 | `test/rules_new.js` | 44 条新卡组/新机制断言 | 新机制改动必须同步补 |
@@ -59,7 +61,7 @@
 | `docs/screenshots/` | README 配图 | 界面大改后换图 |
 | `offline/` | 生成的离线单机版单文件（生成物，不要手改） | 由 `build_offline.js` 生成 |
 
-文档：`README.md`（对外门面）、`使用说明.md`（给玩家）、`修改指南.md`（给改代码的人）、`卡表.md`（自动生成，**不要手改**）、`CONTRIBUTING.md`（协作约定）。
+文档：`云托管.md`（免费云托管/手机上发起异地联机）、`README.md`（对外门面）、`使用说明.md`（给玩家）、`修改指南.md`（给改代码的人）、`卡表.md`（自动生成，**不要手改**）、`CONTRIBUTING.md`（协作约定）。
 
 ## 4. 跑起来 / 跑测试
 
@@ -109,6 +111,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 - 改了 `engine/offline_host.js` 或离线接线 → 跑 `test/offline.js`，有条件再跑 `test/offline_cdp.js`（手机尺寸 + 零前端异常）。
 - 改了 `tunnel.js` / `get-tunnel.ps1` / `异地联机.bat` → 跑 `test/tunnel.js`（不连外网，用假隧道）。
 - 改了 `server.js` 的 `/r/` 或前端邀请/延迟逻辑 → `test/net.js`（跳转断言）和 `test/cdp.js`（复制邀请链接、`/r/` 落地页、顶栏 xxms）都要跑。
+- 改了 `joinCooling` / 握手取 IP → `test/net.js` 末尾有「连错 8 次→冷却」断言；注意它按 IP 计、必须留在最后。
 - **不要在测试里放宽断言来"让它变绿"**。测试挂了要么改代码，要么改断言并在提交信息里说明为什么原断言是错的。
 - 不要为了让测试通过而引入 `try/catch` 吞异常。
 

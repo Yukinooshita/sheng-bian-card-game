@@ -1,0 +1,14 @@
+# Render 蓝图：把「升变卡牌」服务端免费挂到公网，手机打开固定网址就能发起异地联机。
+# 用法见 云托管.md。零依赖：不需要 npm install 任何东西，直接 node server.js。
+services:
+  - type: web
+    name: sheng-bian-card-game
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: "echo zero-dependency: nothing to build"
+    startCommand: "node server.js"
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

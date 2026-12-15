@@ -69,6 +69,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 node server.js 8080      # 或 npm start
 ```
 
+### 异地联机不想开自己电脑？免费云托管
+
+把服务端原样部署到 Render（免费档、零代码改动），得到固定 `https://xxx.onrender.com`：
+**手机直接打开它点「创建房间」→「复制邀请链接」发微信**，全程不用开电脑、不用配置穿透。
+部署 3 步、免费档休眠与保活、安全说明都在 **`云托管.md`**；仓库根目录的 `render.yaml` 可直接一键识别。
+（仍想用自己电脑当房主：看下面「异地、不想配置」的 `异地联机.bat`。）
+
 ### 手机离线单机（不需要电脑、不需要网络）
 
 ```bash
