@@ -37,7 +37,7 @@
 | `public/index.html` `style.css` `app.js` | 大厅与牌桌前端 | 改界面、交互、提示文案 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
 | `test/rules_new.js` | 44 条新卡组/新机制断言 | 新机制改动必须同步补 |
-| `test/mechanics.js` | 113 条实验卡组机制断言（前两批：少女乐队 / 迷途之子 / Another / 黑岩射手 / 寒蝉 / 轻音） | 改 `effects_extra.js` 必须同步补 |
+| `test/mechanics.js` | 168 条卡组机制断言（前两批：少女乐队 / 迷途之子 / Another / 黑岩射手 / 寒蝉 / 轻音） | 改 `effects_extra.js` 必须同步补 |
 | `test/sim.js` | 机器人自动对局（27 套轮转），查崩溃/非法状态 | 机制大改后跑 |
 | `test/deterministic.js` | 可复现性断言：同种子同指纹、失败回滚不消耗随机数 | 动了随机或快照时跑 |
 | `test/replay.js` | 记录与回放断言：整局重放、悔棋前缀、篡改检测 | 动了 `action()` 或记录格式时跑 |
@@ -67,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe test\rules_new.js                   # 44 条新机制断言
 .\runtime\node.exe test\deterministic.js               # 可复现性（同种子同指纹）
 .\runtime\node.exe test\replay.js                      # 记录与回放（整局 / 悔棋前缀）
-.\runtime\node.exe test\mechanics.js                   # 113 条实验卡组机制断言
+.\runtime\node.exe test\mechanics.js                   # 168 条卡组机制断言
 .\runtime\node.exe test\sim.js 40                       # 40 局机器人对局
 .\runtime\node.exe test\net.js                          # 联机 + 观战
 .\runtime\node.exe test\solo.js                        # 单机（自己打自己）
