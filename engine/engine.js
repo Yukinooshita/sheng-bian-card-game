@@ -36,10 +36,12 @@ function randomSeed() {
 class Game {
   constructor(opts) {
     this.cfg = Object.assign({}, DEFAULTS, opts.config || {});
-    this.rng = RNG.create(opts.seed == null ? randomSeed() : opts.seed);
-    this.seed = this.rng.seed;
+    // 记录里存的是“原始种子”，RNG 内部再做一次搅拌；传回来重放时才能逐字一致
+    this.seed = opts.seed == null ? randomSeed() : (Number(opts.seed) >>> 0);
+    this.rng = RNG.create(this.seed);
     this.nextUid = 1;
     this.logs = [];
+    this.history = [];      // 成功落地的动作序列，供 record() / 回放 / 悔棋使用
     this.phase = 'mulligan';
     this.winner = null;
     this.turn = 0;
@@ -70,7 +72,10 @@ Object.assign(
   require('./game/turn'),
   require('./game/effects'),
   require('./game/commands'),
-  require('./game/view')
+  require('./game/view'),
+  require('./game/record')
 );
 
-module.exports = { Game, CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT };
+const RECORD = require('./record');
+
+module.exports = { Game, CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, replay: (record) => RECORD.replay(Game, record) };

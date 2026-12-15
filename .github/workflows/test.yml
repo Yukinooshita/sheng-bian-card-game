@@ -21,6 +21,9 @@ jobs:
       - name: 可复现性（同种子同指纹 / 失败回滚不消耗随机数）
         run: node test/deterministic.js
 
+      - name: 对局记录与回放（整局重放 / 悔棋前缀 / 篡改检测）
+        run: node test/replay.js
+
       - name: 规则断言（基础）
         run: node test/rules.js
 

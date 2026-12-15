@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "start:8080": "node server.js 8080",
-    "test": "node test/arch.js && node test/deterministic.js && node test/rules.js && node test/rules_new.js && node test/mechanics.js && node test/fixes.js && node test/commands_smoke.js && node test/sim.js 40 && node test/net.js && node test/solo.js",
+    "test": "node test/arch.js && node test/deterministic.js && node test/replay.js && node test/rules.js && node test/rules_new.js && node test/mechanics.js && node test/fixes.js && node test/commands_smoke.js && node test/sim.js 40 && node test/net.js && node test/solo.js",
     "test:rules": "node test/arch.js && node test/rules.js && node test/rules_new.js && node test/mechanics.js && node test/fixes.js",
     "test:sim": "node test/sim.js 100",
     "test:net": "node test/net.js",
