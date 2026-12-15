@@ -54,8 +54,9 @@ module.exports = {
       }
       return { ok: false, error: err.userFacing ? err.message : '结算出错，本次操作已撤销（行动点不会扣除）' };
     }
-    // 只有成功落地的动作才进记录：回放照着再跑一遍就能得到同一状态
-    if (result && result.ok) this.history.push({ pid, action: a });
+    // 只有成功落地的动作才进记录：回放照着再跑一遍就能得到同一状态。
+    // 立刻深拷贝一份：调用方之后复用/改动这个对象也不会污染记录。
+    if (result && result.ok) this.history.push({ pid, action: JSON.parse(JSON.stringify(a)) });
     return result;
   },
 

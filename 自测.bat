@@ -16,37 +16,62 @@ if errorlevel 1 if not exist "runtime\node.exe" (
 )
 
 echo.
+echo  [1/12] project self-check (encoding / syntax / refs / secrets)
+"%NODE_EXE%" tools\check.js
+if errorlevel 1 goto fail
+
 echo.
-echo  [1/7] architecture guard
+echo  [2/12] architecture guard
 "%NODE_EXE%" test\arch.js
 if errorlevel 1 goto fail
 
-echo  [2/7] rules unit test
+echo.
+echo  [3/12] deterministic (same seed - same fingerprint)
+"%NODE_EXE%" test\deterministic.js
+if errorlevel 1 goto fail
+
+echo.
+echo  [4/12] record / replay
+"%NODE_EXE%" test\replay.js
+if errorlevel 1 goto fail
+
+echo.
+echo  [5/12] rules unit test
 "%NODE_EXE%" test\rules.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [3/7] new deck rules test
+echo  [6/12] new deck rules test
 "%NODE_EXE%" test\rules_new.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [4/7] experimental deck mechanics
+echo  [7/12] deck mechanics
 "%NODE_EXE%" test\mechanics.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [5/7] 100 auto-played games
+echo  [8/12] regression fixes
+"%NODE_EXE%" test\fixes.js
+if errorlevel 1 goto fail
+
+echo.
+echo  [9/12] every command card once
+"%NODE_EXE%" test\commands_smoke.js
+if errorlevel 1 goto fail
+
+echo.
+echo  [10/12] 100 auto-played games
 "%NODE_EXE%" test\sim.js 100
 if errorlevel 1 goto fail
 
 echo.
-echo  [6/7] online end-to-end test
+echo  [11/12] online end-to-end test
 "%NODE_EXE%" test\net.js
 if errorlevel 1 goto fail
 
 echo.
-echo  [7/7] solo (self vs self) test
+echo  [12/12] solo (self vs self) test
 "%NODE_EXE%" test\solo.js
 if errorlevel 1 goto fail
 
@@ -60,5 +85,3 @@ echo.
 echo  TEST FAILED - see the error above.
 pause
 exit /b 1
-
-

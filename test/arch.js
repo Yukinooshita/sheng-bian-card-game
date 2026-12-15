@@ -56,7 +56,14 @@ const missing = [...used.keys()].filter((op) => !registered.has(op));
 ok(missing.length === 0, `这些 op 写了但没有实现：${missing.join('、')}`);
 
 /* ---------- 3. 文件行数上限 ---------- */
-const LIMITS = { 'engine/engine.js': 120, 'engine/shared.js': 120, 'engine/effects_extra.js': 150 };
+const LIMITS = {
+  'engine/engine.js': 120,
+  'engine/shared.js': 120,
+  'engine/effects_extra.js': 150,
+  'engine/rng.js': 140,
+  'engine/record.js': 140,
+  'engine/game/record.js': 120
+};
 function lines(p) {
   return fs.readFileSync(p, 'utf8').split(/\r?\n/).length;
 }
@@ -94,6 +101,25 @@ const allowed = new Set(['engine/game/core.js', 'engine/game/state.js', 'engine/
       ok(!/p\.field\.push\(null\)/.test(text) || rel === 'engine/game/deploy.js', `${rel} 出现了绕过 deploy 的槽位写法`);
     });
 });
+
+/* ---------- 3.7 随机只有一个入口：engine 里除 rng.js 外不许出现 Math.random ---------- */
+function walkJs(dir) {
+  const out = [];
+  fs.readdirSync(dir, { withFileTypes: true }).forEach((d) => {
+    const abs = path.join(dir, d.name);
+    if (d.isDirectory()) out.push(...walkJs(abs));
+    else if (d.name.endsWith('.js')) out.push(abs);
+  });
+  return out;
+}
+function stripComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+}
+const rngOffenders = walkJs(path.join(ROOT, 'engine'))
+  .filter((abs) => path.relative(ROOT, abs).replace(/\\/g, '/') !== 'engine/rng.js')
+  .filter((abs) => /Math\.random/.test(stripComments(fs.readFileSync(abs, 'utf8'))))
+  .map((abs) => path.relative(ROOT, abs).replace(/\\/g, '/'));
+ok(rngOffenders.length === 0, `这些文件直接用了 Math.random（随机必须走 this.rng，否则对局无法复现）：${rngOffenders.join('、')}`);
 
 /* ---------- 输出 ---------- */
 console.log(`注册 op ${registered.size} 个 / 卡面用到 ${used.size} 个；ops 模块 ${opsFiles.length} 个`);
