@@ -1,0 +1,18 @@
+# gitleaks 配置：默认规则集全开。
+#
+# 为什么要有这个文件：
+#   仓库是公开的，且要能整包拷给别人。.gitignore 只挡测试产物，
+#   挡不住有人把 token / 私钥 / 带密码的连接串写进源码。
+#
+# 只扫 git diff（gitleaks git），不扫工作区文件：
+#   test/edge_profile/ 与日志里本来就有噪声，扫工作区必然误报。
+#
+# 本地用法（装一次即可）：
+#   gitleaks git --pre-commit --redact            # 工作区 diff
+#   gitleaks git --pre-commit --staged --redact   # 暂存区
+#   gitleaks git --log-opts=-1 --redact           # 只查最后一条提交
+#
+# 放行规则只按行内容，不要放行整个文件：那样等于关掉这个文件的所有检查。
+
+[extend]
+useDefault = true

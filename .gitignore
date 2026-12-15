@@ -11,7 +11,8 @@ test/*.log
 *.log
 
 # 编辑器 / 系统
-.vscode/
+.vscode/*
+!.vscode/settings.json
 .idea/
 .DS_Store
 Thumbs.db
