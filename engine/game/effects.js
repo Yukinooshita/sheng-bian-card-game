@@ -68,13 +68,13 @@ module.exports = {
       // 己方随机一个单位
       case 'allyRandom': {
         const list = me.field.filter(Boolean);
-        return { units: list.length ? [list[Math.floor(Math.random() * list.length)]] : [] };
+        return { units: list.length ? [list[this.rng.int(list.length)]] : [] };
       }
       // 己方等级 ≥ N 的单位（N 写在 e.level）
       case 'allyLevelAtLeast': return { units: me.field.filter((u) => u && u.level >= ((e && e.level) || 4)) };
       case 'enemyUnitRandom': {
         const list = foe.field.filter(Boolean);
-        return { units: list.length ? [list[Math.floor(Math.random() * list.length)]] : [] };
+        return { units: list.length ? [list[this.rng.int(list.length)]] : [] };
       }
       // 己方受伤最重的单位（回血类效果用）
       case 'allyMostWounded': {
@@ -89,7 +89,7 @@ module.exports = {
       // 己方场上另一个随机单位（异名类效果的近似）
       case 'allyOtherRandom': {
         const list = me.field.filter((u) => u && u !== source);
-        return { units: list.length ? [list[Math.floor(Math.random() * list.length)]] : [] };
+        return { units: list.length ? [list[this.rng.int(list.length)]] : [] };
       }
       case 'enemyLevelAtMost': return { units: foe.field.filter((u) => u && u.level <= ((e && e.level) || 2)) };
       case 'enemyLevelAtLeast': return { units: foe.field.filter((u) => u && u.level >= ((e && e.level) || 4)) };

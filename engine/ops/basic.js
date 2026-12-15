@@ -87,7 +87,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const p = this.me(pid);
       for (let k = 0; k < (e.value || 1); k++) {
         if (!p.hand.length) break;
-        const i = Math.floor(Math.random() * p.hand.length);
+        const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
         p.grave.push(card.cid);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);

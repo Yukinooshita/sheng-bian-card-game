@@ -12,26 +12,9 @@ const DECKS = DB.decks;
 const { otherOf, fail, shuffle, r5 } = require('../shared');
 
 module.exports = {
-  constructor(opts) {
-    this.cfg = Object.assign({}, DEFAULTS, opts.config || {});
-    this.nextUid = 1;
-    this.logs = [];
-    this.phase = 'mulligan';
-    this.winner = null;
-    this.turn = 0;
-    this.returns = [];      // 被“除外”等待返回的单位
-    this.soleAll = false;   // 所有单位视为“唯一单位”（下北泽的暑假）
-    this.soleAllUntil = 0;
-    this.first = Math.random() < 0.5 ? 'P1' : 'P2';
-    this.active = this.first;
-    this.players = {
-      P1: this.makePlayer('P1', opts.p1, opts.deckP1),
-      P2: this.makePlayer('P2', opts.p2, opts.deckP2)
-    };
-    this.log(`对局开始：${this.players[this.first].name} 先手（先手 ${this.cfg.firstDraw} 张，后手 ${this.cfg.secondDraw} 张）`);
-    this.draw(this.first, this.cfg.firstDraw, '开局');
-    this.draw(otherOf(this.first), this.cfg.secondDraw, '开局');
-  },
+
+  /* 构造函数在 engine.js（Game 的初始化只有一处，随机源与种子也在那里）。
+     这里不要再写一份 constructor：两份初始化会出现两条不同的随机路径。 */
 
 
   /* ---------------- 基础工具 ---------------- */
@@ -83,7 +66,7 @@ module.exports = {
 
   makePlayer(id, name, deck) {
     const list = this.expandDeck(deck);
-    shuffle(list);
+    shuffle(list, this.rng);
     return {
       id,
       name: String(name || (id === 'P1' ? '玩家1' : '玩家2')),

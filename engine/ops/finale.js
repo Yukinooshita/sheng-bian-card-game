@@ -34,14 +34,14 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'bounceEnemyOne': {
       const list = this.foe(pid).field.filter(Boolean);
       if (!list.length) { this.log('敌方没有单位。'); break; }
-      this.bounceUnit(list[Math.floor(Math.random() * list.length)], this.ownHasKw(pid, 'bounceToDeck'));
+      this.bounceUnit(list[this.rng.int(list.length)], this.ownHasKw(pid, 'bounceToDeck'));
       break;
     }
     // 随机 1 张敌方手牌放回牌库底（杉浦绫乃离场）
     case 'bounceEnemyHand': {
       const fp = this.foe(pid);
       if (!fp.hand.length) break;
-      const i = Math.floor(Math.random() * fp.hand.length);
+      const i = this.rng.int(fp.hand.length);
       const card = fp.hand.splice(i, 1)[0];
       fp.deck.unshift(card.cid);
       this.log(`${fp.name} 的 1 张手牌被返回牌库底（${CARDS[card.cid].name}）。`);
@@ -64,7 +64,7 @@ module.exports = function (pid, source, e, ctx, t) {
         if (e.mode === 'dur') {
           const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.me(q).field.filter(Boolean)), []);
           if (!list.length) break;
-          const pick = list[Math.floor(Math.random() * list.length)];
+          const pick = list[this.rng.int(list.length)];
           pick.dur -= 1;
           if (pick.dur <= 0) this.killUnit(pick, !!pick.kw.wither);
         } else {
@@ -89,7 +89,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'shuffleCardIn': {
       const qp = this.me(pid);
       qp.deck.push(e.cid);
-      qp.deck = shuffle(qp.deck);
+      qp.deck = shuffle(qp.deck, this.rng);
       this.log(`${CARDS[e.cid] ? CARDS[e.cid].name : e.cid} 被洗入 ${qp.name} 的牌库。`);
       qp.field.forEach((u) => { if (u) this.fire(u, 'onShuffle', {}); });
       break;

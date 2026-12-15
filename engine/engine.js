@@ -24,12 +24,20 @@
 
 const DB = require('./cards');
 const DEFAULTS = require('./config');
+const RNG = require('./rng');
 const CARDS = DB.cards;
 const { otherOf } = require('./shared');
+
+// 默认为每局取一个随机种子；显式传 opts.seed 就能复现整局（sim / 测试 / 将来的回放）。
+function randomSeed() {
+  return require('crypto').randomBytes(4).readUInt32LE(0) >>> 0;
+}
 
 class Game {
   constructor(opts) {
     this.cfg = Object.assign({}, DEFAULTS, opts.config || {});
+    this.rng = RNG.create(opts.seed == null ? randomSeed() : opts.seed);
+    this.seed = this.rng.seed;
     this.nextUid = 1;
     this.logs = [];
     this.phase = 'mulligan';
@@ -38,7 +46,7 @@ class Game {
     this.returns = [];      // 被“除外”等待返回的单位
     this.soleAll = false;   // 所有单位视为“唯一单位”（下北泽的暑假）
     this.soleAllUntil = 0;
-    this.first = Math.random() < 0.5 ? 'P1' : 'P2';
+    this.first = this.rng.next() < 0.5 ? 'P1' : 'P2';
     this.active = this.first;
     this.players = {
       P1: this.makePlayer('P1', opts.p1, opts.deckP1),

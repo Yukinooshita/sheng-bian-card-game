@@ -41,14 +41,14 @@ module.exports = function (pid, source, e, ctx, t) {
       const own = me.field.filter((u) => u && u !== source);
       let lv = 1;
       if (own.length) {
-        const pick = own[Math.floor(Math.random() * own.length)];
+        const pick = own[this.rng.int(own.length)];
         lv = pick.level;
         this.log(`${pick.name} 被消灭（单刀直入）。`);
         this.killUnit(pick, true);
       }
       const foeList = this.foe(pid).field.filter(Boolean);
       if (foeList.length) {
-        const target = foeList[Math.floor(Math.random() * foeList.length)];
+        const target = foeList[this.rng.int(foeList.length)];
         this.log(`${target.name} 被消灭（单刀直入）。`);
         this.killUnit(target, true);
       } else {

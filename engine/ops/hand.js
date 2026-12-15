@@ -28,7 +28,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 娱乐部：返回 1 张单位，敌方下 2 回合无法抽牌
     case 'bounceAndBlockDraw': {
       const list = this.foe(pid).field.filter(Boolean);
-      if (list.length) this.bounceUnit(list[Math.floor(Math.random() * list.length)], this.ownHasKw(pid, 'bounceToDeck'));
+      if (list.length) this.bounceUnit(list[this.rng.int(list.length)], this.ownHasKw(pid, 'bounceToDeck'));
       this.foe(pid).noDrawTurns = Math.max(this.foe(pid).noDrawTurns || 0, e.value || 2);
       this.log(`${this.foe(pid).name} 下 ${e.value || 2} 个回合无法抽牌。`);
       break;
@@ -57,7 +57,7 @@ module.exports = function (pid, source, e, ctx, t) {
       sides.forEach((q) => {
         const p = this.me(q);
         while (p.hand.length > (e.value || 2)) {
-          const i = Math.floor(Math.random() * p.hand.length);
+          const i = this.rng.int(p.hand.length);
           const card = p.hand.splice(i, 1)[0];
           p.grave.push(card.cid);
           this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
@@ -77,7 +77,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const p = this.me(pid);
       for (let k = 0; k < (e.value || 1); k++) {
         if (!p.hand.length) break;
-        const i = Math.floor(Math.random() * p.hand.length);
+        const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
         p.grave.push(card.cid);
         this.fireCard(pid, card.cid, 'onGrave');

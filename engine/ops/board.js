@@ -84,7 +84,7 @@ module.exports = function (pid, source, e, ctx, t) {
       let target = t.units[0];
       if (!target) {
         const list = this.foe(pid).field.filter(Boolean);
-        target = list.length ? list[Math.floor(Math.random() * list.length)] : null;
+        target = list.length ? list[this.rng.int(list.length)] : null;
       }
       if (!target) break;
       const fp = this.me(target.owner);

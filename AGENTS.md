@@ -29,6 +29,7 @@
 | `engine/wiring/*.js` | 每套卡组一个**机制接线文件**：按卡 id 写 effects/aura/kw/target/maxUses（纯数据） | 给某张卡接机制 |
 | `engine/effects_extra.js` | 合并 19 个接线文件；`readyDecks` 声明哪几套已转正，`deckParts` 给界面显示已接线清单 | 把某套从“实验”转正 |
 | `engine/engine.js` | 装配层：`Game` 构造函数 + 把 `game/*` 装到原型上（约 70 行，不要往里写规则） | 改对局的内存结构 |
+| `engine/rng.js` | 可复现随机源：洗牌、先手、随机目标都走它；种子与随机状态进快照 | 加随机逻辑时（不要用 `Math.random`） |
 | `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `view` 视角 | 加/改机制、修判定 bug |
 | `engine/ops/*.js` | 137 个效果 op，按主题分 12 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
@@ -37,6 +38,7 @@
 | `test/rules_new.js` | 44 条新卡组/新机制断言 | 新机制改动必须同步补 |
 | `test/mechanics.js` | 113 条实验卡组机制断言（前两批：少女乐队 / 迷途之子 / Another / 黑岩射手 / 寒蝉 / 轻音） | 改 `effects_extra.js` 必须同步补 |
 | `test/sim.js` | 机器人自动对局（27 套轮转），查崩溃/非法状态 | 机制大改后跑 |
+| `test/deterministic.js` | 可复现性断言：同种子同指纹、失败回滚不消耗随机数 | 动了随机或快照时跑 |
 | `test/net.js` | 真联机端到端：建房→加入→开局→部署→拒绝非法攻击→重连→观战 | 动了 `server.js` 必须跑 |
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
 | `test/cdp.js` | 无头 Edge 截图验收（需要本机 Edge，会杀进程删临时 profile） | 动了前端想看图 |
@@ -61,6 +63,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe server.js 8080                      # 起服务器
 .\runtime\node.exe test\rules.js                       # 41 条基础断言
 .\runtime\node.exe test\rules_new.js                   # 44 条新机制断言
+.\runtime\node.exe test\deterministic.js               # 可复现性（同种子同指纹）
 .\runtime\node.exe test\mechanics.js                   # 113 条实验卡组机制断言
 .\runtime\node.exe test\sim.js 40                       # 40 局机器人对局
 .\runtime\node.exe test\net.js                          # 联机 + 观战
@@ -72,6 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 ## 5. 改动必须满足的验收线（提交前自查）
 
 - 改了 `engine/` 的判定逻辑 → `rules.js` 和 `rules_new.js` **必须全绿**，而且**新行为要有新断言**（一条行为至少一条断言，写清"为什么这条断言能证明它"）。
+- 动了随机（洗牌、先手、随机目标）或快照/回滚 → 跑 `test/deterministic.js`；`sim` 报错时用 `node test/sim.js 40 <种子>` 复现，不要只贴日志。
 - 改了 `engine/effects_extra.js`（给实验卡接机制 / 转正某套）→ 跑 `test/mechanics.js`，新接的卡要有断言；转正的卡组同时更新 README / AGENTS 里的“正式 / 实验”数量。
 - 改了 `cards.js` → 跑 `node test/export_cards.js` 重新生成 `卡表.md`，并跑 `test\sim.js 40` 确认没崩溃。
 - 改了 `server.js` → 必须跑 `test/net.js`（它会真起服务器、真连 WebSocket）；单机/视角相关再跑 `test/solo.js`。

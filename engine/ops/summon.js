@@ -61,7 +61,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'handToDeckBottom': {
       const fp = this.foe(pid);
       if (!fp.hand.length) break;
-      const i = Math.floor(Math.random() * fp.hand.length);
+      const i = this.rng.int(fp.hand.length);
       const card = fp.hand.splice(i, 1)[0];
       fp.deck.unshift(card.cid);
       this.log(`${fp.name} 的 1 张手牌被放回牌库底（${CARDS[card.cid].name}）。`);
@@ -118,7 +118,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'destroyLowEnemy': {
       const list = this.foe(pid).field.filter((u) => u && u.level <= (e.maxLevel || 2));
       if (!list.length) { this.log('敌方没有符合条件的单位。'); break; }
-      const one = list[Math.floor(Math.random() * list.length)];
+      const one = list[this.rng.int(list.length)];
       this.log(`${one.name} 被消灭。`);
       this.killUnit(one, true);
       break;

@@ -17,7 +17,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'exileRandomEnemyUnit': {
       const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile));
       if (!list.length) { this.log('敌方没有可以被除外的单位。'); break; }
-      this.exileUnit(list[Math.floor(Math.random() * list.length)], e.returnTurn ? { returnTurn: this.turn + e.returnTurn } : {});
+      this.exileUnit(list[this.rng.int(list.length)], e.returnTurn ? { returnTurn: this.turn + e.returnTurn } : {});
       break;
     }
     case 'exileAllEnemy': {
@@ -30,7 +30,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'exileAnyUnit': {
       const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile));
       if (list.length) {
-        this.exileUnit(list[Math.floor(Math.random() * list.length)]);
+        this.exileUnit(list[this.rng.int(list.length)]);
         break;
       }
       const fp = this.foe(pid);
@@ -52,8 +52,8 @@ module.exports = function (pid, source, e, ctx, t) {
       const ownList = me.field.filter((u) => u && u !== source && u.level <= maxLv);
       let target = null;
       let own = false;
-      if (foeList.length) target = foeList[Math.floor(Math.random() * foeList.length)];
-      else if (ownList.length) { target = ownList[Math.floor(Math.random() * ownList.length)]; own = true; }
+      if (foeList.length) target = foeList[this.rng.int(foeList.length)];
+      else if (ownList.length) { target = ownList[this.rng.int(ownList.length)]; own = true; }
       if (!target) { this.log('没有可以返回的单位。'); break; }
       this.bounceUnit(target, this.ownHasKw(pid, 'bounceToDeck'));
       if (own && source && !source.dead) {
@@ -74,7 +74,7 @@ module.exports = function (pid, source, e, ctx, t) {
         if (this.bounceUnit(u, toDeck)) {
           const allies = me.field.filter(Boolean);
           if (allies.length) {
-            const pick = allies[Math.floor(Math.random() * allies.length)];
+            const pick = allies[this.rng.int(allies.length)];
             pick.atkMod += this.r5(e.buff || 10);
             pick.hpMod += e.buff || 10;
           }
@@ -99,7 +99,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'bounceAllyApSwift': {
       const list = me.field.filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以返回的己方单位。'); break; }
-      const pick = list[Math.floor(Math.random() * list.length)];
+      const pick = list[this.rng.int(list.length)];
       this.bounceUnit(pick, this.ownHasKw(pid, 'bounceToDeck'));
       me.ap += 1;
       me.nextDeploySwift = true;
@@ -110,7 +110,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'allyAttackThenBounce': {
       const list = me.field.filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以攻击的己方单位。'); break; }
-      const pick = list[Math.floor(Math.random() * list.length)];
+      const pick = list[this.rng.int(list.length)];
       this.forceAttack(pick);
       if (!pick.dead) this.bounceUnit(pick, this.ownHasKw(pid, 'bounceToDeck'));
       break;
@@ -119,7 +119,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'allyImpactAttack': {
       const list = me.field.filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以攻击的己方单位。'); break; }
-      const pick = list[Math.floor(Math.random() * list.length)];
+      const pick = list[this.rng.int(list.length)];
       pick.impactUsed = false;
       pick.attacksLeft = Math.max(1, pick.attacksLeft);
       pick.tapped = false;

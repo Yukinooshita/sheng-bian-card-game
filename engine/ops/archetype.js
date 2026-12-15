@@ -17,7 +17,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'exileAnyOrBuff': {
       const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile));
       if (list.length) {
-        this.exileUnit(list[Math.floor(Math.random() * list.length)]);
+        this.exileUnit(list[this.rng.int(list.length)]);
         break;
       }
       me.field.filter(Boolean).forEach((u) => {
@@ -38,7 +38,7 @@ module.exports = function (pid, source, e, ctx, t) {
         this.damagePlayer(pid, 1, source);
         break;
       }
-      const one = list[Math.floor(Math.random() * list.length)];
+      const one = list[this.rng.int(list.length)];
       this.damageUnit(one, 10, { defer: true });
       this.sweepDead();
       this.me(pid).life += 1;
@@ -100,7 +100,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (p.hand.length <= (e.hand || 6)) {
         const list = p.field.filter(Boolean);
         if (list.length) {
-          const pick = list[Math.floor(Math.random() * list.length)];
+          const pick = list[this.rng.int(list.length)];
           pick.atkMod += this.r5(10);
           pick.hpMod += 10;
           this.recalcAll();
@@ -117,7 +117,7 @@ module.exports = function (pid, source, e, ctx, t) {
       this.discardRandom(pid, 2);
       const list = this.foe(pid).field.filter((u) => u && u.level <= 2 && !(u.kw && u.kw.noExile));
       if (list.length) {
-        this.exileUnit(list[Math.floor(Math.random() * list.length)]);
+        this.exileUnit(list[this.rng.int(list.length)]);
       } else if (source && !source.dead) {
         this.buffTempOn(source, 20, 20, 1);
       }
@@ -133,7 +133,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'yuuDiscard': {
       const list = this.foe(pid).field.filter(Boolean);
       if (list.length) {
-        const one = list[Math.floor(Math.random() * list.length)];
+        const one = list[this.rng.int(list.length)];
         this.damageUnit(one, e.value || 25, { defer: true });
         this.sweepDead();
       } else {
@@ -151,11 +151,11 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       const list = this.foe(pid).field.filter((u) => u && u.level <= 2 && !(u.kw && u.kw.noExile));
       if (list.length) {
-        this.exileUnit(list[Math.floor(Math.random() * list.length)]);
+        this.exileUnit(list[this.rng.int(list.length)]);
       } else {
         const allies = me.field.filter(Boolean);
         if (allies.length) {
-          const pick = allies[Math.floor(Math.random() * allies.length)];
+          const pick = allies[this.rng.int(allies.length)];
           pick.atkMod += 10;
           pick.hpMod += 10;
           this.recalcAll();
@@ -177,7 +177,7 @@ module.exports = function (pid, source, e, ctx, t) {
           pairs += 1;
           this.draw(pid, 1, '漆黑烈焰使');
           const list = this.foe(pid).field.filter(Boolean);
-          if (list.length) this.damageUnit(list[Math.floor(Math.random() * list.length)], 25, { defer: true, source, command: true });
+          if (list.length) this.damageUnit(list[this.rng.int(list.length)], 25, { defer: true, source, command: true });
           else this.damagePlayer(otherOf(pid), 1, source);
         }
       }
