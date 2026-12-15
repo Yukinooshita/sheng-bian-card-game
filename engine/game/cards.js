@@ -52,7 +52,7 @@ module.exports = {
           this.log(`${p.name} 牌库与弃牌区均为空，无牌可抽。`);
           break;
         }
-        p.deck = shuffle(p.discard.slice());
+        p.deck = shuffle(p.discard.slice(), this.rng);
         p.discard = [];
         this.log(`${p.name} 的弃牌区洗回牌库。`);
         p.field.forEach((u) => { if (u) this.fire(u, 'onShuffle', {}); });
@@ -133,7 +133,7 @@ module.exports = {
     } else {
       const pool = p.hand.map((c, i) => i);
       idxs = [];
-      for (let k = 0; k < n; k++) idxs.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      for (let k = 0; k < n; k++) idxs.push(pool.splice(this.rng.int(pool.length), 1)[0]);
     }
     idxs.sort((a, b) => b - a);
     const gone = [];
@@ -188,7 +188,7 @@ module.exports = {
       this.pushPending(pid, { kind: 'allyDamage', value: Number(value) || 0, reason: reason || '己方单位受到伤害' });
       return;
     }
-    const one = list[Math.floor(Math.random() * list.length)];
+    const one = list[this.rng.int(list.length)];
     this.damageUnit(one, value, { defer: true });
     this.sweepDead();
   }

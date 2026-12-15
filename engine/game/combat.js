@@ -253,7 +253,7 @@ module.exports = {
     const foe = this.foe(unit.owner);
     const list = foe.field.filter((u) => u && this.targetable(unit.owner, u));
     if (list.length) {
-      const def = list[Math.floor(Math.random() * list.length)];
+      const def = list[this.rng.int(list.length)];
       this.log(`${unit.name} 立即攻击 ${def.name}（攻 ${unit.atk}）。`);
       this.damageUnit(def, unit.atk, { defer: true, source: unit });
       this.fire(unit, 'onAttack', { attackTarget: def, attackIndex: 1 });

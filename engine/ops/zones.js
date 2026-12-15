@@ -36,7 +36,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const fp = this.foe(pid);
       const list = fp.field.filter(Boolean);
       if (!list.length) { this.log('敌方场上没有单位。'); break; }
-      const one = list[Math.floor(Math.random() * list.length)];
+      const one = list[this.rng.int(list.length)];
       const idx = fp.field.findIndex((u) => u === one);
       one.dur -= 1;
       this.log(`${one.name} 耐久 -1（剩 ${one.dur}）。`);
@@ -62,7 +62,7 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       if (!pool.length) { this.log('没有可以召回的卡牌。'); break; }
       for (let k = 0; k < (e.value || 1) && pool.length; k++) {
-        const pick = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+        const pick = pool.splice(this.rng.int(pool.length), 1)[0];
         const at = zone.indexOf(pick.cid);
         if (at < 0) continue;
         zone.splice(at, 1);
@@ -98,7 +98,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const fp = this.foe(pid);
       for (let k = 0; k < (e.value || 1); k++) {
         if (!fp.hand.length) break;
-        const i = Math.floor(Math.random() * fp.hand.length);
+        const i = this.rng.int(fp.hand.length);
         const card = fp.hand.splice(i, 1)[0];
         fp.grave.push(card.cid);
         this.log(`${fp.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
@@ -116,7 +116,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const fp = this.foe(pid);
       const list = fp.field.filter(Boolean);
       if (!list.length) { this.log('敌方场上没有单位。'); break; }
-      const one = list[Math.floor(Math.random() * list.length)];
+      const one = list[this.rng.int(list.length)];
       const idx = fp.field.findIndex((u) => u === one);
       fp.field[idx] = null;
       fp.hand.push({ cid: one.cardId, uses: 0 });
@@ -151,7 +151,7 @@ module.exports = function (pid, source, e, ctx, t) {
       let lv = 0;
       for (let k = 0; k < (e.value || 2); k++) {
         if (!p.hand.length) break;
-        const i = Math.floor(Math.random() * p.hand.length);
+        const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
         p.exile.push(card.cid);
         lv += CARDS[card.cid].level || 0;

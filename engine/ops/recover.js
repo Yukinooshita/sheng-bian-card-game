@@ -21,7 +21,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 弃牌区洗回牌库，抽 N 张，并让来源获得幻象（女主 / 沙耶）
     case 'shuffleDiscardDraw': {
       const p = this.me(pid);
-      p.deck = shuffle(p.deck.concat(p.discard));
+      p.deck = shuffle(p.deck.concat(p.discard), this.rng);
       p.discard = [];
       this.log(`${p.name} 把弃牌区洗回牌库。`);
       this.draw(pid, e.value || 4, '效果');
@@ -55,7 +55,7 @@ module.exports = function (pid, source, e, ctx, t) {
       for (let k = 0; k < (e.value || 1); k++) {
         const pool = (e.cids || []).filter((cid) => zone.indexOf(cid) >= 0);
         if (!pool.length) { this.log('没有可以召回的指定卡。'); break; }
-        const cid = pool[Math.floor(Math.random() * pool.length)];
+        const cid = pool[this.rng.int(pool.length)];
         zone.splice(zone.indexOf(cid), 1);
         p.hand.push({ cid, uses: 0 });
         this.log(`${p.name} 召回 ${CARDS[cid].name}。`);
@@ -79,7 +79,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'destroyOwnOther': {
       const list = t.units.length ? t.units : me.field.filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以消灭的己方单位。'); break; }
-      const pick = list[Math.floor(Math.random() * list.length)];
+      const pick = list[this.rng.int(list.length)];
       this.log(`${pick.name} 被消灭（作为代价）。`);
       this.killUnit(pick, true);
       break;
@@ -103,7 +103,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const pool = me.field.filter((u) => u && u !== source && CARDS[u.cardId] && CARDS[u.cardId].effects && CARDS[u.cardId].effects.onDeploy);
       const list = pool.length ? pool : me.field.filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以触发效果的己方单位。'); break; }
-      const pick = list[Math.floor(Math.random() * list.length)];
+      const pick = list[this.rng.int(list.length)];
       this.log(`立即触发 ${pick.name} 的部署效果。`);
       this.fire(pick, 'onDeploy', {});
       if (e.attack) this.forceAttack(pick);
@@ -143,7 +143,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'stunLowerEnemy': {
       const list = this.foe(pid).field.filter((u) => u && u.level < (source ? source.level : 99));
       if (!list.length) { this.log('没有等级更低的敌方单位。'); break; }
-      const pick = list[Math.floor(Math.random() * list.length)];
+      const pick = list[this.rng.int(list.length)];
       pick.stunned = true;
       pick.stunTurns = Math.max(pick.stunTurns || 0, e.value || 1);
       this.log(`${pick.name} 被眩晕。`);
@@ -153,7 +153,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'suppressHigherEnemy': {
       const list = this.foe(pid).field.filter((u) => u && u.level > (source ? source.level : 0) && !(u.kw && u.kw.unsuppressible));
       if (!list.length) { this.log('没有等级更高的敌方单位。'); break; }
-      const pick = list[Math.floor(Math.random() * list.length)];
+      const pick = list[this.rng.int(list.length)];
       pick.suppress = Math.min(2, (pick.suppress || 0) + (e.value || 1));
       pick.suppressTurns = 1;
       this.log(`${pick.name} 被压制 ${pick.suppress} 层。`);

@@ -30,7 +30,7 @@ module.exports = function (pid, source, e, ctx, t) {
         const qp = this.me(q);
         for (let k = 0; k < n; k++) {
           if (!qp.hand.length) break;
-          const i = Math.floor(Math.random() * qp.hand.length);
+          const i = this.rng.int(qp.hand.length);
           const card = qp.hand.splice(i, 1)[0];
           qp.grave.push(card.cid);
           this.fireCard(q, card.cid, 'onGrave');
@@ -63,7 +63,7 @@ module.exports = function (pid, source, e, ctx, t) {
         return p.hand.filter((h) => h.cid === cid).length < e.cap;
       });
       if (!pool.length) { this.log('没有可加入手牌的卡。'); break; }
-      const cid = pool[Math.floor(Math.random() * pool.length)];
+      const cid = pool[this.rng.int(pool.length)];
       p.hand.push({ cid, uses: 0 });
       this.log(`${p.name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
       break;
@@ -77,7 +77,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!pool.length) { this.log('阵亡区没有单位。'); break; }
       let n = 0;
       for (let k = 0; k < (e.value || 2) && pool.length; k++) {
-        const cid = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+        const cid = pool.splice(this.rng.int(pool.length), 1)[0];
         const gi = p.grave.indexOf(cid);
         if (gi < 0) continue;
         p.grave.splice(gi, 1);
@@ -99,7 +99,7 @@ module.exports = function (pid, source, e, ctx, t) {
         this.discardRandom(otherOf(pid), e.value || 1);
         break;
       }
-      const one = list[Math.floor(Math.random() * list.length)];
+      const one = list[this.rng.int(list.length)];
       one.suppress = Math.min(2, (one.suppress || 0) + 1);
       one.suppressTurns = 1;
       this.log(`${one.name} 被遏制 ${one.suppress} 层。`);
@@ -168,7 +168,7 @@ module.exports = function (pid, source, e, ctx, t) {
         for (let k = 0; k < n; k++) {
           const list = qp.field.filter(Boolean);
           if (list.length) {
-            const one = list[Math.floor(Math.random() * list.length)];
+            const one = list[this.rng.int(list.length)];
             this.damageUnit(one, e.value || 20, { defer: true });
           } else {
             this.damagePlayer(q, 1, source);

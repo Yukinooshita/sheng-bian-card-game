@@ -18,6 +18,9 @@ jobs:
       - name: 架构守卫（op 都有实现 / 单文件不超 400 行）
         run: node test/arch.js
 
+      - name: 可复现性（同种子同指纹 / 失败回滚不消耗随机数）
+        run: node test/deterministic.js
+
       - name: 规则断言（基础）
         run: node test/rules.js
 

@@ -29,7 +29,9 @@ module.exports = {
       soleAll: this.soleAll,
       soleAllUntil: this.soleAllUntil,
       logs: this.logs.length,
-      deckIds: this.deckIds || null
+      deckIds: this.deckIds || null,
+      seed: this.seed,
+      rngState: this.rng.state()
     });
   },
 
@@ -46,5 +48,20 @@ module.exports = {
     this.soleAll = s.soleAll;
     this.soleAllUntil = s.soleAllUntil;
     this.logs = this.logs.slice(0, s.logs);
+    // 随机状态必须一起回滚，否则失败的行动已经消耗掉随机数，后续结算就和没点过一样对不上
+    if (s.rngState != null) this.rng.restore(s.rngState);
+  },
+
+
+  /* 状态指纹：同种子 + 同动作序列必须得到同一个值。
+     sim 用它判断“这一局重放后是不是真的走了一样的路”，回放/悔棋也靠它比对。 */
+  fingerprint() {
+    const text = this.snapshot();
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8);
   }
 };
