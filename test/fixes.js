@@ -181,4 +181,42 @@ function giveHand(g, pid, cid) {
   delete DB.cards[cid];
 }
 
+/* 8. 带“装备”的单位仍然是正常单位：能部署、能升变（海贼王「新人」卡死回归） */
+{
+  const g = fresh();
+  const p = g.me('P1');
+  p.ap = 3;
+  const i = giveHand(g, 'P1', 'u_op_1'); // 新人：Ⅰ 级 + 装备
+  const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
+  ok(r.ok, '带装备的新人也应该能直接部署：' + r.error);
+  const u = p.field[0];
+  ok(u && u.cardId === 'u_op_1', '新人上场');
+  ok(u.atk === 15 && u.hpMax === 15, '新人是 15/15，实际 ' + u.atk + '/' + u.hpMax);
+}
+
+{
+  const g = fresh();
+  const p = g.me('P1');
+  const host = put(g, 'P1', 'x_keion_5', 0); // Ⅴ 级宿主
+  p.ap = 3;
+  const i = giveHand(g, 'P1', 'u_op_1');
+  const atk0 = host.atk;
+  const hp0 = host.hpMax;
+  const r = g.action('P1', { type: 'equip', hand: i, uid: host.uid });
+  ok(r.ok, '新人也能当装备挂上去：' + r.error);
+  ok(host.atk === atk0 + 15 && host.hpMax === hp0 + 15, '装备后 +15/+15，实际 ' + (host.atk - atk0) + '/' + (host.hpMax - hp0));
+  ok(p.field.filter(Boolean).length === 1, '装备不占部署槽，场上仍只有 1 个单位');
+}
+
+{
+  const g = fresh();
+  const p = g.me('P1');
+  put(g, 'P1', 'u_yan_1', 0);
+  p.ap = 3;
+  const i = giveHand(g, 'P1', 'x_littlebusters_2'); // 黄毛：Ⅱ 级 + 装备
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [p.field[0].uid] });
+  ok(r.ok, '带装备的 Ⅱ 级单位也应该能升变上场：' + r.error);
+  ok(p.field.some((u) => u && u.cardId === 'x_littlebusters_2'), '黄毛上场');
+}
+
 console.log(`✅ 反馈修复断言全部通过（${pass} 条）`);

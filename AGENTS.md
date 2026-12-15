@@ -117,7 +117,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 | 给实验卡接机制 | 先在 `engine/ops/` 对应主题文件补新 op（或 `engine/game/effects.js` 补触发钩子）（`onTurnEnd`、`onDamaged`、`onKill`、`onDiscard`、`onExile` 都已就位）→ 在 `engine/wiring/<卡组id>.js` 里按 cid 写 effects/aura/kw → 把卡组 id 加进 `readyDecks`、`deckParts` 写清哪些机制生效 → `test/mechanics.js` 补断言 |
 | 加一个关键词机制 | 在 `engine/game/` 里找到现有 `kw.` 用法加结算分支→ `cards.js` 的 `KW_TEXT` 与 `KW_DESC` 各加一条（`KW_DESC` 是给「卡牌详情 / 卡组说明」看的释义，漏了界面会出现"（还没写释义）"）→ `rules_new.js` 补断言 |
 | 调平衡 | 先跑 `sim.js` 收集胜率，再改 `cards.js` 数值，再跑对比；**数值变更需人工确认** |
-| 改界面 | `public/` 三个文件；改完跑 `test/cdp.js` 出图对比 |
+| 改界面 | `public/` 三个文件；改完跑 `test/cdp.js` 出图对比。**注意：一张牌可能有多条用法**（`kw.equip` 的单位同时能部署/升变），`onHandClick` 里不能按关键词提前 `return` 把另一条路堵死——历史上就是这里把海贼王整队卡死（2026-12-15 修复，`fixes.js` 第 8 组断言守着） |
 | 加联机功能 | `server.js`（房间/座位/广播）+ `public/app.js`（前端）+ `test/net.js`（断言） |
 
 ## 10. 提需求给 AI 时的推荐句式

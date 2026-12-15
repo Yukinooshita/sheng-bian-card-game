@@ -1,6 +1,6 @@
 {
   "name": "sheng-bian-card-game",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "description": "升变卡牌：零依赖、服务端权威的 1v1 联机卡牌原型（含机器人自测与观战）",
   "main": "server.js",

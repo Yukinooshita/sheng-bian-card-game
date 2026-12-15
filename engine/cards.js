@@ -94,7 +94,7 @@ const KW_DESC = {
   double: '一回合可以攻击两次',
   immuneCmd: '不会被敌方指令选为目标',
   unsuppressible: '不会被压制',
-  equip: '作为装备挂到己方单位上，不占部署槽；等级要求见卡面'
+  equip: '也能当装备挂到等级更高的己方单位身上（不占部署槽）；不装备时它就是普通单位，照常部署 / 升变'
 };
 
 const cards = {

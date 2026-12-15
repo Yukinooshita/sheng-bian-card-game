@@ -68,10 +68,15 @@
     return 'none';
   }
 
+  // 只把“给玩家看的”关键词摆出来；equipMinLevel / attachBonus 这种配置项不往卡面上写
+  function playerKws(kw) {
+    return Object.keys(kw || {}).filter((k) => !!S.kwText[k]);
+  }
+
   function kwChips(kw) {
     const wrap = E('div', 'c-kw');
     if (!kw) return wrap;
-    Object.keys(kw).forEach((k) => {
+    playerKws(kw).forEach((k) => {
       const label = S.kwText[k] || k;
       const val = kw[k];
       const text = typeof val === 'number' ? label + val : label;
@@ -989,7 +994,7 @@
     body.appendChild(head);
 
     const kw = (src.unit ? src.unit.kw : src.cd.kw) || {};
-    const keys = Object.keys(kw);
+    const keys = playerKws(kw);
     if (keys.length) {
       const kwBox = E('div', 'cd-kws');
       keys.forEach((k) => {
@@ -1023,7 +1028,7 @@
     row.appendChild(top);
 
     const kw = d.kw || {};
-    const keys = Object.keys(kw);
+    const keys = playerKws(kw);
     if (keys.length) {
       const kwBox = E('div', 'dr-kw');
       keys.forEach((k) => {
@@ -1179,6 +1184,29 @@
         b.onclick = () => tryDeploy(target);
         bar.appendChild(b);
       }
+      // 双用途单位（新人 / 黄毛 / 紫毛）：放进场之外，还能当装备挂上去
+      if (S.sel && S.sel.type === 'hand') {
+        const hi = S.sel.i;
+        const hc = v.me.hand[hi];
+        const cd = hc ? def(hc.cid) : null;
+        if (cd && cd.kw && cd.kw.equip) {
+          const needLv = cd.kw.equipMinLevel || 2;
+          const host = v.me.field.find((u) => u && u.level >= needLv);
+          const eq = E('button', 'btn small', host ? ('装备到 ' + def(host.cardId).name) : ('装备（需 ' + needLv + ' 级单位）'));
+          eq.title = host
+            ? '把【' + cd.name + '】挂到 ' + def(host.cardId).name + ' 身上（花 ' + (S.cfg.equipCost == null ? 1 : S.cfg.equipCost) + ' 行动点）'
+            : '场上还没有 ' + needLv + ' 级及以上的己方单位';
+          eq.disabled = !host;
+          eq.onclick = () => {
+            if (!host) { toast('需要先有一个 ' + needLv + ' 级及以上的己方单位才能装备', true); return; }
+            S.cmd = null; S.mats = [];
+            S.sel = { type: 'equip', i: hi };
+            renderTable();
+            toast('点一个 ' + needLv + ' 级及以上的己方单位，把【' + cd.name + '】装备上去');
+          };
+          bar.appendChild(eq);
+        }
+      }
       if (S.sel && S.sel.type === 'cmd' && !S.cmd && v.me.hand && v.me.hand[S.sel.i]) {
         const cd = def(v.me.hand[S.sel.i].cid);
         const ci = S.sel.i;
@@ -1267,14 +1295,18 @@
     } else if (S.sel && S.sel.type === 'hand') {
       const card = handCard();
       if (!card) { hint = ''; }
-      else if (handDeployMode()) hint = '点击一个空部署槽，把【' + def(card.cid).name + '】放上去。';
-      else {
+      else if (handDeployMode()) {
+        const dc = def(card.cid);
+        hint = '点击一个空部署槽，把【' + dc.name + '】放上去。' +
+          (dc.kw && dc.kw.equip ? '也可以点下方「装备到…」挂到 ' + (dc.kw.equipMinLevel || 2) + ' 级及以上的单位身上。' : '');
+      } else {
         const recs = S.cfg.upgradeRecipes[levelOfHand()] || [];
         const recTxt = recs.map((r) => Object.keys(r).map((lv) => ROMAN[Number(lv)] + '×' + r[lv]).join('')).join(' 或 ');
         const ok = matchRecipe(levelOfHand(), selectedMats());
         hint = '升变【' + def(card.cid).name + '】需要 ' + (recTxt || '无配方') +
           '，已选：' + (selectedMats().map((u) => ROMAN[u.level]).join('+') || '无') +
-          (ok ? '（可以升变，点“确认升变”）' : '');
+          (ok ? '（可以升变，点“确认升变”）' : '') +
+          ((def(card.cid).kw && def(card.cid).kw.equip) ? '　也可以点「装备到…」直接挂到高等级单位身上。' : '');
       }
     } else {
       hint = '你的回合：点手牌部署/升变/用指令，点自己的单位攻击。Esc 或右键取消，Enter 结束回合，数字键 1~9 选牌。';
@@ -1396,18 +1428,9 @@
       return;
     }
 
-    // 装备型单位：选一个 Ⅱ 级及以上的己方单位挂上去
-    if (cd.kw && cd.kw.equip) {
-      if (v.me.ap < (S.cfg.equipCost == null ? 1 : S.cfg.equipCost)) { toast('行动点不够', true); return; }
-      const host = v.me.field.find((u) => u && u.level >= (cd.kw.equipMinLevel || 2));
-      if (!host) { toast('需要先有一个 ' + (cd.kw.equipMinLevel || 2) + ' 级及以上的己方单位才能装备', true); return; }
-      S.cmd = null; S.mats = [];
-      S.sel = { type: 'equip', i };
-      renderTable();
-      toast('点一个 ' + (cd.kw.equipMinLevel || 2) + ' 级及以上的己方单位，把【' + cd.name + '】装备上去');
-      return;
-    }
-
+    // 带“装备”的单位（新人 / 黄毛 / 紫毛）其实是双用途：既能按等级放进场，也能挂到高等级单位身上。
+    // 以前这里直接进装备模式，手上没有 Ⅱ 级单位时就彻底出不去了（海贼王整套卡都卡死在这里）。
+    // 现在统一先选中这张牌，装备走下面的「装备到…」按钮。
     if (cd.level === 1) {
       if (v.me.ap < deployCost(cd)) { toast('行动点不够', true); return; }
       S.cmd = null; S.mats = [];

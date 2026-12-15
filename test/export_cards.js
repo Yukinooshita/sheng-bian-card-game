@@ -8,8 +8,9 @@ const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
 
 function kwText(kw) {
   if (!kw) return '';
-  return Object.keys(kw).map((k) => {
-    const label = KW_TEXT[k] || k;
+  // 只导出给玩家看的关键词；equipMinLevel / attachBonus 这类配置项不写进卡表
+  return Object.keys(kw).filter((k) => !!KW_TEXT[k]).map((k) => {
+    const label = KW_TEXT[k];
     return typeof kw[k] === 'number' ? label + kw[k] : label;
   }).join('、');
 }

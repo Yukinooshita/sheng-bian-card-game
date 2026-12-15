@@ -1,4 +1,4 @@
-# 升变卡牌 · 可联机原型 v0.8.2
+# 升变卡牌 · 可联机原型 v0.8.3
 
 [![tests](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml/badge.svg)](https://github.com/Yukinooshita/sheng-bian-card-game/actions/workflows/test.yml)
 [![release](https://img.shields.io/github/v/release/Yukinooshita/sheng-bian-card-game?label=下载)](https://github.com/Yukinooshita/sheng-bian-card-game/releases)
@@ -40,7 +40,7 @@
 
 ### 方式一：下载整合包（Windows，最省事）
 
-到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.8.2-win-x64.zip`（已内置 Node 运行时，解压即玩）：
+到 [**Releases**](https://github.com/Yukinooshita/sheng-bian-card-game/releases) 下载 `sheng-bian-v0.8.3-win-x64.zip`（已内置 Node 运行时，解压即玩）：
 
 1. 解压到任意位置（别只解压到 C 盘根目录）。
 2. 双击 **`启动游戏.bat`**，窗口里会打印本机与局域网网址。
@@ -179,7 +179,8 @@ node server.js 8080      # 或 npm start
 │  ├─ rules_new.js       新卡组/新机制 44 条断言
 │  ├─ mechanics.js       27 套卡组机制 168 条断言（四批）
 │  ├─ arch.js            架构守卫：op 全部有实现、单文件不超 400 行
-│  ├─ fixes.js           反馈修复断言 26 条（指令回滚 / 升变免费 / 可选弃牌）
+│  ├─ fixes.js           反馈修复断言 34 条（指令回滚 / 升变免费 / 可选弃牌 / 装备型单位）
+
 │  ├─ commands_smoke.js  87 张指令卡逐张使用冒烟（+1 张被动卡）
 │  ├─ fuzz.js            随机对局模糊测试（INTERACTIVE=1 可测交互模式）
 │  ├─ storm_deck.js      单个卡组内战压力测试
@@ -284,7 +285,7 @@ node test/arch.js              # 架构守卫：op 都有实现 / 单文件不�
 node test/rules.js             # 41 条基础规则
 node test/rules_new.js         # 44 条新机制
 node test/mechanics.js         # 168 条卡组机制（四批）
-node test/fixes.js             # 26 条修复断言（含：指令失败不扣行动点）
+node test/fixes.js             # 34 条修复断言（含：指令失败不扣行动点）
 node test/commands_smoke.js    # 87 张指令卡逐张使用不报错
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
 node test/net.js               # 建房→加入→开局→部署→拒绝非法攻击→重连→观战
@@ -295,7 +296,7 @@ Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cd
 
 CI：每次 push / PR 都会在 GitHub Actions 里跑 arch / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo（`.github/workflows/test.yml`）。
 
-当前状态：`57 项架构检查 + 41 + 44 + 168 + 26 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`57 项架构检查 + 41 + 44 + 168 + 34 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 

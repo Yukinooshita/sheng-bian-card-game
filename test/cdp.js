@@ -556,6 +556,38 @@ async function main() {
     if (playInfo.chip.indexOf('你的回合') < 0) throw new Error('单机进入对局后应显示“你的回合”，实际 ' + playInfo.chip);
     await shot3('shot_solo_play.png');
 
+    // 回归（2026-12-15 反馈）：带“装备”的单位（海贼王「新人」）必须也能放进场，
+    // 以前点这张牌只会进装备模式，手上没有 Ⅱ 级单位时整局都出不了牌。
+    const opOldCid = await eval3(`(function(){
+      const d=window.__sbDebug; if(!d||!d.S.view) return '';
+      const hand=d.S.view.me.hand; if(!hand||!hand[0]) return '';
+      const old=hand[0].cid; hand[0]={cid:'u_op_1'};
+      if(d.S.view.me.ap<1) d.S.view.me.ap=3;
+      d.renderTable(); return old;
+    })()`);
+    await sleep(300);
+    await eval3(`(function(){ const c=document.querySelectorAll('#myHand .card'); if(c[0]) c[0].click(); })()`);
+    await sleep(350);
+    const opBar = JSON.parse(await eval3(`(function(){
+      const btns=[...document.querySelectorAll('#midActions .btn')].map(b=>({t:b.textContent,dis:!!b.disabled}));
+      return JSON.stringify({btns:btns, hint:document.getElementById('hintBar').textContent});
+    })()`));
+    console.log('装备型单位选中后', opBar);
+    const opDeploy = opBar.btns.find((b) => b.t.indexOf('放到空槽') >= 0);
+    if (!opDeploy) throw new Error('带装备的单位选中后没有“放到空槽”按钮（海贼王出不了解）');
+    if (opDeploy.dis) throw new Error('带装备的单位“放到空槽”按钮不应禁用');
+    const opEquip = opBar.btns.find((b) => b.t.indexOf('装备') >= 0);
+    if (!opEquip) throw new Error('带装备的单位选中后没有“装备”按钮');
+    if (opBar.hint.indexOf('装备') < 0) throw new Error('提示里没说明装备这条路：' + opBar.hint);
+    await shot3('shot_hybrid_unit.png');
+    if (opOldCid) {
+      await eval3(`(function(){
+        const d=window.__sbDebug; d.S.sel=null; d.S.mats=[]; d.S.cmd=null;
+        d.S.view.me.hand[0]={cid:'${opOldCid}'}; d.renderTable();
+      })()`);
+      await sleep(200);
+    }
+
     // 弃牌选择面板（用调试入口注入一个“要弃 1 张”的选择）
     await eval3(`(function(){
       const d = window.__sbDebug;
