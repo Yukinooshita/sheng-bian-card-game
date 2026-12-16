@@ -24,8 +24,15 @@ module.exports = {
     const free = !!(def.kw && def.kw.freeSlot) || !!(p.limitBreak && p.limitBreak.turns > 0);
     const isDev = !!(def.kw && def.kw.device);
     // “可以直接部署”：不要求升变材料（和）；空场时也能出，避免手里只有 Ⅱ 级牌就动不了
-    const directTop = !!(def.kw && def.kw.directDeploy);
-    if (def.level !== 1 && !directTop && !free && !isDev) fail('只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
+    // “唯一时可直出”：只有己方场上没有其它单位（或被视为唯一）时才成立（山田凉）
+    const soleNow = this.soleAll || p.field.filter(Boolean).length === 0;
+    const directTop = !!(def.kw && def.kw.directDeploy)
+      || (!!(def.kw && def.kw.directDeployIfSole) && soleNow);
+    if (def.level !== 1 && !directTop && !free && !isDev) {
+      fail(def.kw && def.kw.directDeployIfSole
+        ? `${def.name} 只有在己方场上没有其它单位时才能直接部署，否则请用升变`
+        : '只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
+    }
     if (def.level !== 1 && isDev) fail('装置不能直接部署，请用升变把它放上场');
     if (isDev) {
       // 装置不占部署槽

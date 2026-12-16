@@ -282,9 +282,9 @@ module.exports = {
     switch (a.scope) {
       case 'self':
         return [src];
-      // 唯一单位：己方场上只剩它自己
+      // 唯一单位：己方场上只剩它自己（下北泽的暑假会让全场都算唯一）
       case 'selfIfSole':
-        return all.length === 1 ? [src] : [];
+        return this.isSoleOnField(src) ? [src] : [];
       // 自己是己方唯一最高等级（没有任何同级或更高的自己人）：和
       case 'selfIfSoleHighest':
         return all.every((u) => u === src || u.level < src.level) ? [src] : [];

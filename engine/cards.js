@@ -72,7 +72,8 @@ const KW_TEXT = {
   double: '连击',
   immuneCmd: '不受指令',
   unsuppressible: '不可压制',
-  equip: '装备'
+  equip: '装备',
+  directDeployIfSole: '可直接部署'
 };
 
 /**
@@ -94,7 +95,8 @@ const KW_DESC = {
   double: '一回合可以攻击两次',
   immuneCmd: '不会被敌方指令选为目标',
   unsuppressible: '不会被压制',
-  equip: '也能当装备挂到等级更高的己方单位身上（不占部署槽）；不装备时它就是普通单位，照常部署 / 升变'
+  equip: '也能当装备挂到等级更高的己方单位身上（不占部署槽）；不装备时它就是普通单位，照常部署 / 升变',
+  directDeployIfSole: '己方场上没有其它单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点'
 };
 
 const cards = {
@@ -389,9 +391,9 @@ const cards = {
   },
   u_boc_2: {
     id: 'u_boc_2', name: '山田凉', type: 'unit', level: 2,
-    atk: 15, hp: 25, dur: 3,
-    aura: [{ scope: 'selfIfSole', atk: 5, hp: 5 }],
-    text: '若是己方唯一单位：+5/+5。'
+    atk: 15, hp: 25, dur: 3, kw: { directDeployIfSole: true },
+    aura: [{ scope: 'selfIfSole', atk: 15, hp: 15 }],
+    text: '若是己方唯一单位：+15/+15，可直接部署。'
   },
   u_boc_3: {
     id: 'u_boc_3', name: '广井菊里', type: 'unit', level: 2,

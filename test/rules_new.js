@@ -92,10 +92,43 @@ console.log('— 相邻光环 —');
 console.log('— 唯一单位 —');
 {
   const g = fresh();
-  const b = put(g, 'P1', 'u_boc_2', 0); // 山田凉 Ⅱ 15/25，唯一时 +5/+5
-  ok(b.atk === 20 && b.hpMax === 30, '唯一单位应 15/25 → 20/30，实际 ' + b.atk + '/' + b.hpMax);
+  const b = put(g, 'P1', 'u_boc_2', 0); // 山田凉 Ⅱ 15/25，唯一时 +15/+15
+  ok(b.atk === 30 && b.hpMax === 40, '唯一单位应 15/25 → 30/40，实际 ' + b.atk + '/' + b.hpMax);
   put(g, 'P1', 'u_yan_1', 1);
   ok(b.atk === 15 && b.hpMax === 25, '不再是唯一单位，应回到 15/25，实际 ' + b.atk + '/' + b.hpMax);
+}
+
+console.log('— 山田凉：唯一时可直出 —');
+{
+  const g = fresh();
+  g.me('P1').ap = 5;
+  const i = giveHand(g, 'P1', 'u_boc_2');
+  const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
+  ok(r.ok, '己方场上没有其它单位时，山田凉应能直接部署，实际 ' + (r.error || 'ok'));
+  ok(g.me('P1').ap === 4, '直接部署应消耗 1 点行动点，实际剩 ' + g.me('P1').ap);
+  const u = g.me('P1').field[0];
+  ok(u && u.cardId === 'u_boc_2', '山田凉应落在第 1 个部署槽');
+  ok(u.atk === 30 && u.hpMax === 40, '直出后是唯一单位，应 30/40，实际 ' + u.atk + '/' + u.hpMax);
+}
+{
+  const g = fresh();
+  g.me('P1').ap = 5;
+  put(g, 'P1', 'u_yan_1', 0);
+  const i = giveHand(g, 'P1', 'u_boc_2');
+  const r = g.action('P1', { type: 'deploy', hand: i, slot: 1 });
+  ok(!r.ok, '己方场上已有其它单位时，山田凉不能直接部署');
+  ok(g.me('P1').ap === 5, '被拒绝时不应扣行动点，实际剩 ' + g.me('P1').ap);
+}
+{
+  const g = fresh();
+  g.me('P1').ap = 5;
+  put(g, 'P1', 'u_yan_1', 0);
+  g.soleAll = true; // 下北泽的暑假：所有单位视为唯一单位
+  const i = giveHand(g, 'P1', 'u_boc_2');
+  const r = g.action('P1', { type: 'deploy', hand: i, slot: 1 });
+  ok(r.ok, '「所有单位视为唯一」时，山田凉也应能直接部署，实际 ' + (r.error || 'ok'));
+  const u = g.me('P1').field[1];
+  ok(u.atk === 30 && u.hpMax === 40, '视为唯一时也应吃 +15/+15，实际 ' + u.atk + '/' + u.hpMax);
 }
 
 console.log('— 压制 —');

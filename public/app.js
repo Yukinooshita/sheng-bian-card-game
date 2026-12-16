@@ -689,6 +689,12 @@
     return def(card.cid).level || 1;
   }
 
+  // 己方场上是不是“唯一单位”状态（下北泽的暑假会让全场都算唯一）
+  function soleOnField() {
+    if (!S.view) return false;
+    return !!S.view.soleAll || !S.view.me.field.some(Boolean);
+  }
+
   // 当前选中的手牌能不能直接“放到空槽”（Ⅰ 级 / 不占槽 / 卡面写明可直接部署）
   function handDeployMode() {
     if (!S.sel || S.sel.type !== 'hand' || !S.view) return false;
@@ -699,6 +705,7 @@
     if (cd.level === 1) return true;
     if (cd.kw && cd.kw.freeSlot) return true;
     if (cd.kw && cd.kw.directDeploy) return true;
+    if (cd.kw && cd.kw.directDeployIfSole) return soleOnField();
     return false;
   }
 
@@ -739,6 +746,7 @@
     const lv = cd.level || 1;
     if (lv === 1 || (cd.kw && cd.kw.freeSlot)) return ap >= deployCost(cd);
     if (cd.kw && cd.kw.directDeploy) return ap >= deployCost(cd);
+    if (cd.kw && cd.kw.directDeployIfSole) return soleOnField() && ap >= deployCost(cd);
     return ap >= (S.cfg.upgradeCost || 0) && recipeReady(cd);
   }
 
@@ -942,6 +950,12 @@
       return v.me.ap < cost
         ? ('可直接部署，但行动点不够（需要 ' + cost + '，现在 ' + v.me.ap + '）。')
         : ('可直接部署（消耗 ' + cost + ' 行动点）：点一个空部署槽；也可以拿 Ⅰ 级单位升变。');
+    }
+    if (cd.kw && cd.kw.directDeployIfSole && soleOnField()) {
+      const cost = deployCost(cd);
+      return v.me.ap < cost
+        ? ('可直接部署，但行动点不够（需要 ' + cost + '，现在 ' + v.me.ap + '）。')
+        : ('己方唯一单位：可直接部署（消耗 ' + cost + ' 行动点），点一个空部署槽；也可以拿 Ⅰ 级单位升变。');
     }
     const recs = (S.cfg.upgradeRecipes || {})[cd.level] || [];
     const recTxt = recs.map((r) => Object.keys(r).map((lv) => ROMAN[Number(lv)] + '×' + r[lv]).join('+')).join(' 或 ');
