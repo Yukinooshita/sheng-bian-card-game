@@ -358,7 +358,49 @@ html, body {
   width: 100%;
   scrollbar-width: thin;
 }
-.hand .card { flex: 0 0 var(--card-w); }
+.hand .card {
+  flex: 0 0 var(--card-w);
+  transition: box-shadow .14s, opacity .14s, border-color .14s;
+}
+/* 手牌堆叠：后一张压住前一张左侧，只露出左上角等级（指令牌为费用圆标）。
+   点开的牌本身不动，只把紧邻的下一张让出被压住的那部分，右侧整块右移、0 间隙。 */
+.hand.stacked { gap: 0; }
+.hand.stacked .card { margin-left: calc(var(--card-w) * -0.6); box-shadow: -8px 0 14px rgba(0, 0, 0, .45); }
+.hand.stacked .card:first-child { margin-left: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
+.hand.stacked .card.open + .card { margin-left: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
+.hand.stacked .card.open { z-index: 2; }
+/* 手牌里悬停不位移，也不弹描述：只把右侧推开让出牌面 */
+.hand .card:hover { transform: none; }
+/* 堆叠时被压住的牌只留等级：牌面内容先藏起来，最后一张 / 点开的 / 悬停的那张再显出来 */
+.hand.stacked .card .c-name,
+.hand.stacked .card .c-kw,
+.hand.stacked .card .c-text,
+.hand.stacked .card .c-stats,
+.hand.stacked .card .hb-buff { visibility: hidden; }
+.hand.stacked .card:last-child .c-name,
+.hand.stacked .card:last-child .c-kw,
+.hand.stacked .card:last-child .c-text,
+.hand.stacked .card:last-child .c-stats,
+.hand.stacked .card:last-child .hb-buff,
+.hand.stacked .card.open .c-name,
+.hand.stacked .card.open .c-kw,
+.hand.stacked .card.open .c-text,
+.hand.stacked .card.open .c-stats,
+.hand.stacked .card.open .hb-buff { visibility: visible; }
+@media (hover: hover) and (pointer: fine) {
+  .hand.stacked .card:hover + .card { margin-left: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
+  .hand.stacked .card:hover .c-name,
+  .hand.stacked .card:hover .c-kw,
+  .hand.stacked .card:hover .c-text,
+  .hand.stacked .card:hover .c-stats,
+  .hand.stacked .card:hover .hb-buff { visibility: visible; }
+}
+/* 选中：只上移 8px，不加描边和发光 */
+.hand .card.selected {
+  transform: translateY(-8px);
+  border-color: rgba(255, 255, 255, .16);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+}
 .hand:empty::after {
   content: "手牌为空";
   color: var(--muted); font-size: 12px; padding: 12px;

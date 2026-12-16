@@ -35,10 +35,14 @@
     logSeen: 0,
     handSort: 0,      // 0 原序 / 1 按等级 / 2 按费用
     handOrder: [],    // 手牌当前显示顺序（原手牌下标）
+    handPeek: null,   // 只推开、不选中的临时查看（选择已满 / 行动点不够）
+    handView: null,   // 只查看、不操作的手牌下标（对手回合等）
+    handFocus: null,  // 需要滚进视野并显示详情的手牌下标
     endArmed: 0,      // 结束回合的二次确认（记回合号）
     prev: null,       // 上一帧快照，用来飘伤害数字
     seenTurn: 0,
     pickSel: new Set(), // 正在挑选的弃牌（手牌下标）
+    pickOrder: [],      // 弃牌挑选顺序（决定详情条显示哪张）
     pickKey: ''        // 当前选择项的指纹，换了一项就清空选择
   };
 
@@ -91,6 +95,7 @@
     const c = E('div', 'card f-' + factionOf(cardDef.id));
     if (cardDef.type === 'command') c.classList.add('cmd');
     if (extra && extra.selected) c.classList.add('selected');
+    if (extra && extra.open) c.classList.add('open');
     if (extra && extra.dim) c.classList.add('dim');
     if (extra && extra.targetable) c.classList.add('targetable');
 
@@ -775,11 +780,16 @@
     const v = S.view;
     const wrap = $('myHand');
     wrap.innerHTML = '';
+    // 对局中永远堆叠（被压住的牌只露等级）；只有开局换牌阶段整手平铺
+    wrap.classList.toggle('stacked', !v.spectator && v.phase === 'play');
     if (v.spectator) {
       wrap.appendChild(E('div', 'hint spec-note', '观战中：两家手牌都不公开，只能看场上和战报。'));
       return;
     }
     if (!v.me.hand) return;
+
+    const pend = pendingList()[0];
+    const pickMode = !!(pend && pend.kind === 'discard');
 
     const rows = v.me.hand.map((hc, i) => ({ hc, i, cd: def(hc.cid) }));
     if (S.handSort === 1) rows.sort((a, b) => (a.cd.level || 0) - (b.cd.level || 0) || (a.cd.cost || 0) - (b.cd.cost || 0) || a.i - b.i);
@@ -790,11 +800,13 @@
       const extra = {};
       if (S.view.phase === 'mulligan') {
         if (S.mulliganSel.has(i)) extra.dim = true;
-      } else if (S.sel && S.sel.type === 'hand' && S.sel.i === i) {
+      } else if (pickMode && S.pickSel.has(i)) {
         extra.selected = true;
-      } else if (S.sel && S.sel.type === 'cmd' && S.sel.i === i) {
+      } else if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd' || S.sel.type === 'equip') && S.sel.i === i) {
         extra.selected = true;
       }
+      // 点开的牌（选中的 / 只查看的 / 选择已满只推开的）把右侧整块推开，自己完整露出
+      if (extra.selected || S.handView === i || S.handPeek === i) extra.open = true;
       const ready = S.view.phase === 'play' && handReady(cd);
       if (ready) extra.ready = true;
       if (S.view.phase === 'play' && S.view.yourTurn && cd.type === 'command' && !ready) extra.dim = true;
@@ -804,6 +816,13 @@
       card.onclick = () => onHandClick(i);
       wrap.appendChild(card);
     });
+
+    // 刚点开的那张滚进可见范围（窄屏一屏放不下整手牌）
+    if (S.handFocus != null) {
+      const el = wrap.querySelector('.card[data-hand="' + S.handFocus + '"]');
+      S.handFocus = null;
+      if (el && wrap.scrollWidth > wrap.clientWidth) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
 
   /* ---------------- 需要玩家自己选：弃牌 / 扣己方血 ---------------- */
@@ -819,10 +838,10 @@
     if (!wrap) return;
     if (!S.view || S.view.spectator) { wrap.classList.add('hidden'); return; }
     const list = pendingList();
-    if (!list.length) { wrap.classList.add('hidden'); S.pickSel.clear(); S.pickKey = ''; return; }
+    if (!list.length) { wrap.classList.add('hidden'); S.pickSel.clear(); S.pickOrder = []; S.pickKey = ''; return; }
     const item = list[0];
     const key = item.kind + '|' + (item.n || '') + '|' + (item.value || '') + '|' + (item.reason || '') + '|' + S.view.me.hand.length + '|' + S.view.turn;
-    if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); }
+    if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); S.pickOrder = []; }
 
     wrap.classList.remove('hidden');
     $('pickTitle').textContent = item.kind === 'discard' ? '选择要弃掉的牌' : '选择承受伤害的单位';
@@ -845,9 +864,7 @@
         else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
         pill.onclick = (ev) => {
           ev.stopPropagation();
-          if (S.pickSel.has(i)) S.pickSel.delete(i);
-          else if (S.pickSel.size < item.n) S.pickSel.add(i);
-          renderPick();
+          togglePickCard(i, item);
         };
         body.appendChild(pill);
       });
@@ -856,6 +873,7 @@
       btn.onclick = () => {
         const cards = [...S.pickSel];
         S.pickSel.clear();
+        S.pickOrder = [];
         // 先让选中的牌“飞走”，再发请求，避免刚点确认画面就整块刷新
         body.querySelectorAll('.pick-pill.on').forEach((el) => el.classList.add('dropping'));
         btn.disabled = true;
@@ -893,6 +911,12 @@
   function detailSource() {
     if (!S.view) return null;
     const v = S.view;
+    // 弃牌挑选：详情条跟着最后点选的那张走
+    const pend = pendingList()[0];
+    if (pend && pend.kind === 'discard' && S.pickOrder.length && v.me.hand) {
+      const pi = S.pickOrder[S.pickOrder.length - 1];
+      if (v.me.hand[pi]) return { cd: def(v.me.hand[pi].cid), unit: null, mode: 'pick' };
+    }
     if (S.cmd && S.cmd.i != null && v.me.hand && v.me.hand[S.cmd.i]) {
       return { cd: def(v.me.hand[S.cmd.i].cid), unit: null, mode: 'cmd' };
     }
@@ -905,6 +929,10 @@
     if (S.sel && S.sel.type === 'attack') {
       const u = v.me.field.find((x) => x && x.uid === S.sel.uid);
       if (u) return { cd: unitDef(u), unit: u, mode: 'attack' };
+    }
+    // 只是推开查看（对手回合等场景），不产生任何操作
+    if (S.handView != null && v.me.hand && v.me.hand[S.handView]) {
+      return { cd: def(v.me.hand[S.handView].cid), unit: null, mode: 'view' };
     }
     return null;
   }
@@ -926,8 +954,14 @@
     if (src.mode === 'cmd') {
       return '指令目标：点一个' + (S.cmd && S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd && S.cmd.kind === 'unit' ? '场上单位' : '己方单位')) + '。';
     }
+    if (src.mode === 'pick') {
+      return '已选 ' + S.pickSel.size + ' 张：继续点手牌选择，选够后点「确认弃掉」。';
+    }
+    if (src.mode === 'view') {
+      return v.yourTurn ? '现在只是查看牌面：点这张牌可以选中它。' : '现在不是你的回合，只能查看牌面。';
+    }
     if (src.mode === 'cmdsel') {
-      return '已选中：点「打出」或再点一次这张牌确认，Esc 取消。';
+      return '已选中：点中栏的「打出」打出这张指令，Esc 取消。';
     }
     if (src.mode === 'equip') {
       const min = (cd.kw && cd.kw.equipMinLevel) || 2;
@@ -1003,7 +1037,14 @@
     head.appendChild(E('span', 'cd-meta', bits.join(' · ')));
     const close = E('button', 'cd-close', '×');
     close.title = '收起说明';
-    close.onclick = (ev) => { ev.stopPropagation(); S.detailOff = true; renderCardDetail(); };
+    close.onclick = (ev) => {
+      ev.stopPropagation();
+      S.detailOff = true;
+      // 详情条的 × 等于“点其它区域”：收起说明并取消选中、恢复堆叠
+      const cur = pendingList()[0];
+      if (!(cur && cur.kind === 'discard')) clearSel();
+      renderTable();
+    };
     head.appendChild(close);
     body.appendChild(head);
 
@@ -1211,7 +1252,10 @@
             ? '把【' + cd.name + '】挂到 ' + def(host.cardId).name + ' 身上（花 ' + (S.cfg.equipCost == null ? 1 : S.cfg.equipCost) + ' 行动点）'
             : '场上还没有 ' + needLv + ' 级及以上的己方单位';
           eq.disabled = !host;
-          eq.onclick = () => {
+          // 这里要同步 renderTable 重建中栏：按钮随即离开 DOM，若让点击继续冒泡，
+          // 牌桌的“点空白取消”监听器会认不出它来自中栏而清掉刚设好的装备选择。
+          eq.onclick = (ev) => {
+            ev.stopPropagation();
             if (!host) { toast('需要先有一个 ' + needLv + ' 级及以上的己方单位才能装备', true); return; }
             S.cmd = null; S.mats = [];
             S.sel = { type: 'equip', i: hi };
@@ -1225,7 +1269,7 @@
         const cd = def(v.me.hand[S.sel.i].cid);
         const ci = S.sel.i;
         const b = E('button', 'btn primary small', '打出【' + cd.name + '】');
-        b.onclick = () => castCommand(ci);
+        b.onclick = () => playCommand(ci);
         bar.appendChild(b);
       }
       if (S.sel && S.sel.type === 'attack') {
@@ -1242,6 +1286,9 @@
       sortBtn.title = '切换手牌显示顺序（不影响出牌）';
       sortBtn.onclick = () => {
         S.handSort = (S.handSort + 1) % 3;
+        // 顺序一变，按下标记的“点开查看”就对不上了，直接收起
+        S.handPeek = null;
+        S.handView = null;
         renderTable();
         toast('手牌顺序：' + sortNames[S.handSort]);
       };
@@ -1283,7 +1330,7 @@
     const pend = pendingList()[0];
     if (pend) {
       hint = pend.kind === 'discard'
-        ? ('先选 ' + pend.n + ' 张要弃掉的牌（' + (pend.reason || '弃牌') + '），选完点确认。')
+        ? ('先选 ' + pend.n + ' 张要弃掉的牌（' + (pend.reason || '弃牌') + '）：直接点手牌多选，选够后点确认。')
         : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
       $('hintBar').textContent = hint;
       return;
@@ -1295,7 +1342,7 @@
     } else if (v.phase === 'over') {
       hint = S.solo ? '对局结束。点“再来一局”用同样的两边卡组重开。' : '对局结束。';
     } else if (!v.yourTurn) {
-      hint = '等待对手操作…';
+      hint = '等待对手操作…点手牌可以查看牌面。';
     } else if (S.solo && !S.cmd && !S.sel) {
       hint = '现在轮到 ' + v.me.name + '：选一张手牌开始。';
     } else if (S.sel && S.sel.type === 'attachDev') {
@@ -1303,7 +1350,7 @@
     } else if (S.cmd) {
       hint = S.cmd.kind === 'enemyUnit' ? '点击一个敌方单位作为指令目标。' : (S.cmd.kind === 'unit' ? '点击任意一个场上单位作为指令目标。' : '点击一个己方单位作为指令目标。');
     } else if (S.sel && S.sel.type === 'cmd') {
-      hint = '已选中指令：点「打出」或再点一次这张牌确认，Esc 取消。';
+      hint = '已选中指令：点中栏「打出」打出，Esc 取消。';
     } else if (S.sel && S.sel.type === 'attack') {
       hint = '点击敌方单位，或点击对手信息栏直接攻击玩家。';
     } else if (S.sel && S.sel.type === 'hand') {
@@ -1323,7 +1370,7 @@
           ((def(card.cid).kw && def(card.cid).kw.equip) ? '　也可以点「装备到…」直接挂到高等级单位身上。' : '');
       }
     } else {
-      hint = '你的回合：点手牌部署/升变/用指令，点自己的单位攻击。Esc 或右键取消，Enter 结束回合，数字键 1~9 选牌。';
+      hint = '你的回合：点一张手牌选中（一次一张），再按提示操作；Esc 或右键取消，Enter 结束回合，数字键 1~9 选牌。';
     }
     $('hintBar').textContent = hint;
   }
@@ -1363,6 +1410,9 @@
     S.sel = null;
     S.mats = [];
     S.cmd = null;
+    S.handView = null;
+    S.handPeek = null;
+    S.handFocus = null;
   }
 
   function selectedMats() {
@@ -1406,6 +1456,49 @@
     return true;
   }
 
+  /* 这张手牌现在为什么不能选中（能选就返回空串） */
+  function handSelectBlock(cd) {
+    const v = S.view;
+    const ap = v.me.ap;
+    if (cd.type === 'command') {
+      if (ap < (cd.cost || 0)) return '行动点不够（需要 ' + (cd.cost || 0) + '）';
+      if (cd.require && cd.require.ownHasLevelAtLeast &&
+          !v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast)) {
+        return '需要场上有 ' + cd.require.ownHasLevelAtLeast + ' 级及以上的单位';
+      }
+      return '';
+    }
+    const lv = cd.level || 1;
+    const cost = deployCost(cd);
+    const deployPath = lv === 1 || (cd.kw && (cd.kw.freeSlot || cd.kw.directDeploy)) ||
+      (cd.kw && cd.kw.directDeployIfSole && soleOnField());
+    if (deployPath && ap < cost) return '行动点不够（部署需要 ' + cost + '）';
+    return '';
+  }
+
+  /* 效果要求弃牌时：手牌本身支持多选，最多 item.n 张 */
+  function togglePickCard(i, item) {
+    S.detailOff = false;
+    if (S.pickSel.has(i)) {
+      S.pickSel.delete(i);
+      S.pickOrder = S.pickOrder.filter((x) => x !== i);
+    } else if (S.pickSel.size >= item.n) {
+      S.handView = null;
+      S.handPeek = i;
+      S.handFocus = i;
+      renderTable();
+      toast('选择已满：这次要选 ' + item.n + ' 张，先取消一张再点', true);
+      return;
+    } else {
+      S.pickSel.add(i);
+      S.pickOrder.push(i);
+    }
+    S.handView = null;
+    S.handPeek = null;
+    S.handFocus = i;
+    renderTable();
+  }
+
   function onHandClick(i) {
     const v = S.view;
     if (!v) return;
@@ -1416,53 +1509,99 @@
       return;
     }
     if (v.phase !== 'play') return;
-    if (pendingList().length) { toast('先完成上面的选择', true); return; }
-    if (!v.yourTurn) { toast('还没轮到你'); return; }
+
+    // 效果让玩家自己弃牌：这时才允许同时选中多张
+    const pend = pendingList()[0];
+    if (pend) {
+      if (pend.kind !== 'discard') { toast('先完成上面的选择', true); return; }
+      togglePickCard(i, pend);
+      return;
+    }
 
     const hc = v.me.hand[i];
     if (!hc) return;
     const cd = def(hc.cid);
+    const onCard = !!(S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd' || S.sel.type === 'equip') && S.sel.i === i);
 
-    if (cd.type === 'command') {
-      const cost = cd.cost || 0;
-      if (v.me.ap < cost) { toast('行动点不够（需要 ' + cost + '）', true); return; }
-      // 再点一次同一张（无目标指令）= 确认打出，避免单击误放
-      if (S.sel && S.sel.type === 'cmd' && S.sel.i === i && !cd.target) { castCommand(i); return; }
-      S.mats = [];
-      S.sel = { type: 'cmd', i };
-      if (cd.target) {
-        S.cmd = { i, kind: cd.target };
-        renderTable();
-        toast('【' + cd.name + '】请点一个' + (cd.target === 'enemyUnit' ? '敌方单位' : (cd.target === 'unit' ? '场上单位' : '己方单位')) + '作为目标');
-      } else {
-        S.cmd = null;
-        renderTable();
-        toast('已选中【' + cd.name + '】：点「打出」或再点一次这张牌确认');
-      }
+    S.detailOff = false;
+
+    // 再点一次同一张 = 取消选中，手牌回到堆叠
+    if (onCard) {
+      S.sel = null; S.mats = []; S.cmd = null;
+      S.handView = null; S.handPeek = null;
+      renderTable();
       return;
     }
 
-    // 带“装备”的单位（新人 / 黄毛 / 紫毛）其实是双用途：既能按等级放进场，也能挂到高等级单位身上。
-    // 以前这里直接进装备模式，手上没有 Ⅱ 级单位时就彻底出不去了（海贼王整套卡都卡死在这里）。
-    // 现在统一先选中这张牌，装备走下面的「装备到…」按钮。
-    if (cd.level === 1) {
-      if (v.me.ap < deployCost(cd)) { toast('行动点不够', true); return; }
-      S.cmd = null; S.mats = [];
-      S.sel = { type: 'hand', i };
+    // 基础操作一次只能选一张：已经有选中时，只把这张推开看清，不改选择
+    if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd' || S.sel.type === 'equip')) {
+      S.handView = null;
+      S.handPeek = i;
+      S.handFocus = i;
       renderTable();
-    } else {
-      S.cmd = null;
-      S.sel = { type: 'hand', i };
-      S.mats = [];
-      renderTable();
-      // 升变配方已经显示在手牌上方的说明和底部提示里，不再弹 toast 挡住牌桌
+      toast('选择已满（一次只能选一张）：先取消已选的那张', true);
+      return;
     }
+
+    // 对手回合：只推开看清牌面，不产生任何操作（再点一次收起）
+    if (!v.yourTurn) {
+      if (S.handView === i) { S.handView = null; S.handPeek = null; renderTable(); return; }
+      S.sel = null; S.mats = []; S.cmd = null;
+      S.handView = i;
+      S.handPeek = null;
+      S.handFocus = i;
+      renderTable();
+      return;
+    }
+
+    const why = handSelectBlock(cd);
+    if (why) {
+      S.handView = null;
+      S.handPeek = i;
+      S.handFocus = i;
+      renderTable();
+      toast('【' + cd.name + '】' + why, true);
+      return;
+    }
+
+    S.handView = null;
+    S.handPeek = null;
+    S.handFocus = i;
+    S.mats = [];
+    if (cd.type === 'command') {
+      // 指令牌：先选中，再按中栏「打出」；要选目标的，按下后才进入选目标
+      S.cmd = null;
+      S.sel = { type: 'cmd', i };
+      renderTable();
+      toast('已选中【' + cd.name + '】：点中栏「打出」打出，Esc 取消');
+      return;
+    }
+    // 单位牌：选中后按提示部署 / 升变 / 装备
+    S.cmd = null;
+    S.sel = { type: 'hand', i };
+    renderTable();
   }
 
   function castCommand(i) {
     S.cmd = null;
     clearSel();
     send({ t: 'action', action: { type: 'command', hand: i } });
+  }
+
+  /* 中栏「打出」：无目标的直接打出；要选目标的，按下后才进入选目标 */
+  function playCommand(i) {
+    const v = S.view;
+    const hc = v && v.me.hand ? v.me.hand[i] : null;
+    if (!hc) return;
+    const cd = def(hc.cid);
+    if (cd.target) {
+      S.cmd = { i, kind: cd.target };
+      renderTable();
+      toast('【' + cd.name + '】请点一个' +
+        (cd.target === 'enemyUnit' ? '敌方单位' : (cd.target === 'unit' ? '场上单位' : '己方单位')) + '作为目标');
+      return;
+    }
+    castCommand(i);
   }
 
   function tryDeploy(slot) {
@@ -1517,6 +1656,7 @@
       return;
     }
     S.cmd = null; S.mats = [];
+    S.handView = null; S.handPeek = null;
     S.sel = { type: 'attack', uid };
     renderTable();
   }
@@ -1718,7 +1858,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!$('overlay').classList.contains('hidden') && S.overlayMode !== 'over') closeOverlay();
-      else if (S.sel || S.cmd) { clearSel(); if (S.view) renderTable(); }
+      else if (S.sel || S.cmd || S.handView != null || S.handPeek != null) { clearSel(); if (S.view) renderTable(); }
     }
   });
 
@@ -1728,7 +1868,7 @@
     if (e.target.closest('.card') || e.target.closest('.slot') || e.target.closest('.mid-actions') ||
         e.target.closest('.foe-panel') || e.target.closest('.my-panel') || e.target.closest('.log-panel') ||
         e.target.closest('.card-detail') || e.target.closest('.hint-bar')) return;
-    if (S.sel || S.cmd) { clearSel(); renderTable(); }
+    if (S.sel || S.cmd || S.handView != null || S.handPeek != null) { clearSel(); renderTable(); }
   });
 
   /* ---------------- 单机：自己打自己 ---------------- */
@@ -1893,7 +2033,7 @@
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (ev.key === 'Escape') {
       if (!$('overlay').classList.contains('hidden')) closeOverlay();
-      else if (S.sel || S.cmd) { clearSel(); renderTable(); }
+      else if (S.sel || S.cmd || S.handView != null || S.handPeek != null) { clearSel(); renderTable(); }
       else return;
       ev.preventDefault();
       return;
@@ -1912,7 +2052,7 @@
   document.addEventListener('contextmenu', (ev) => {
     if (!inTable()) return;
     if ($('overlay').classList.contains('hidden') === false) return;
-    if (S.sel || S.cmd) {
+    if (S.sel || S.cmd || S.handView != null || S.handPeek != null) {
       ev.preventDefault();
       clearSel();
       renderTable();
@@ -1923,7 +2063,7 @@
   // 点牌桌空白处也可以取消
   $('table').addEventListener('click', (ev) => {
     if (ev.target.id === 'table' || ev.target.classList.contains('field')) {
-      if (S.sel || S.cmd) { clearSel(); renderTable(); }
+      if (S.sel || S.cmd || S.handView != null || S.handPeek != null) { clearSel(); renderTable(); }
     }
   });
 

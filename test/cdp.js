@@ -287,6 +287,73 @@ async function main() {
     await sleep(500);
     await shot('shot_table_play.png');
 
+    // 4.5 手牌堆叠：默认每张压住左边那张，只露出等级；最右一张完整可见
+    const stackInfo = JSON.parse(await evalJs(`(function(){
+      const wrap=document.getElementById('myHand');
+      const cards=[...wrap.querySelectorAll('.card')];
+      const rects=cards.map(c=>c.getBoundingClientRect());
+      const vis=(c)=>{const n=c.querySelector('.c-name');return n?getComputedStyle(n).visibility:'missing';};
+      return JSON.stringify({
+        stacked: wrap.classList.contains('stacked'),
+        n: cards.length,
+        step: rects.length>1?Math.round(rects[1].left-rects[0].left):0,
+        width: rects.length?Math.round(rects[0].width):0,
+        coveredHidden: cards.slice(0,-1).every(c=>vis(c)==='hidden'),
+        lastVisible: cards.length?vis(cards[cards.length-1])==='visible':false
+      });
+    })()`));
+    console.log('手牌堆叠', stackInfo);
+    if (!stackInfo.stacked) throw new Error('对局中手牌应默认堆叠');
+    if (stackInfo.n > 1 && !(stackInfo.step > 0 && stackInfo.step < stackInfo.width)) throw new Error('手牌没有互相叠住：step=' + stackInfo.step);
+    if (!stackInfo.coveredHidden) throw new Error('被压住的手牌应只露出等级');
+    if (!stackInfo.lastVisible) throw new Error('最右一张手牌没有被压住，应完整可见');
+
+    // 4.6 桌面悬停：把右侧整块推开、牌本身不动、不选中；移开鼠标恢复堆叠
+    const hoverProbe = JSON.parse(await evalJs(`(function(){
+      const cards=[...document.querySelectorAll('#myHand .card')];
+      if(cards.length<2) return JSON.stringify({skip:true});
+      const r=cards[0].getBoundingClientRect();
+      return JSON.stringify({
+        skip:false,
+        // 只露出左侧一窄条，鼠标要落在露出的那一块上
+        x:Math.round(r.left+15),
+        y:Math.round(r.top+r.height/2),
+        left:Math.round(r.left)
+      });
+    })()`));
+    if (!hoverProbe.skip) {
+      await ws.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hoverProbe.x, y: hoverProbe.y, button: 'none' });
+      await sleep(350);
+      const hoverInfo = JSON.parse(await evalJs(`(function(){
+        const wrap=document.getElementById('myHand');
+        const cards=[...wrap.querySelectorAll('.card')];
+        const a=cards[0].getBoundingClientRect(), b=cards[1].getBoundingClientRect();
+        return JSON.stringify({
+          fine: matchMedia('(hover: hover) and (pointer: fine)').matches,
+          left: Math.round(a.left),
+          gap: Math.round(b.left-a.right),
+          sel: wrap.querySelectorAll('.card.selected').length,
+          face: getComputedStyle(cards[0].querySelector('.c-name')).visibility
+        });
+      })()`));
+      console.log('悬停推开', hoverInfo);
+      if (hoverInfo.fine) {
+        if (hoverInfo.left !== hoverProbe.left) throw new Error('悬停不该移动牌本身：' + hoverInfo.left + ' / ' + hoverProbe.left);
+        if (hoverInfo.gap !== 0) throw new Error('悬停时右侧手牌应紧贴推开，gap=' + hoverInfo.gap);
+        if (hoverInfo.sel !== 0) throw new Error('悬停不该选中牌');
+        if (hoverInfo.face !== 'visible') throw new Error('悬停应露出完整牌面');
+      }
+      await ws.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5, button: 'none' });
+      await sleep(350);
+      const backInfo = JSON.parse(await evalJs(`(function(){
+        const cards=[...document.querySelectorAll('#myHand .card')];
+        const a=cards[0].getBoundingClientRect(), b=cards[1].getBoundingClientRect();
+        return JSON.stringify({gap: Math.round(b.left-a.right)});
+      })()`));
+      console.log('移开鼠标', backInfo);
+      if (hoverInfo.fine && backInfo.gap >= 0) throw new Error('移开鼠标后应恢复堆叠，gap=' + backInfo.gap);
+    }
+
     // 5. 如果先手是 Node，先出一张牌；再让浏览器部署
     if (play.view.active === 'P2') {
       const idx = play.view.me.hand.findIndex((c) => hello.cards[c.cid].type === 'unit' && hello.cards[c.cid].level === 1);
@@ -341,7 +408,133 @@ async function main() {
     if (det.textLen < 8) throw new Error('详情条没显示说明文字');
     if (det.clamp !== 'none') throw new Error('详情文字仍被截断（line-clamp=' + det.clamp + '）');
     if (!det.act) throw new Error('详情条没有“当前能否打出”的提示');
+    // 5.5 选中的牌：手牌继续堆叠，只有这张把右侧推开、整张露出，上移 8px，详情条弹出
+    const openInfo = JSON.parse(await evalJs(`(function(){
+      const wrap=document.getElementById('myHand');
+      const cards=[...wrap.querySelectorAll('.card')];
+      const sel=wrap.querySelector('.card.selected');
+      if(!sel) return JSON.stringify({selected:false});
+      const i=cards.indexOf(sel);
+      const rect=sel.getBoundingClientRect();
+      const next=cards[i+1]?cards[i+1].getBoundingClientRect():null;
+      return JSON.stringify({
+        selected: true,
+        stacked: wrap.classList.contains('stacked'),
+        open: sel.classList.contains('open'),
+        face: getComputedStyle(sel.querySelector('.c-name')).visibility,
+        transform: getComputedStyle(sel).transform,
+        border: getComputedStyle(sel).borderTopColor,
+        gap: next?Math.round(next.left-rect.right):0
+      });
+    })()`));
+    console.log('选中表现', openInfo);
+    if (!openInfo.selected) throw new Error('点手牌没有选中');
+    if (!openInfo.stacked) throw new Error('选中后手牌应继续保持堆叠');
+    if (!openInfo.open) throw new Error('选中的手牌应标记为点开（右侧整块推开）');
+    if (openInfo.face !== 'visible') throw new Error('选中的手牌应完整显示牌面');
+    if (openInfo.transform.indexOf('-8') < 0) throw new Error('选中应只上移 8px，实际 transform=' + openInfo.transform);
+    if (openInfo.gap !== 0) throw new Error('点开的牌与右侧手牌之间不应有间隙，实际 ' + openInfo.gap);
     await shot('shot_card_detail.png');
+
+    // 5.5b 详情条 × = 取消选中并恢复堆叠
+    await evalJs(`document.querySelector('.cd-close').click()`);
+    await sleep(300);
+    const collapsed = JSON.parse(await evalJs(`(function(){
+      const wrap=document.getElementById('myHand');
+      return JSON.stringify({
+        stacked: wrap.classList.contains('stacked'),
+        hidden: document.getElementById('cardDetail').classList.contains('hidden'),
+        sel: wrap.querySelectorAll('.card.selected').length,
+        open: wrap.querySelectorAll('.card.open').length
+      });
+    })()`));
+    console.log('收起说明', collapsed);
+    if (!collapsed.stacked) throw new Error('取消选中后手牌应保持堆叠');
+    if (!collapsed.hidden) throw new Error('收起说明后详情条应隐藏');
+    if (collapsed.sel !== 0 || collapsed.open !== 0) throw new Error('详情条 × 应取消选中并恢复堆叠');
+
+    // 5.5c 基础操作一次只能选一张：已选中时点另一张，只推开看清 + 提示选择已满
+    const capIdx = JSON.parse(await evalJs(`(function(){
+      const ok=[...document.querySelectorAll('#myHand .card')].filter((c)=>{
+        const lv=c.querySelector('.c-lv');
+        return lv && lv.textContent.trim() && !c.classList.contains('cmd');
+      });
+      return JSON.stringify({a: ok[0]?ok[0].dataset.hand:null, b: ok[1]?ok[1].dataset.hand:null});
+    })()`));
+    if (capIdx.a != null && capIdx.b != null) {
+      await evalJs(`document.querySelectorAll('#myHand .card').forEach((c)=>{ if(c.dataset.hand==='${capIdx.a}') c.click(); })`);
+      await sleep(250);
+      await evalJs(`document.querySelectorAll('#myHand .card').forEach((c)=>{ if(c.dataset.hand==='${capIdx.b}') c.click(); })`);
+      await sleep(250);
+      const capInfo = JSON.parse(await evalJs(`(function(){
+        const wrap=document.getElementById('myHand');
+        const sel=wrap.querySelectorAll('.card.selected');
+        let b=null;
+        wrap.querySelectorAll('.card').forEach((c)=>{ if(c.dataset.hand==='${capIdx.b}') b=c; });
+        return JSON.stringify({
+          selCount: sel.length,
+          selHand: sel.length?sel[0].dataset.hand:null,
+          bOpen: !!(b && b.classList.contains('open')),
+          bSel: !!(b && b.classList.contains('selected')),
+          toast: document.getElementById('toast').textContent
+        });
+      })()`));
+      console.log('选择上限', capInfo);
+      if (capInfo.selCount !== 1) throw new Error('基础操作只允许选中一张，实际 ' + capInfo.selCount);
+      if (capInfo.selHand !== String(capIdx.a)) throw new Error('已选中的那张被换掉了：' + capInfo.selHand);
+      if (capInfo.bSel) throw new Error('选择已满时不该再选中另一张');
+      if (!capInfo.bOpen) throw new Error('选择已满时点另一张应把它推开看清');
+      if (capInfo.toast.indexOf('选择已满') < 0) throw new Error('选择已满时应提示，实际：' + capInfo.toast);
+
+      // 5.5d 再点同一张 = 取消选中
+      await evalJs(`document.querySelectorAll('#myHand .card').forEach((c)=>{ if(c.dataset.hand==='${capIdx.a}') c.click(); })`);
+      await sleep(250);
+      const tog = JSON.parse(await evalJs(`(function(){
+        const wrap=document.getElementById('myHand');
+        return JSON.stringify({
+          sel: wrap.querySelectorAll('.card.selected').length,
+          open: wrap.querySelectorAll('.card.open').length,
+          detailHidden: document.getElementById('cardDetail').classList.contains('hidden')
+        });
+      })()`));
+      console.log('再点取消', tog);
+      if (tog.sel !== 0 || tog.open !== 0) throw new Error('再点同一张应取消选中并恢复堆叠');
+      if (!tog.detailHidden) throw new Error('取消选中后详情条应收起');
+    }
+
+    // 5.5e 指令牌：选中后出现「打出」按钮，Esc 取消整个选择
+    const cmdInfo = JSON.parse(await evalJs(`(function(){
+      const d=window.__sbDebug;
+      d.S.view.me.ap=3;
+      // 手牌里没有指令就临时塞一张，专门验「打出」按钮这条路径
+      if(!document.querySelector('#myHand .card.cmd') && d.S.view.me.hand && d.S.view.me.hand.length){
+        d.S.view.me.hand[0]={cid:'c_gak_1', uses:0};
+      }
+      d.renderTable();
+      const c=document.querySelector('#myHand .card.cmd');
+      if(!c) return JSON.stringify({skip:true});
+      c.click();
+      const again=document.querySelector('#myHand .card.cmd');
+      const btns=[...document.querySelectorAll('#midActions .btn')].map((b)=>b.textContent);
+      return JSON.stringify({
+        skip:false,
+        selType: d.S.sel && d.S.sel.type,
+        open: !!(again && again.classList.contains('open')),
+        btns: btns
+      });
+    })()`));
+    console.log('指令打出按钮', cmdInfo);
+    if (!cmdInfo.skip) {
+      if (cmdInfo.selType !== 'cmd') throw new Error('点指令牌应选中，实际 ' + cmdInfo.selType);
+      if (!cmdInfo.open) throw new Error('选中的指令牌应把右侧推开');
+      if (!cmdInfo.btns.some((t) => t.indexOf('打出') >= 0)) throw new Error('选中指令后应出现「打出」按钮：' + JSON.stringify(cmdInfo.btns));
+      await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      await sleep(200);
+      const escSel = await evalJs(`window.__sbDebug.S.sel`);
+      if (escSel) throw new Error('Esc 应取消选中');
+      const escBtns = await evalJs(`document.querySelectorAll('#midActions .btn').length`);
+      console.log('Esc 后按钮数', escBtns);
+    }
 
     // 5.6 卡组说明弹层：能列出本卡组全部卡牌 + 关键词释义
     await evalJs(`document.getElementById('deckInfoBtn').click();`);
@@ -580,6 +773,37 @@ async function main() {
     if (!opEquip) throw new Error('带装备的单位选中后没有“装备”按钮');
     if (opBar.hint.indexOf('装备') < 0) throw new Error('提示里没说明装备这条路：' + opBar.hint);
     await shot3('shot_hybrid_unit.png');
+
+    // 回归（2026-12-16）：点「装备到…」必须真的进入装备模式。
+    // 以前按钮点击会同步重建中栏，冒泡到牌桌的“点空白取消”监听器时按钮已经离开 DOM，
+    // 于是刚设好的 {type:'equip'} 立刻被清掉，玩家根本选不中宿主。
+    const eqMode = JSON.parse(await eval3(`(function(){
+      const d = window.__sbDebug, S = d.S;
+      if (!S || !S.view) return JSON.stringify({ skip: true });
+      const saved = { view: S.view, sel: S.sel, cmd: S.cmd, mats: S.mats };
+      const hostUnit = () => ({ uid:'probe_host', cardId:'u_op_2', name:'超新星', owner:'P1',
+        level:2, atk:25, hp:25, hpMax:25, dur:3, kw:{}, tapped:false, sick:true, stunned:false,
+        suppress:0, pressure:0, attacksLeft:0, maxAttacks:1, equipCount:0, info:null });
+      const fake = JSON.parse(JSON.stringify(S.view));
+      fake.phase = 'play'; fake.yourTurn = true;
+      fake.me.ap = 3; fake.me.pending = []; fake.me.hand = [{ cid:'u_op_1', uses:0 }];
+      fake.me.field = [hostUnit(), null, null, null, null];
+      S.view = fake; S.sel = null; S.cmd = null; S.mats = []; d.renderTable();
+      const hand = document.querySelectorAll('#myHand .card');
+      if (hand[0]) hand[0].click();
+      const eq = [...document.querySelectorAll('#midActions .btn')].find((b) => b.textContent.indexOf('装备到') >= 0);
+      if (eq) eq.click();
+      const res = { hasBtn: !!eq, sel: S.sel ? S.sel.type : null, targetable: document.querySelectorAll('#myField .card.targetable').length };
+      S.view = saved.view; S.sel = saved.sel; S.cmd = saved.cmd; S.mats = saved.mats; d.renderTable();
+      return JSON.stringify(res);
+    })()`));
+    console.log('装备模式回归', eqMode);
+    if (!eqMode.skip) {
+      if (!eqMode.hasBtn) throw new Error('场上有 Ⅱ 级单位时应有“装备到…”按钮');
+      if (eqMode.sel !== 'equip') throw new Error('点“装备到…”后应进入装备模式，实际 ' + eqMode.sel + '（选择被清掉了？）');
+      if (!eqMode.targetable) throw new Error('装备模式下没有可选的宿主单位');
+    }
+
     if (opOldCid) {
       await eval3(`(function(){
         const d=window.__sbDebug; d.S.sel=null; d.S.mats=[]; d.S.cmd=null;
@@ -588,11 +812,11 @@ async function main() {
       await sleep(200);
     }
 
-    // 弃牌选择面板（用调试入口注入一个“要弃 1 张”的选择）
+    // 弃牌选择：只有这种效果要求时才允许多选（这里注入一个“弃 2 张”的选择）
     await eval3(`(function(){
       const d = window.__sbDebug;
       if (!d) return;
-      d.S.view.me.pending = [{ kind: 'discard', n: 1, reason: '测试：结束回合弃 1 张' }];
+      d.S.view.me.pending = [{ kind: 'discard', n: 2, reason: '测试：结束回合弃 2 张' }];
       d.renderTable();
     })()`);
     await sleep(400);
@@ -607,12 +831,67 @@ async function main() {
     })()`));
     console.log('弃牌选择面板', pickInfo);
     if (!pickInfo.visible) throw new Error('有待选弃牌时面板应该出现');
-    if (pickInfo.cards < 1) throw new Error('选择面板里没有手牌可选');
+    if (pickInfo.cards < 2) throw new Error('选择面板里没有足够的手牌可选');
     if (pickInfo.title.indexOf('弃') < 0) throw new Error('面板标题不对：' + pickInfo.title);
     if (!pickInfo.rule || pickInfo.rule.indexOf('规则') < 0) throw new Error('缺少弃牌规则提示：' + pickInfo.rule);
     await shot3('shot_pick_discard.png');
-    // 点第一张牌，确认按钮应可用
-    await eval3(`document.querySelector('#pickBody .pick-pill').click()`);
+    // 直接在手牌上多选：两张都选中、都被推开
+    await eval3(`document.querySelectorAll('#myHand .card')[0].click()`);
+    await sleep(250);
+    await eval3(`document.querySelectorAll('#myHand .card')[1].click()`);
+    await sleep(350);
+    const multi = JSON.parse(await eval3(`(function(){
+      const wrap=document.getElementById('myHand');
+      const sel=[...wrap.querySelectorAll('.card.selected')];
+      return JSON.stringify({
+        sel: sel.length,
+        open: wrap.querySelectorAll('.card.open').length,
+        tip: document.getElementById('pickTip').textContent,
+        detailName: (document.querySelector('#cardDetail .cd-name')||{textContent:''}).textContent,
+        lastName: sel.length?sel[sel.length-1].querySelector('.c-name').textContent:''
+      });
+    })()`));
+    console.log('手牌多选', multi);
+    if (multi.sel !== 2) throw new Error('弃牌时手牌应能同时选中两张，实际 ' + multi.sel);
+    if (multi.open !== 2) throw new Error('选中的手牌都应被推开，实际 ' + multi.open);
+    if (multi.tip.indexOf('2/2') < 0) throw new Error('面板计数不对：' + multi.tip);
+    if (multi.detailName !== multi.lastName) throw new Error('详情条应显示最后点选的那张：' + multi.detailName + ' / ' + multi.lastName);
+    // 再点第三张：选满了，只推开不选中，并提示
+    const pickCap = JSON.parse(await eval3(`(function(){
+      const cards=document.querySelectorAll('#myHand .card');
+      if(cards.length<3) return JSON.stringify({skip:true});
+      cards[2].click();
+      const wrap=document.getElementById('myHand');
+      return JSON.stringify({
+        skip:false,
+        sel: wrap.querySelectorAll('.card.selected').length,
+        open: wrap.querySelectorAll('.card.open').length,
+        toast: document.getElementById('toast').textContent
+      });
+    })()`));
+    console.log('弃牌选满', pickCap);
+    if (!pickCap.skip) {
+      if (pickCap.sel !== 2) throw new Error('选满后不该再选中第三张，实际 ' + pickCap.sel);
+      if (pickCap.open !== 3) throw new Error('选满后第三张应被推开看清，实际 open=' + pickCap.open);
+      if (pickCap.toast.indexOf('选择已满') < 0) throw new Error('选满时应提示，实际：' + pickCap.toast);
+    }
+    // 取消其中一张：详情条切到剩下那张（最后点选的）
+    const afterRemove = JSON.parse(await eval3(`(function(){
+      const cards=document.querySelectorAll('#myHand .card');
+      cards[1].click();
+      const wrap=document.getElementById('myHand');
+      const sel=[...wrap.querySelectorAll('.card.selected')];
+      return JSON.stringify({
+        sel: sel.length,
+        detailName: (document.querySelector('#cardDetail .cd-name')||{textContent:''}).textContent,
+        lastName: sel.length?sel[sel.length-1].querySelector('.c-name').textContent:''
+      });
+    })()`));
+    console.log('取消一张', afterRemove);
+    if (afterRemove.sel !== 1) throw new Error('再点一次应取消那张，实际剩 ' + afterRemove.sel);
+    if (afterRemove.detailName !== afterRemove.lastName) throw new Error('详情条应切到剩下的那张：' + afterRemove.detailName + ' / ' + afterRemove.lastName);
+    // 重新选回来，凑够 2 张
+    await eval3(`document.querySelectorAll('#myHand .card')[1].click()`);
     await sleep(300);
     const afterPick = JSON.parse(await eval3(`(function(){
       const btn = document.querySelector('#pickBody .pick-confirm');
