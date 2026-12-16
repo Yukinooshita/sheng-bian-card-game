@@ -19,7 +19,8 @@
     "test:tunnel": "node test/tunnel.js",
     "offline": "node build_offline.js",
     "tunnel": "node tunnel.js",
-    "test:worker": "node test/worker.js"
+    "test:worker": "node test/worker.js",
+    "verify:live": "node test/live.js"
   },
   "engines": {
     "node": ">=18"

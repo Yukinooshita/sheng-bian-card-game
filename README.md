@@ -233,6 +233,7 @@ node build_offline.js    # 生成 offline/升变卡牌-离线版.html
 │  ├─ offline_cdp.js     离线单文件真机验收（无头 Edge 直接打开本地 html）
 │  ├─ tunnel.js + fake_tunnel.js   一键异地联机测试（假隧道，不连外网）
 │  ├─ worker.js          Worker 版协议 + 路由 + DO 外壳测试（假 WebSocketPair，不需 CF 账号）
+│  ├─ live.js            线上实例验收：对部署好的网址跑 HTTP 路由 + 邀请链接 + WSS 对局 + 重连
 │  └─ export_cards.js    生成 卡表.md
 ├─ offline/              离线单机版产出（生成的单文件 html，手机就是用它）
 ├─ runtime/node.exe      本地运行时（git 忽略，首次运行自动下载）
@@ -351,6 +352,7 @@ node test/solo.js
 node test/offline.js           # 离线单机协议（不开端口）
 node test/tunnel.js            # 一键异地联机（假隧道，不连外网）
 node test/worker.js            # Cloudflare Worker 版协议/路由/DO 外壳（不需 CF 账号）
+node test/live.js <网址> [代理]  # 验收已部署的公网实例（HTTP 路由 + 邀请链接 + WSS 对局 + 重连）
 node build_offline.js          # 重新生成 offline/升变卡牌-离线版.html
 node test/offline_cdp.js       # 可选：手机尺寸下真打开离线文件（需 Edge）              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
 ```

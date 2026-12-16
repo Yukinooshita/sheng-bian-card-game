@@ -58,6 +58,7 @@
 | `test/offline_cdp.js` | 手机尺寸下真打开 `offline/` 里的单文件验收（需本机 Edge） | 动了离线版或前端，想看离线文件到底能不能跑 |
 | `test/tunnel.js` + `test/fake_tunnel.js` | 一键异地联机的自动化测试：用假 cloudflared 走完整流程，不连外网 | 动了 `tunnel.js` 必须跑 |
 | `test/worker.js` | Worker 版测试：假连接驱动 `room_core` + 假 `WebSocketPair`/`Response` 测路由与 `GameRoom` 外壳，不需 CF 账号 | 动了 `room_core.js` / `worker/` 必须跑 |
+| `test/live.js` | 线上实例验收：`node test/live.js <网址> [HTTP代理]`，对已部署的 Worker/云服务器跑 HTTP 路由 + /r/ 跳转 + WSS 对局 + 重连（零依赖；国内验 workers.dev 要挂代理） | 部署完 / 改完线上路由后验真环境 |
 | `test/export_cards.js` | 从 `cards.js` 生成 `卡表.md` | 改了卡池就跑 |
 | `tools/check.js` | 零依赖自检：编码 / BOM / CRLF、JS 语法、HTML 标签与本地引用、CSS 配平、硬编码密钥；`--staged` 额外查暂存区 | 加检查规则时 |
 | `get-node.ps1` | 下载免安装 Node 到 `runtime/`（`runtime/` 不入库） | 基本不用改 |
@@ -91,6 +92,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe test\offline_cdp.js                 # 可选：真打开离线文件验收（需 Edge）
 .\runtime\node.exe test\tunnel.js                      # 一键异地联机（假隧道，不连外网）
 .\runtime\node.exe test\worker.js                      # Cloudflare Worker 版协议/路由/DO 外壳（不需 CF 账号）
+.\runtime\node.exe test\live.js https://xxx.workers.dev http://127.0.0.1:7890   # 线上实例验收（挂代理）
 ```
 
 `test/cdp.js` **自己起服务器**（8098 端口）再截图，不要改成连 8080：
