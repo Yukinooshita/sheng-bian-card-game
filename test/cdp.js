@@ -580,6 +580,37 @@ async function main() {
     if (!opEquip) throw new Error('带装备的单位选中后没有“装备”按钮');
     if (opBar.hint.indexOf('装备') < 0) throw new Error('提示里没说明装备这条路：' + opBar.hint);
     await shot3('shot_hybrid_unit.png');
+
+    // 回归（2026-12-16）：点「装备到…」必须真的进入装备模式。
+    // 以前按钮点击会同步重建中栏，冒泡到牌桌的“点空白取消”监听器时按钮已经离开 DOM，
+    // 于是刚设好的 {type:'equip'} 立刻被清掉，玩家根本选不中宿主。
+    const eqMode = JSON.parse(await eval3(`(function(){
+      const d = window.__sbDebug, S = d.S;
+      if (!S || !S.view) return JSON.stringify({ skip: true });
+      const saved = { view: S.view, sel: S.sel, cmd: S.cmd, mats: S.mats };
+      const hostUnit = () => ({ uid:'probe_host', cardId:'u_op_2', name:'超新星', owner:'P1',
+        level:2, atk:25, hp:25, hpMax:25, dur:3, kw:{}, tapped:false, sick:true, stunned:false,
+        suppress:0, pressure:0, attacksLeft:0, maxAttacks:1, equipCount:0, info:null });
+      const fake = JSON.parse(JSON.stringify(S.view));
+      fake.phase = 'play'; fake.yourTurn = true;
+      fake.me.ap = 3; fake.me.pending = []; fake.me.hand = [{ cid:'u_op_1', uses:0 }];
+      fake.me.field = [hostUnit(), null, null, null, null];
+      S.view = fake; S.sel = null; S.cmd = null; S.mats = []; d.renderTable();
+      const hand = document.querySelectorAll('#myHand .card');
+      if (hand[0]) hand[0].click();
+      const eq = [...document.querySelectorAll('#midActions .btn')].find((b) => b.textContent.indexOf('装备到') >= 0);
+      if (eq) eq.click();
+      const res = { hasBtn: !!eq, sel: S.sel ? S.sel.type : null, targetable: document.querySelectorAll('#myField .card.targetable').length };
+      S.view = saved.view; S.sel = saved.sel; S.cmd = saved.cmd; S.mats = saved.mats; d.renderTable();
+      return JSON.stringify(res);
+    })()`));
+    console.log('装备模式回归', eqMode);
+    if (!eqMode.skip) {
+      if (!eqMode.hasBtn) throw new Error('场上有 Ⅱ 级单位时应有“装备到…”按钮');
+      if (eqMode.sel !== 'equip') throw new Error('点“装备到…”后应进入装备模式，实际 ' + eqMode.sel + '（选择被清掉了？）');
+      if (!eqMode.targetable) throw new Error('装备模式下没有可选的宿主单位');
+    }
+
     if (opOldCid) {
       await eval3(`(function(){
         const d=window.__sbDebug; d.S.sel=null; d.S.mats=[]; d.S.cmd=null;

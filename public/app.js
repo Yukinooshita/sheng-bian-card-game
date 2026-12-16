@@ -1197,7 +1197,10 @@
             ? '把【' + cd.name + '】挂到 ' + def(host.cardId).name + ' 身上（花 ' + (S.cfg.equipCost == null ? 1 : S.cfg.equipCost) + ' 行动点）'
             : '场上还没有 ' + needLv + ' 级及以上的己方单位';
           eq.disabled = !host;
-          eq.onclick = () => {
+          // 这里要同步 renderTable 重建中栏：按钮随即离开 DOM，若让点击继续冒泡，
+          // 牌桌的“点空白取消”监听器会认不出它来自中栏而清掉刚设好的装备选择。
+          eq.onclick = (ev) => {
+            ev.stopPropagation();
             if (!host) { toast('需要先有一个 ' + needLv + ' 级及以上的己方单位才能装备', true); return; }
             S.cmd = null; S.mats = [];
             S.sel = { type: 'equip', i: hi };
