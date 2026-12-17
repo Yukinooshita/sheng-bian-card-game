@@ -81,8 +81,7 @@ module.exports = function (pid, source, e, ctx, t) {
         const maxLv = Math.max(...list.map((u) => u.level));
         list.filter((u) => u.level === maxLv).forEach((u) => {
           if (u.kw && u.kw.unsuppressible) return;
-          u.suppress = 2;
-          u.suppressTurns = 2;
+          this.addSuppress(u, 2, pid);
           this.log(`${u.name} 被完全压制。`);
         });
       });
@@ -100,15 +99,13 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!list.length) break;
       const one = list[0];
       if (!(one.kw && one.kw.unsuppressible)) {
-        one.suppress = Math.min(2, (one.suppress || 0) + 1);
-        one.suppressTurns = 1;
+        this.addSuppress(one, 1, pid);
         this.log(`${one.name} 被压制。`);
       }
       const selfHp = source && source.uid ? source.hp : 999;
       const inspector = source && source.uid ? source : null;
       if (one.hp < selfHp && list[1] && !(list[1].kw && list[1].kw.unsuppressible)) {
-        list[1].suppress = Math.min(2, (list[1].suppress || 0) + 1);
-        list[1].suppressTurns = 1;
+        this.addSuppress(list[1], 1, pid);
         this.log(`${list[1].name} 血量更低，再被压制。`);
       }
       if (inspector) { /* 仅为可读性 */ }
@@ -127,8 +124,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'stunEnemyAll': {
       this.foe(pid).field.forEach((u) => {
         if (!u || (u.kw && u.kw.immuneStun)) return;
-        u.stunned = true;
-        u.stunTurns = Math.max(u.stunTurns || 0, e.value || 1);
+        this.addStun(u, e.value || 1, pid);
         this.log(`${u.name} 被眩晕 ${e.value || 1} 回合。`);
       });
       break;
@@ -141,8 +137,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 自己眩晕（广井菊里：攻击后眩晕自身）
     case 'stunSelf': {
       t.units.forEach((u) => {
-        u.stunned = true;
-        u.stunTurns = Math.max(u.stunTurns || 0, e.value || 1);
+        this.addStun(u, e.value || 1, pid);
         this.log(`${u.name} 攻击后眩晕自身。`);
       });
       break;

@@ -67,7 +67,7 @@ module.exports = {
         return;
       }
       const unit = this.makeUnit(r.cid, pid);
-      if (r.stun) { unit.stunned = true; unit.stunTurns = 1; }
+      if (r.stun) this.addStun(unit, 1, otherOf(pid));
       p.field[slot] = unit;
       this.log(`${unit.name} 结束除外，回到第 ${slot + 1} 槽${r.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`);
     });
@@ -75,15 +75,8 @@ module.exports = {
     // 耐久结算 + 状态恢复（眩晕单位当回合不掉耐久）
     p.field.forEach((u) => {
       if (!u) return;
-      if (u.suppressTurns > 0) {
-        u.suppressTurns -= 1;
-        if (!u.suppressTurns) u.suppress = 0;
-      }
-      const wasStunned = u.stunned;
-      if (wasStunned) {
-        u.stunTurns = Math.max(0, (u.stunTurns || 1) - 1);
-        if (!u.stunTurns) u.stunned = false;
-      } else {
+      // 眩晕状态在回合结束时按到期回合清除，不在这里递减
+      if (!u.stunned) {
         u.dur -= this.cfg.durabilityDecayPerTurn;
         if (u.dur <= 0) {
           this.killUnit(u, !!u.kw.wither);
@@ -212,6 +205,7 @@ module.exports = {
     }
     this.recalcAll();
     p.ap = 0;
+    this.expireStatuses(this.turn);
     this.active = otherOf(pid);
     this.beginTurn();
   }

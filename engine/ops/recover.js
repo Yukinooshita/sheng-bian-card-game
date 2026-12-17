@@ -144,8 +144,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const list = this.foe(pid).field.filter((u) => u && u.level < (source ? source.level : 99));
       if (!list.length) { this.log('没有等级更低的敌方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
-      pick.stunned = true;
-      pick.stunTurns = Math.max(pick.stunTurns || 0, e.value || 1);
+      this.addStun(pick, e.value || 1, pid);
       this.log(`${pick.name} 被眩晕。`);
       break;
     }
@@ -154,8 +153,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const list = this.foe(pid).field.filter((u) => u && u.level > (source ? source.level : 0) && !(u.kw && u.kw.unsuppressible));
       if (!list.length) { this.log('没有等级更高的敌方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
-      pick.suppress = Math.min(2, (pick.suppress || 0) + (e.value || 1));
-      pick.suppressTurns = 1;
+      this.addSuppress(pick, e.value || 1, pid);
       this.log(`${pick.name} 被压制 ${pick.suppress} 层。`);
       break;
     }

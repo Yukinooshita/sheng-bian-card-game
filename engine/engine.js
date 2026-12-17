@@ -15,6 +15,7 @@
  *    game/device.js    装置
  *    game/deploy.js    部署 / 升变 / 装备
  *    game/turn.js      回合流转
+ *    game/status.js    压制/遏制/眩晕的持续时间
  *    game/effects.js   触发与 op 派发（具体 op 在 engine/ops/*）
  *    game/commands.js  客户端动作入口
  *    game/state.js     快照回滚
@@ -70,6 +71,7 @@ Object.assign(
   require('./game/device'),
   require('./game/deploy'),
   require('./game/turn'),
+  require('./game/status'),
   require('./game/effects'),
   require('./game/commands'),
   require('./game/view'),

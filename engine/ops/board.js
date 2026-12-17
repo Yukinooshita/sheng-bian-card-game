@@ -16,8 +16,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'stun': {
       const n = e.value || 1;
       t.units.forEach((u) => {
-        u.stunned = true;
-        u.stunTurns = Math.max(u.stunTurns || 0, n);
+        this.addStun(u, n, pid);
         this.log(`${u.name} 被眩晕 ${n} 回合。`);
       });
       break;
@@ -26,8 +25,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'stunEnemyAtMost': {
       this.foe(pid).field.forEach((u) => {
         if (u && u.level <= (e.maxLevel || 2) && !(u.kw && u.kw.immuneStun)) {
-          u.stunned = true;
-          u.stunTurns = Math.max(u.stunTurns || 0, e.value || 1);
+          this.addStun(u, e.value || 1, pid);
           this.log(`${u.name} 被眩晕。`);
         }
       });
@@ -37,8 +35,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'suppress': {
       t.units.forEach((u) => {
         if (u.kw && u.kw.unsuppressible) { this.log(`${u.name} 无法被压制。`); return; }
-        u.suppress = Math.min(2, (u.suppress || 0) + (e.value || 1));
-        u.suppressTurns = 1;
+        this.addSuppress(u, e.value || 1, pid);
         this.log(`${u.name} 被压制 ${u.suppress} 层。`);
       });
       break;

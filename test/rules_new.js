@@ -149,6 +149,110 @@ console.log('— 压制 —');
   ok(!r2.ok, '压制 2 层不能攻击');
 }
 
+console.log('— 阴暗地爬行：任意单位目标 / 跳过 / 持续时间 —');
+{
+  const g = fresh();
+  const foe = put(g, 'P2', 'u_yan_1', 0);
+  g.me('P1').ap = 3;
+  const i = giveHand(g, 'P1', 'c_boc_1');
+  const hand0 = g.me('P1').hand.length;
+  const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: foe.uid } });
+  ok(r.ok, '阴暗地爬行应能压制敌方单位：' + r.error);
+  ok(foe.suppress === 1, '目标应被压制 1 层');
+  ok(g.me('P1').ap === 2, '应消耗 1 行动点');
+  ok(g.me('P1').hand.length === hand0 + 1, '打出后净抽 1 张（抽 2、用掉 1）');
+  ok(g.me('P1').discard.indexOf('c_boc_1') >= 0, '指令应进弃牌区');
+  g.endTurn('P1');
+  ok(foe.suppress === 1, '敌方回合开始时压制仍然生效');
+  g.me('P2').ap = 3;
+  const target = put(g, 'P1', 'u_yan_1', 1);
+  const atk = g.action('P2', { type: 'attack', uid: foe.uid, target: { kind: 'unit', uid: target.uid } });
+  ok(atk.ok && g.me('P2').ap === 1, '压制 1 层时敌方攻击花 2 点，实际剩 ' + g.me('P2').ap);
+  g.endTurn('P2');
+  ok(foe.suppress === 0, '敌方回合结束后压制解除');
+}
+{
+  const g = fresh();
+  const own = put(g, 'P1', 'u_yan_1', 0);
+  g.me('P1').ap = 3;
+  const i = giveHand(g, 'P1', 'c_boc_1');
+  const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: own.uid, side: 'ally' } });
+  ok(r.ok, '阴暗地爬行应能压制己方单位：' + r.error);
+  ok(own.suppress === 1, '己方单位也应被压制 1 层');
+}
+{
+  const g = fresh();
+  g.me('P1').ap = 3;
+  const i = giveHand(g, 'P1', 'c_boc_1');
+  const hand0 = g.me('P1').hand.length;
+  const r = g.action('P1', { type: 'command', hand: i, skipTarget: true });
+  ok(r.ok, '场上没有任何单位时也应能跳过压制打出：' + r.error);
+  ok(g.me('P1').ap === 2, '跳过也应扣 1 行动点');
+  ok(g.me('P1').hand.length === hand0 + 1, '跳过压制后仍应抽 2 张（净 +1）');
+}
+{
+  const g = fresh();
+  g.me('P1').ap = 3;
+  const i = giveHand(g, 'P1', 'c_yan_1');
+  const r = g.action('P1', { type: 'command', hand: i, skipTarget: true });
+  ok(!r.ok, '没有后续独立效果的指令不能跳过目标');
+  ok(g.me('P1').ap === 3, '被拒绝的跳过不扣行动点');
+}
+{
+  const g = fresh();
+  const tree = put(g, 'P2', 'u_yuyu_1', 0);
+  g.me('P1').ap = 3;
+  const i = giveHand(g, 'P1', 'c_boc_1');
+  const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: tree.uid } });
+  ok(!r.ok, '不可压制的单位不能被选为目标');
+  ok(g.me('P1').ap === 3, '非法目标不扣行动点');
+}
+{
+  const g = fresh();
+  const boss = put(g, 'P2', 'u_op_5', 0);
+  g.me('P1').ap = 3;
+  const i = giveHand(g, 'P1', 'c_boc_1');
+  const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: boss.uid } });
+  ok(!r.ok, '不受敌方指令影响的单位不能被选为目标');
+}
+
+console.log('— 压制每层单独计算到期回合 —');
+{
+  const g = fresh();
+  const u = put(g, 'P2', 'u_yan_1', 0);
+  g.addSuppress(u, 1, 'P1');
+  g.endTurn('P1');
+  g.addSuppress(u, 1, 'P2');
+  ok(u.suppress === 2, '两层压制应同时存在');
+  g.endTurn('P2');
+  ok(u.suppress === 1, '第一层应在第 2 回合结束到期');
+  g.endTurn('P1');
+  ok(u.suppress === 0, '第二层应在第 3 回合结束到期');
+}
+
+console.log('— 眩晕持续时间 —');
+{
+  const g = fresh();
+  const u = put(g, 'P2', 'u_yan_1', 0);
+  g.addStun(u, 1, 'P1');
+  g.endTurn('P1');
+  ok(u.stunned, '敌方回合开始时仍然眩晕');
+  g.endTurn('P2');
+  ok(!u.stunned, '敌方回合结束后解除眩晕');
+
+  const g2 = fresh();
+  const v = put(g2, 'P2', 'u_yan_1', 0);
+  g2.addStun(v, 2, 'P1');
+  g2.endTurn('P1');
+  ok(v.stunned, '第 1 个敌方回合应眩晕');
+  g2.endTurn('P2');
+  ok(v.stunned, '第 1 个敌方回合结束后仍应在第 2 个敌方回合眩晕');
+  g2.endTurn('P1');
+  ok(v.stunned, '第 2 个敌方回合应眩晕');
+  g2.endTurn('P2');
+  ok(!v.stunned, '第 2 个敌方回合结束后解除');
+}
+
 console.log('— 进入阵亡区触发（丘比） —');
 {
   const g = fresh();

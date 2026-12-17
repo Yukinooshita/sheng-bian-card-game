@@ -18,8 +18,7 @@ module.exports = function (pid, source, e, ctx, t) {
       ['P1', 'P2'].forEach((q) => {
         this.me(q).field.filter(Boolean).forEach((u) => {
           if (u.hp < u.hpMax) {
-            u.stunned = true;
-            u.stunTurns = Math.max(u.stunTurns || 0, e.value || 1);
+            this.addStun(u, e.value || 1, pid);
             this.log(`${u.name} 受伤且被眩晕。`);
           }
         });

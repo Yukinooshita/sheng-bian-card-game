@@ -43,8 +43,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (one.dur <= 0) this.killUnit(one, !!one.kw.wither);
       [fp.field[idx - 1], fp.field[idx + 1]].filter((u) => u && !u.dead).forEach((u) => {
         if (u.kw && u.kw.unsuppressible) return;
-        u.suppress = Math.min(2, (u.suppress || 0) + 1);
-        u.suppressTurns = 1;
+        this.addSuppress(u, 1, pid);
         this.log(`${u.name} 的相邻单位被压制。`);
       });
       break;

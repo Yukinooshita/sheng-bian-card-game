@@ -117,7 +117,7 @@ function putHand(g, pid, cid, uses) {
 /* 6. 眩晕：不会失去耐久，也不能攻击 */
 {
   const g = fresh();
-  const u = give(g, 'P1', 'u_yan_1', 0, { stunned: true, dur: 3, sick: false });
+  const u = give(g, 'P1', 'u_yan_1', 0, { stunned: true, stunUntil: 3, dur: 3, sick: false });
   const target = give(g, 'P2', 'u_yan_1', 0, { sick: false });
   const r = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'unit', uid: target.uid } });
   ok(!r.ok, '眩晕单位不能攻击');

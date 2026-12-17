@@ -48,8 +48,7 @@ module.exports = function (pid, source, e, ctx, t) {
         const minLv = Math.min(...list.map((u) => u.level));
         list.filter((u) => u.level === minLv).forEach((u) => {
           if (u.kw && u.kw.unsuppressible) return;
-          u.suppress = 2;
-          u.suppressTurns = 2;
+          this.addSuppress(u, 2, pid);
           this.log(`${u.name} 被完全遏制。`);
         });
       });
@@ -100,8 +99,7 @@ module.exports = function (pid, source, e, ctx, t) {
         break;
       }
       const one = list[this.rng.int(list.length)];
-      one.suppress = Math.min(2, (one.suppress || 0) + 1);
-      one.suppressTurns = 1;
+      this.addSuppress(one, 1, pid);
       this.log(`${one.name} 被遏制 ${one.suppress} 层。`);
       break;
     }
@@ -188,8 +186,7 @@ module.exports = function (pid, source, e, ctx, t) {
         const idx = p.field.findIndex((x) => x === u);
         [p.field[idx - 1], p.field[idx + 1]].forEach((nb) => {
           if (!nb || nb.dead || (nb.kw && nb.kw.unsuppressible)) return;
-          nb.suppress = Math.min(2, (nb.suppress || 0) + 1);
-          nb.suppressTurns = 1;
+          this.addSuppress(nb, 1, pid);
           this.log(`${nb.name} 被压制 ${nb.suppress} 层。`);
         });
       });
@@ -200,8 +197,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const base = source && source.uid ? source.atk : 0;
       this.foe(pid).field.filter(Boolean).forEach((u) => {
         if (u.atk >= base || (u.kw && u.kw.unsuppressible)) return;
-        u.suppress = Math.min(2, (u.suppress || 0) + 1);
-        u.suppressTurns = 1;
+        this.addSuppress(u, 1, pid);
         this.log(`${u.name} 攻击低于 ${source ? source.name : '来源'}，被压制 ${u.suppress} 层。`);
       });
       break;
@@ -242,8 +238,7 @@ module.exports = function (pid, source, e, ctx, t) {
       ['P1', 'P2'].forEach((q) => {
         this.me(q).field.forEach((u) => {
           if (u && u.level >= (e.level || 3) && !(u.kw && u.kw.immuneStun)) {
-            u.stunned = true;
-            u.stunTurns = Math.max(u.stunTurns || 0, e.value || 1);
+            this.addStun(u, e.value || 1, pid);
             this.log(`${u.name} 被眩晕 ${e.value || 1} 回合。`);
           }
         });
