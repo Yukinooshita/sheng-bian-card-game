@@ -419,9 +419,9 @@ const cards = {
     text: '若是己方唯一单位：+50/+50；否则隐匿。'
   },
   c_boc_1: {
-    id: 'c_boc_1', name: '阴暗地爬行', type: 'command', cost: 1, target: 'enemyUnit',
+    id: 'c_boc_1', name: '阴暗地爬行', type: 'command', cost: 1, target: 'unit',
     effects: [{ op: 'suppress', value: 1, target: 'chosen' }, { op: 'draw', value: 2 }],
-    text: '压制 1 个敌方单位，抽 2 张牌。'
+    text: '压制场上 1 张单位，抽 2 张牌。'
   },
   c_boc_2: {
     id: 'c_boc_2', name: '贝斯笑话', type: 'command', cost: 0,

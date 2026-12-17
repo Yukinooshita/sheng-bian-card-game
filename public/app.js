@@ -604,6 +604,46 @@
 
   function unitDef(u) { return def(u.cardId); }
 
+  /* 指令选目标时的限制：不可压制 / 不受敌方指令影响（真正判定在服务器） */
+  function cmdTargetBlock(cd, u, isOwn) {
+    if (!cd || !u) return '';
+    const chosen = (Array.isArray(cd.effects) ? cd.effects : []).filter((e) => e.target === 'chosen');
+    const suppressOnly = chosen.length > 0 && chosen.every((e) => String(e.op).indexOf('suppress') === 0);
+    if (suppressOnly && u.kw && u.kw.unsuppressible) return '该单位不可被压制';
+    if (!isOwn && u.kw && u.kw.immuneCmd) return '该单位不受敌方指令影响';
+    return '';
+  }
+
+  /* 跳过选目标后还有独立效果可结算，才显示「跳过此效果」（与服务器同一条规则） */
+  function canSkipCommandTarget(cd) {
+    const effs = cd && Array.isArray(cd.effects) ? cd.effects : [];
+    return effs.some((e) => e.target === 'chosen') && effs.some((e) => e.target !== 'chosen');
+  }
+
+  /* 场上有没有这张指令的合法目标 */
+  function commandAnyTarget(cd) {
+    const v = S.view;
+    if (!v || !cd) return false;
+    if (cd.target === 'enemyUnit' || cd.target === 'unit') {
+      const list = v.foe.field.filter(Boolean);
+      const someone = list.some((u) => {
+        const visible = !u.kw.stealth || !list.some((x) => x.uid !== u.uid && !x.kw.stealth);
+        return visible && !cmdTargetBlock(cd, u, false);
+      });
+      if (someone) return true;
+    }
+    if (cd.target === 'allyUnit' || cd.target === 'unit') {
+      return v.me.field.filter(Boolean).some((u) => !cmdTargetBlock(cd, u, true));
+    }
+    return false;
+  }
+
+  function cmdCard() {
+    if (!S.cmd || !S.view) return null;
+    const hc = S.view.me.hand[S.cmd.i];
+    return hc ? def(hc.cid) : null;
+  }
+
   function renderField(side) {
     const v = S.view;
     const isMe = side === 'me';
@@ -615,6 +655,10 @@
     const cmdEnemy = !!(S.cmd && S.cmd.kind === 'enemyUnit');
     const cmdAlly = !!(S.cmd && S.cmd.kind === 'allyUnit');
     const cmdAny = !!(S.cmd && S.cmd.kind === 'unit');
+    const cmdActive = !!S.cmd;
+    const cmdDef = cmdActive ? cmdCard() : null;
+    const cmdWantsFoe = cmdEnemy || cmdAny;
+    const cmdWantsAlly = cmdAlly || cmdAny;
     const matMode = !!(S.sel && S.sel.type === 'hand' && levelOfHand() >= 2);
     const equipMode = !!(S.sel && S.sel.type === 'equip' && v.yourTurn && v.phase === 'play');
     const attachMode = !!(S.sel && S.sel.type === 'attachDev' && v.yourTurn && v.phase === 'play');
@@ -640,21 +684,49 @@
       if (v.spectator) {
         card.onclick = (ev) => { ev.stopPropagation(); unitInfo(u); };
       } else if (!isMe) {
-        if ((cmdEnemy || cmdAny || attackMode) && visible) {
+        if (cmdActive) {
+          if (!cmdWantsFoe) {
+            card.classList.add('dim');
+            card.onclick = (ev) => { ev.stopPropagation(); toast('这个指令需要选择己方单位', true); };
+          } else if (!visible) {
+            card.classList.add('dim');
+            card.onclick = (ev) => { ev.stopPropagation(); toast('该单位处于隐匿状态，无法被选中', true); };
+          } else {
+            const why = cmdTargetBlock(cmdDef, u, false);
+            if (why) {
+              card.classList.add('dim');
+              card.onclick = (ev) => { ev.stopPropagation(); toast(why, true); };
+            } else {
+              card.classList.add('targetable');
+              card.onclick = (ev) => { ev.stopPropagation(); onFoeUnit(u.uid); };
+            }
+          }
+        } else if (attackMode && visible) {
           card.classList.add('targetable');
           card.onclick = (ev) => { ev.stopPropagation(); onFoeUnit(u.uid); };
         } else {
-          if ((cmdEnemy || cmdAny || attackMode) && !visible) card.classList.add('dim');
+          if (attackMode && !visible) card.classList.add('dim');
           card.onclick = (ev) => {
             ev.stopPropagation();
-            if (cmdEnemy || cmdAny || attackMode) toast('该单位处于隐匿状态，无法被选中', true);
+            if (attackMode) toast('该单位处于隐匿状态，无法被选中', true);
             else unitInfo(u);
           };
         }
       } else {
-        if (cmdAlly || cmdAny) {
-          card.classList.add('targetable');
-          card.onclick = (ev) => { ev.stopPropagation(); onMyUnit(u.uid); };
+        if (cmdActive) {
+          if (!cmdWantsAlly) {
+            card.classList.add('dim');
+            card.onclick = (ev) => { ev.stopPropagation(); toast('这个指令需要选择敌方单位', true); };
+          } else {
+            const why = cmdTargetBlock(cmdDef, u, true);
+            if (why) {
+              card.classList.add('dim');
+              card.onclick = (ev) => { ev.stopPropagation(); toast(why, true); };
+            } else {
+              card.classList.add('targetable');
+              card.onclick = (ev) => { ev.stopPropagation(); onMyUnit(u.uid); };
+            }
+          }
         } else if (equipMode) {
           const canHost = u.level >= (equipMin || 2);
           if (canHost) card.classList.add('targetable');
@@ -1269,8 +1341,24 @@
         const cd = def(v.me.hand[S.sel.i].cid);
         const ci = S.sel.i;
         const b = E('button', 'btn primary small', '打出【' + cd.name + '】');
-        b.onclick = () => playCommand(ci);
+        // 这里会重绘中栏，按钮随即离开 DOM；必须拦住冒泡，否则会被“点空白取消”当成空白点击
+        b.onclick = (ev) => { ev.stopPropagation(); playCommand(ci); };
         bar.appendChild(b);
+      }
+      if (S.cmd) {
+        const cd = cmdCard();
+        if (cd && canSkipCommandTarget(cd)) {
+          const b = E('button', 'btn primary small', '跳过此效果');
+          b.title = '不选目标，继续结算后面的效果';
+          b.onclick = (ev) => {
+            ev.stopPropagation();
+            if (!S.cmd) return;
+            const i = S.cmd.i;
+            clearSel();
+            send({ t: 'action', action: { type: 'command', hand: i, skipTarget: true } });
+          };
+          bar.appendChild(b);
+        }
       }
       if (S.sel && S.sel.type === 'attack') {
         const u = v.me.field.find((x) => x && x.uid === S.sel.uid);
@@ -1302,7 +1390,7 @@
       bar.appendChild(end);
     }
     if (S.sel || S.cmd) {
-      const cancel = E('button', 'btn ghost small', '取消');
+      const cancel = E('button', 'btn ghost small', S.cmd ? '取消出牌' : '取消');
       cancel.onclick = () => { clearSel(); renderTable(); };
       bar.appendChild(cancel);
     }
@@ -1348,7 +1436,10 @@
     } else if (S.sel && S.sel.type === 'attachDev') {
       hint = '点一个己方场上单位，把这台装置装备上去。';
     } else if (S.cmd) {
-      hint = S.cmd.kind === 'enemyUnit' ? '点击一个敌方单位作为指令目标。' : (S.cmd.kind === 'unit' ? '点击任意一个场上单位作为指令目标。' : '点击一个己方单位作为指令目标。');
+      const cd = cmdCard();
+      const where = S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd.kind === 'unit' ? '场上单位' : '己方单位');
+      hint = '点击一个' + where + '作为指令目标' +
+        (cd && canSkipCommandTarget(cd) ? '；也可以点「跳过此效果」继续结算，Esc 取消出牌。' : '；Esc / 右键取消出牌。');
     } else if (S.sel && S.sel.type === 'cmd') {
       hint = '已选中指令：点中栏「打出」打出，Esc 取消。';
     } else if (S.sel && S.sel.type === 'attack') {
@@ -1465,6 +1556,9 @@
       if (cd.require && cd.require.ownHasLevelAtLeast &&
           !v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast)) {
         return '需要场上有 ' + cd.require.ownHasLevelAtLeast + ' 级及以上的单位';
+      }
+      if (cd.target && !commandAnyTarget(cd) && !canSkipCommandTarget(cd)) {
+        return '场上没有可选的指令目标';
       }
       return '';
     }
@@ -1641,10 +1735,14 @@
       send({ t: 'action', action: { type: 'attach', uid: devUid, host: uid } });
       return;
     }
-    if (S.cmd && S.cmd.kind === 'allyUnit') {
-      const i = S.cmd.i;
-      clearSel();
-      send({ t: 'action', action: { type: 'command', hand: i, target: { kind: 'unit', uid } } });
+    if (S.cmd) {
+      if (S.cmd.kind === 'allyUnit' || S.cmd.kind === 'unit') {
+        const i = S.cmd.i;
+        clearSel();
+        send({ t: 'action', action: { type: 'command', hand: i, target: { kind: 'unit', uid, side: 'ally' } } });
+        return;
+      }
+      toast('这个指令需要选择敌方单位', true);
       return;
     }
     if (!S.view || !S.view.yourTurn) { toast('还没轮到你'); return; }
@@ -1865,6 +1963,8 @@
   // 点空白处取消选择
   $('table').addEventListener('click', (e) => {
     if (!S.view) return;
+    // 点击回调里重绘会把按钮移出 DOM，这种“已断开”的点击不算点空白
+    if (e.target && !e.target.isConnected) return;
     if (e.target.closest('.card') || e.target.closest('.slot') || e.target.closest('.mid-actions') ||
         e.target.closest('.foe-panel') || e.target.closest('.my-panel') || e.target.closest('.log-panel') ||
         e.target.closest('.card-detail') || e.target.closest('.hint-bar')) return;

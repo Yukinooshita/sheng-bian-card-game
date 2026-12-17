@@ -60,6 +60,18 @@ function scaffold(g, pid) {
   me.grave.push('u_yan_1');
 }
 
+// 目标必须满足卡面限制（不可压制 / 免疫指令 / 隐匿），否则冒烟会被“合法拒绝”误报成崩溃
+function validTargets(list, def, g, pid, foeSide) {
+  const chosen = (def.effects || []).filter((e) => e.target === 'chosen');
+  const suppressOnly = chosen.length > 0 && chosen.every((e) => String(e.op).indexOf('suppress') === 0);
+  return list.filter((u) => {
+    if (foeSide && !g.targetable(pid, u)) return false;
+    if (foeSide && u.kw && u.kw.immuneCmd) return false;
+    if (suppressOnly && u.kw && u.kw.unsuppressible) return false;
+    return true;
+  });
+}
+
 function tryCommand(cid, targetMode) {
   const g = fresh();
   scaffold(g, 'P1');
@@ -69,18 +81,20 @@ function tryCommand(cid, targetMode) {
   const idx = p.hand.length - 1;
   const def = CARDS[cid];
   const action = { type: 'command', hand: idx };
-  if (def.target === 'enemyUnit') {
-    const foe = g.me('P2').field.filter(Boolean)[0];
+  if (targetMode === 'skip') {
+    action.skipTarget = true;
+  } else if (def.target === 'enemyUnit') {
+    const foe = validTargets(g.me('P2').field.filter(Boolean), def, g, 'P1', true)[0];
     action.target = { kind: 'unit', uid: foe ? foe.uid : 'x' };
   } else if (def.target === 'allyUnit') {
-    const own = p.field.filter(Boolean)[0];
+    const own = validTargets(p.field.filter(Boolean), def, g, 'P1', false)[0];
     action.target = { kind: 'unit', uid: own ? own.uid : 'x' };
   } else if (def.target === 'unit') {
     if (targetMode === 'ally') {
-      const own = p.field.filter(Boolean)[0];
+      const own = validTargets(p.field.filter(Boolean), def, g, 'P1', false)[0];
       action.target = { kind: 'unit', uid: own ? own.uid : 'x', side: 'ally' };
     } else {
-      const foe = g.me('P2').field.filter(Boolean)[0];
+      const foe = validTargets(g.me('P2').field.filter(Boolean), def, g, 'P1', true)[0];
       action.target = { kind: 'unit', uid: foe ? foe.uid : 'x' };
     }
   }
@@ -132,6 +146,13 @@ commands.forEach((cid) => {
     tryCommand(cid, 'foe');
   }
 });
+// 有后续独立效果的指令：跳过选目标也应能正常结算
+const skippable = commands.filter((cid) => {
+  const def = CARDS[cid];
+  const eff = Array.isArray(def.effects) ? def.effects : [];
+  return def.target && eff.some((e) => e.target === 'chosen') && eff.some((e) => e.target !== 'chosen');
+});
+skippable.forEach((cid) => tryCommand(cid, 'skip'));
 // 被动型指令：从手里打出去必须失败，且不消耗行动点
 passive.forEach((cid) => {
   const def = CARDS[cid];

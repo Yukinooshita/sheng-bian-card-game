@@ -131,6 +131,53 @@ module.exports = {
   },
 
 
+  /* 这张卡的选中目标效果是否全是压制类；是的话“不可压制”目标不能选 */
+  commandTargetBlock(def, unit) {
+    if (!unit) return '';
+    const chosen = (Array.isArray(def.effects) ? def.effects : []).filter((e) => e.target === 'chosen');
+    const suppressOnly = chosen.length > 0 && chosen.every((e) => String(e.op).indexOf('suppress') === 0);
+    if (suppressOnly && unit.kw && unit.kw.unsuppressible) return `${unit.name} 不可被压制`;
+    return '';
+  },
+
+
+  /* 跳过选目标后，至少还要有一个不依赖所选目标的独立效果，才允许跳过 */
+  canSkipCommandTarget(def) {
+    const effects = Array.isArray(def.effects) ? def.effects : [];
+    return effects.some((e) => e.target === 'chosen') && effects.some((e) => e.target !== 'chosen');
+  },
+
+
+  /* 解析指令目标；skipTarget 时返回空目标，由调用方继续结算其它效果 */
+  resolveCommandTarget(pid, def, a) {
+    const skipTarget = a.skipTarget === true;
+    if (skipTarget) {
+      // 只有“选了目标之外还有独立结算”的卡才允许跳过，避免白花费用
+      if (!this.canSkipCommandTarget(def)) fail('这个效果没有可跳过的后续结算');
+      return { skipTarget: true, chosenUnit: null };
+    }
+    const tgt = a.target || {};
+    let chosenUnit = null;
+    if (def.target === 'enemyUnit' || def.target === 'unit') {
+      const wantAlly = def.target === 'unit' && tgt.side === 'ally';
+      chosenUnit = wantAlly ? this.owUnit(pid, String(tgt.uid)) : this.foeUnit(pid, String(tgt.uid));
+      if (!chosenUnit) fail('需要选择一个单位');
+      if (chosenUnit.owner !== pid) {
+        if (!this.targetable(pid, chosenUnit)) fail('该单位处于隐匿状态');
+        if (chosenUnit.kw && chosenUnit.kw.immuneCmd) fail(`${chosenUnit.name} 不受敌方指令影响`);
+      }
+      const blocked = this.commandTargetBlock(def, chosenUnit);
+      if (blocked) fail(blocked);
+    } else if (def.target === 'allyUnit') {
+      chosenUnit = this.owUnit(pid, String(tgt.uid));
+      if (!chosenUnit) fail('需要选择一个己方单位');
+      const blocked = this.commandTargetBlock(def, chosenUnit);
+      if (blocked) fail(blocked);
+    }
+    return { skipTarget: false, chosenUnit };
+  },
+
+
   doCommand(pid, a) {
     const p = this.me(pid);
     const i = Number(a.hand);
@@ -149,23 +196,9 @@ module.exports = {
       }
     }
 
-    let chosenUnit = null;
-    const tgt = a.target || {};
-    if (def.target === 'enemyUnit' || def.target === 'unit') {
-      if (tgt.side === 'ally' && def.target === 'unit') {
-        chosenUnit = this.owUnit(pid, String(tgt.uid));
-      } else {
-        chosenUnit = this.foeUnit(pid, String(tgt.uid));
-      }
-      if (!chosenUnit) fail('需要选择一个单位');
-      if (chosenUnit.owner !== pid) {
-        if (!this.targetable(pid, chosenUnit)) fail('该单位处于隐匿状态');
-        if (chosenUnit.kw && chosenUnit.kw.immuneCmd) fail(`${chosenUnit.name} 不受敌方指令影响`);
-      }
-    } else if (def.target === 'allyUnit') {
-      chosenUnit = this.owUnit(pid, String(tgt.uid));
-      if (!chosenUnit) fail('需要选择一个己方单位');
-    }
+    const targetInfo = this.resolveCommandTarget(pid, def, a);
+    const skipTarget = targetInfo.skipTarget;
+    const chosenUnit = targetInfo.chosenUnit;
 
     let cost = def.cost || 0;
     // 每使用过 1 次，消耗 +N（单刀直入）
@@ -189,6 +222,7 @@ module.exports = {
     const inst = p.hand.splice(i, 1)[0];
     p.commandsUsedThisTurn += 1;
     this.log(`${p.name} 使用指令 ${def.name}（第 ${cmdIndex} 张）。`);
+    if (skipTarget) this.log(`${p.name} 跳过 ${def.name} 的选目标效果。`);
     const twice = this.ownHasKw(pid, 'doubleZeroCommand') && (def.cost || 0) === 0;
     for (let k = 0; k < (twice ? 2 : 1); k++) {
       effects.forEach((e) => this.applyEffect(pid, chosenUnit, e, { chosenUnit, cmdIndex, command: true }));

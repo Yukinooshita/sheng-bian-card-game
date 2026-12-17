@@ -11,7 +11,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-const PORT = 8080;
+const PORT = Number(process.env.PORT || 8080);
 const DBG = 9222;
 const PROFILE = path.join(__dirname, 'edge_profile');
 
@@ -802,6 +802,54 @@ async function main() {
       if (!eqMode.hasBtn) throw new Error('场上有 Ⅱ 级单位时应有“装备到…”按钮');
       if (eqMode.sel !== 'equip') throw new Error('点“装备到…”后应进入装备模式，实际 ' + eqMode.sel + '（选择被清掉了？）');
       if (!eqMode.targetable) throw new Error('装备模式下没有可选的宿主单位');
+    }
+
+    // 回归（2026-12-17）：需要选目标的指令，点「打出」后必须真的进入选目标模式。
+    // 以前「打出」按钮和装备按钮同款冒泡问题，S.cmd 会被“点空白取消”监听器立刻清掉。
+    const cmdTargetMode = JSON.parse(await eval3(`(function(){
+      const d = window.__sbDebug, S = d.S;
+      if (!S || !S.view) return JSON.stringify({ skip: true });
+      const saved = { view: S.view, sel: S.sel, cmd: S.cmd, mats: S.mats, handView: S.handView, handPeek: S.handPeek };
+      const probeUnit = (uid, owner) => ({ uid:uid, cardId:'u_yan_1', name:'焰苗', owner:owner,
+        level:1, atk:5, hp:20, hpMax:20, dur:3, kw:{}, tapped:false, sick:false, stunned:false,
+        suppress:0, pressure:0, attacksLeft:1, maxAttacks:1, equipCount:0, info:null });
+      const fake = JSON.parse(JSON.stringify(S.view));
+      fake.phase='play'; fake.yourTurn=true; fake.me.pending=[];
+      fake.me.ap=3; fake.me.hand=[{cid:'c_boc_1', uses:0}];
+      fake.me.field=[probeUnit('probe_own','P1'),null,null];
+      fake.foe.field=[probeUnit('probe_foe','P2'),null,null];
+      S.view=fake; S.sel=null; S.cmd=null; S.mats=[]; S.handView=null; S.handPeek=null; d.renderTable();
+      const card=document.querySelector('#myHand .card');
+      if(card) card.click();
+      const pre={ sel:S.sel&&S.sel.type, btns:[...document.querySelectorAll('#midActions .btn')].map(b=>b.textContent) };
+      const play=[...document.querySelectorAll('#midActions .btn')].find(b=>b.textContent.indexOf('打出')>=0);
+      if(play) play.click();
+      const mid={
+        cmd: S.cmd ? {kind:S.cmd.kind} : null,
+        skip: [...document.querySelectorAll('#midActions .btn')].some(b=>b.textContent.indexOf('跳过此效果')>=0),
+        cancel: [...document.querySelectorAll('#midActions .btn')].some(b=>b.textContent.indexOf('取消出牌')>=0),
+        targetable: document.querySelectorAll('#foeField .card.targetable').length,
+        ownTargetable: document.querySelectorAll('#myField .card.targetable').length,
+        hint: document.getElementById('hintBar').textContent
+      };
+      const cancel=[...document.querySelectorAll('#midActions .btn')].find(b=>b.textContent.indexOf('取消出牌')>=0);
+      if(cancel) cancel.click();
+      const after={ cmd:S.cmd, sel:S.sel };
+      S.view=saved.view; S.sel=saved.sel; S.cmd=saved.cmd; S.mats=saved.mats;
+      S.handView=saved.handView; S.handPeek=saved.handPeek; d.renderTable();
+      return JSON.stringify({pre:pre, mid:mid, after:after});
+    })()`));
+    console.log('指令选目标回归', cmdTargetMode);
+    if (!cmdTargetMode.skip) {
+      if (cmdTargetMode.pre.sel !== 'cmd') throw new Error('点指令手牌应选中，实际 ' + cmdTargetMode.pre.sel);
+      if (!cmdTargetMode.mid.cmd) throw new Error('点「打出」后应进入选目标模式（S.cmd 被清掉了？）');
+      if (cmdTargetMode.mid.cmd.kind !== 'unit') throw new Error('阴暗地爬行应选择任意单位，实际 ' + cmdTargetMode.mid.cmd.kind);
+      if (!cmdTargetMode.mid.skip) throw new Error('有后续效果的指令应显示「跳过此效果」');
+      if (!cmdTargetMode.mid.cancel) throw new Error('选目标时应显示「取消出牌」');
+      if (!cmdTargetMode.mid.targetable) throw new Error('选目标模式下敌方单位应高亮');
+      if (!cmdTargetMode.mid.ownTargetable) throw new Error('“任意单位”指令也应能选己方单位');
+      if (cmdTargetMode.mid.hint.indexOf('跳过此效果') < 0) throw new Error('提示条没有说明跳过：' + cmdTargetMode.mid.hint);
+      if (cmdTargetMode.after.cmd || cmdTargetMode.after.sel) throw new Error('点「取消出牌」应清空选择');
     }
 
     if (opOldCid) {

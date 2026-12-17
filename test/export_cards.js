@@ -42,7 +42,10 @@ decks.forEach((d) => {
   md += '| 消耗 | 卡名 | 需要目标 | 说明 |\n| --- | --- | --- | --- |\n';
   d.commands.forEach((cid) => {
     const c = cards[cid];
-    const target = c.target === 'enemyUnit' ? '敌方单位' : c.target === 'allyUnit' ? '己方单位' : '—';
+    const target = c.target === 'enemyUnit' ? '敌方单位'
+      : c.target === 'allyUnit' ? '己方单位'
+        : c.target === 'unit' ? '场上单位（任意一方）'
+          : '—';
     md += `| ${c.cost} | ${c.name} | ${target} | ${c.text || ''} |\n`;
   });
   md += '\n';
