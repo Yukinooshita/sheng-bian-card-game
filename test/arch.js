@@ -121,6 +121,43 @@ const rngOffenders = walkJs(path.join(ROOT, 'engine'))
   .map((abs) => path.relative(ROOT, abs).replace(/\\/g, '/'));
 ok(rngOffenders.length === 0, `这些文件直接用了 Math.random（随机必须走 this.rng，否则对局无法复现）：${rngOffenders.join('、')}`);
 
+/* ---------- 3.6 前端与测试模块行数上限（拆分后防止再堆回大文件） ---------- */
+const FRONT_TEST_FILES = {
+  'public/app.js': 350,
+  'public/style.css': 400,
+  'public/table.css': 400,
+  'public/overlay.css': 400,
+  'test/cdp_lib.js': 300,
+  'test/harness.js': 150
+};
+Object.keys(FRONT_TEST_FILES).forEach((rel) => {
+  const abs = path.join(ROOT, rel);
+  ok(fs.existsSync(abs), `缺少拆分后的模块：${rel}`);
+  if (!fs.existsSync(abs)) return;
+  const n = lines(abs);
+  ok(n <= FRONT_TEST_FILES[rel], `${rel} 有 ${n} 行，超过约定上限 ${FRONT_TEST_FILES[rel]} 行，请按职责再拆`);
+});
+const FRONT_TEST_DIRS = {
+  'public/js': { limit: 500, min: 8 },
+  'test/cdp': { limit: 500, min: 5 },
+  'test/mechanics': { limit: 500, min: 4 },
+  'test/rules_new': { limit: 500, min: 2 }
+};
+Object.keys(FRONT_TEST_DIRS).forEach((dir) => {
+  const abs = path.join(ROOT, dir);
+  if (!fs.existsSync(abs)) {
+    ok(false, `缺少拆分后的目录：${dir}`);
+    return;
+  }
+  const files = fs.readdirSync(abs).filter((f) => f.endsWith('.js'));
+  const conf = FRONT_TEST_DIRS[dir];
+  ok(files.length >= conf.min, `${dir} 只有 ${files.length} 个模块，少于约定的 ${conf.min} 个`);
+  files.forEach((f) => {
+    const n = lines(path.join(abs, f));
+    ok(n <= conf.limit, `${dir}/${f} 有 ${n} 行，超过 ${conf.limit} 行，请按职责再拆`);
+  });
+});
+
 /* ---------- 输出 ---------- */
 console.log(`注册 op ${registered.size} 个 / 卡面用到 ${used.size} 个；ops 模块 ${opsFiles.length} 个`);
 if (fails.length) {
