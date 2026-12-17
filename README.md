@@ -175,15 +175,20 @@ node server.js 8080      # 或 npm start
 │  ├─ ops/               137 个效果 op，按主题分成 12 个模块（basic / board / summon / …）
 │  └─ wiring/            19 套卡组的接线数据，一套一个文件
 ├─ public/
-│  ├─ index.html         大厅 + 牌桌
-│  ├─ style.css          深色牌桌、手机适配
-│  └─ app.js             交互：选牌、选槽、选材料、选目标、战报、单机设置
+│  ├─ index.html         大厅 + 牌桌（按序加载样式与脚本）
+│  ├─ style.css          基础变量 / 顶栏 / 大厅 / 卡组一览
+│  ├─ table.css          牌桌 / 卡牌 / 装置
+│  ├─ overlay.css        弃牌选择 / 卡牌详情 / 弹层 / 悬浮窗 / 手机适配
+│  ├─ app.js             入口：事件绑定、快捷键、启动
+│  └─ js/                交互模块（共用 window.SB）：core / unit-float / net / lobby /
+│                        table / panels / mid / actions / overlays
 ├─ test/
 │  ├─ rules.js           基础规则 41 条断言
-│  ├─ rules_new.js       新卡组/新机制 44 条断言
-│  ├─ mechanics.js       27 套卡组机制 168 条断言（四批）
-│  ├─ arch.js            架构守卫：op 全部有实现、单文件不超 400 行
-│  ├─ fixes.js           反馈修复断言 34 条（指令回滚 / 升变免费 / 可选弃牌 / 装备型单位）
+│  ├─ rules_new.js       新卡组/新机制断言入口（rules_new/part1~2）
+│  ├─ mechanics.js       27 套卡组机制断言入口（mechanics/batch1~4）
+│  ├─ harness.js         规则/机制断言公共夹具
+│  ├─ arch.js            架构守卫：op 全部有实现、单文件行数上限
+│  ├─ fixes.js           反馈修复断言 42 条（指令回滚 / 升变免费 / 可选弃牌 / 装备型单位）
 │  ├─ deterministic.js   可复现性 16 条（同种子同指纹 / 回滚不消耗随机数）
 │  ├─ replay.js          记录与回放 19 条（整局重放 / 悔棋前缀 / 篡改检测）
 
@@ -193,7 +198,9 @@ node server.js 8080      # 或 npm start
 │  ├─ sim.js             机器人自动对局（27 套轮转）
 │  ├─ net.js             真联机端到端 + 观战
 │  ├─ solo.js            单机端到端：双卡组 / 视角翻面 / 重开 / 重连
-│  ├─ cdp.js             无头 Edge 截图验收（需本机 Edge）
+│  ├─ cdp.js             无头 Edge 截图验收入口（需本机 Edge）
+│  ├─ cdp_lib.js         CDP / WebSocket 验收公共库
+│  ├─ cdp/               验收场景：table / spectator / solo / float / pick_cmd
 │  └─ export_cards.js    生成 卡表.md
 ├─ runtime/node.exe      本地运行时（git 忽略，首次运行自动下载）
 ├─ docs/screenshots/     README 用截图
@@ -276,7 +283,7 @@ engine/
 6. **需要玩家做选择的，一律走 pending**：`discardRandom` / `needAllyDamage` 在 `interactive` 模式下会挂起成 `p.pending`，等 `discardPick` / `allyDamagePick`；机器人模式（`interactive:false`）直接随机结算，保证 `sim.js` 能跑。
 7. **随机只出现在结算层，而且必须走 `this.rng`**：不要在视图层或 `action()` 里摇随机数；`Math.random` 在 `engine/` 里被 `test/arch.js` 禁掉了（只有 `engine/rng.js` 例外），否则同一份战报重放两次结果就不同。
 8. **视图只读**：`view.js` 里的函数不许改状态，只能拼对象；观战视角不能泄露手牌。
-9. **视图字段向后兼容**：给前端加字段可以，删字段前先改 `public/app.js`。
+9. **视图字段向后兼容**：给前端加字段可以，删字段前先改 `public/js/` 里对应模块。
 10. **改了规则就加断言**：`test/rules*.js` 管基础规则，`mechanics.js` 管卡组机制，`fixes.js` 管「出错不扣费 / 不崩」这类回归。没有断言的规则改动视为未完成。
 11. **动作入口只有一个**：玩家动作走 `action()`，成功落地才写进 `history`；记录里只放种子 / 卡组 / 动作，不放快照、手牌这些隐藏状态（一局几 KB）。要重放就 `replay(record)`，不要另写一套「模拟对局」。
 
@@ -297,13 +304,13 @@ engine/
 ```bash
 npm test                       # = 下面十一条
 node tools/check.js            # 工程自检：编码/BOM/CRLF、语法、坏引用、硬编码密钥
-node test/arch.js              # 架构守卫：op 都有实现 / 单文件不超 400 行 / 没有 Math.random
+node test/arch.js              # 架构守卫：op 都有实现 / 前后端与测试模块行数上限 / 没有 Math.random
 node test/deterministic.js     # 16 条：同种子同指纹、失败回滚不消耗随机数
 node test/replay.js            # 19 条：整局重放、悔棋前缀、篡改检测
 node test/rules.js             # 41 条基础规则
-node test/rules_new.js         # 44 条新机制
-node test/mechanics.js         # 168 条卡组机制（四批）
-node test/fixes.js             # 34 条修复断言（含：指令失败不扣行动点）
+node test/rules_new.js         # 150 条新机制
+node test/mechanics.js         # 215 条卡组机制（四批）
+node test/fixes.js             # 42 条修复断言（含：指令失败不扣行动点）
 node test/commands_smoke.js    # 87 张指令卡逐张使用不报错
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
 node test/net.js               # 建房→加入→开局→部署→拒绝非法攻击→重连→观战
@@ -312,11 +319,11 @@ node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视�
 
 `node test/sim.js 40 20261215` 可以按固定序号复现一批对局：同一串 `(种子, 动作)` 走出来的指纹一定一样，报 bug 时把这个种子贴上来就行。
 
-Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cdp.js`（会输出 9 张截图）。
+Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cdp.js`（会输出 13 张截图）。
 
 CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo（`.github/workflows/test.yml`）。
 
-当前状态：`63 项架构检查 + 16 + 19 + 41 + 44 + 168 + 34 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`101 项架构检查 + 16 + 19 + 41 + 150 + 215 + 42 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 

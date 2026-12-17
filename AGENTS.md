@@ -19,7 +19,7 @@
 
 1. **零依赖**。不允许出现 `import` 第三方包、不允许 `npm install`、不允许改 `package.json` 的 `dependencies`。只用 Node 标准库。原因：这个文件夹要能整包拷给任何人直接跑。
 2. **零构建**。前端是原生 HTML/CSS/JS，直接由 `server.js` 静态托管。不允许引入 React/Vue/Vite/TypeScript/打包步骤/`tsconfig`。
-3. **服务端权威**。任何"能不能打/算多少伤害/谁赢了"的判断必须发生在 `engine/`（由 `server.js` 调用）。前端 `public/app.js` 里的合法性预判只用于即时反馈，**不能作为唯一判据**，也不要把它当成可以绕过的地方。
+3. **服务端权威**。任何"能不能打/算多少伤害/谁赢了"的判断必须发生在 `engine/`（由 `server.js` 调用）。前端 `public/app.js` 与 `public/js/*` 里的合法性预判只用于即时反馈，**不能作为唯一判据**，也不要把它当成可以绕过的地方。
 
 ## 3. 目录职责（改东西先找对文件）
 
@@ -36,12 +36,14 @@
 | `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `view` 视角 | 加/改机制、修判定 bug |
 | `engine/ops/*.js` | 137 个效果 op，按主题分 12 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
-| `public/index.html` `style.css` `app.js` | 大厅与牌桌前端 | 改界面、交互、提示文案 |
+| `public/index.html` `style.css` `table.css` `overlay.css` | 页面骨架与样式（基础/牌桌/弹层三段，按此顺序加载） | 改界面样式、排版、提示文案 |
+| `public/app.js` + `public/js/*.js` | 大厅与牌桌前端：`app.js` 是入口（事件绑定、快捷键、启动），`public/js/` 按职责拆模块（core / unit-float / net / lobby / table / panels / mid / actions / overlays），共用 `window.SB` 命名空间 | 改界面、交互、提示文案 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
-| `test/rules_new.js` | 79 条新卡组/新机制断言 | 新机制改动必须同步补 |
-| `test/mechanics.js` | 168 条卡组机制断言（四批，覆盖 27 套卡组） | 改 `effects_extra.js` 或 `engine/wiring/*` 必须同步补 |
-| `test/arch.js` | 架构守卫：op 全部有实现、文件行数上限、`engine/` 里没有 `Math.random` | 改引擎或卡池时必须绿 |
-| `test/fixes.js` | 34 条修复断言：指令失败不扣行动点 / 升变免费 / 可选弃牌 / 装备型单位 | 修这类回归时补 |
+| `test/rules_new.js` + `test/rules_new/part*.js` | 150 条新卡组/新机制断言（入口 + 两个分段模块） | 新机制改动必须同步补 |
+| `test/mechanics.js` + `test/mechanics/batch*.js` | 215 条卡组机制断言（入口 + 四批模块，覆盖 27 套卡组） | 改 `effects_extra.js` 或 `engine/wiring/*` 必须同步补 |
+| `test/harness.js` | 规则/机制断言公共夹具：计数、默认对局、摆单位、塞手牌 | 改 `fresh/put/giveHand` 约定时 |
+| `test/arch.js` | 架构守卫：op 全部有实现、文件/模块行数上限（含前端与测试拆分模块）、`engine/` 里没有 `Math.random` | 改引擎、卡池或拆分模块时必须绿 |
+| `test/fixes.js` | 42 条修复断言：指令失败不扣行动点 / 升变免费 / 可选弃牌 / 装备型单位 | 修这类回归时补 |
 | `test/commands_smoke.js` | 87 张指令卡逐张使用冒烟 | 改指令卡或加指令时跑 |
 | `test/fuzz.js` / `test/commands_storm.js` / `test/storm_deck.js` | 随机对局模糊测试与单卡组压力测试 | 机制大改后手动跑 |
 | `test/sim.js` | 机器人自动对局（27 套轮转），查崩溃/非法状态 | 机制大改后跑 |
@@ -49,7 +51,7 @@
 | `test/replay.js` | 记录与回放断言：整局重放、悔棋前缀、篡改检测 | 动了 `action()` 或记录格式时跑 |
 | `test/net.js` | 真联机端到端：建房→加入→开局→部署→拒绝非法攻击→重连→观战 | 动了 `server.js` 必须跑 |
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
-| `test/cdp.js` | 无头 Edge 截图验收（需要本机 Edge，会杀进程删临时 profile） | 动了前端想看图 |
+| `test/cdp.js` + `test/cdp_lib.js` + `test/cdp/*.js` | 无头 Edge 截图验收：入口、公共库（CDP/WS）与 5 个场景模块（table / spectator / solo / float / pick_cmd）；需要本机 Edge，会杀进程删临时 profile | 动了前端想看图 |
 | `test/export_cards.js` | 从 `cards.js` 生成 `卡表.md` | 改了卡池就跑 |
 | `tools/check.js` | 零依赖自检：编码 / BOM / CRLF、JS 语法、HTML 标签与本地引用、CSS 配平、硬编码密钥；`--staged` 额外查暂存区 | 加检查规则时 |
 | `get-node.ps1` | 下载免安装 Node 到 `runtime/`（`runtime/` 不入库） | 基本不用改 |
@@ -72,9 +74,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe tools\check.js                      # 工程自检（编码 / 语法 / 引用 / 密钥）
 .\runtime\node.exe test\arch.js                        # 架构守卫（op / 行数上限 / 随机源）
 .\runtime\node.exe test\rules.js                       # 41 条基础断言
-.\runtime\node.exe test\rules_new.js                   # 79 条新机制断言
-.\runtime\node.exe test\mechanics.js                   # 168 条卡组机制断言
-.\runtime\node.exe test\fixes.js                       # 34 条修复断言
+.\runtime\node.exe test\rules_new.js                   # 150 条新机制断言
+.\runtime\node.exe test\mechanics.js                   # 215 条卡组机制断言
+.\runtime\node.exe test\fixes.js                       # 42 条修复断言
 .\runtime\node.exe test\commands_smoke.js              # 87 张指令逐张冒烟
 .\runtime\node.exe test\deterministic.js               # 可复现性（同种子同指纹）
 .\runtime\node.exe test\replay.js                      # 记录与回放（整局 / 悔棋前缀）
@@ -117,7 +119,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 - 命名用现有词汇：`deploy`、`ascend`（升变）、`attack`、`discard`、`graveyard`（阵亡区）、`hand`、`deck`、`field`、`slot`。
 - 注释与文案一律中文；不要引入表情符号。
 - 不写 class 继承、不用装饰器、不用 `async` 做同步逻辑。`server.js` 里手写 WebSocket 帧解析是刻意为之，不要换成 `ws` 库。
-- 单个函数超过 ~80 行就该拆；`test/arch.js` 守着真实上限：`engine.js` 120、`effects_extra.js` 150、`rng.js` / `record.js` 140、`engine/game/*` 与 `engine/ops/*` 各 400、`engine/wiring/*` 200。加机制请进 `engine/game/` 或 `engine/ops/`，不要堆回 `engine.js`。
+- 单个函数超过 ~80 行就该拆；`test/arch.js` 守着真实上限：`engine.js` 120、`effects_extra.js` 150、`rng.js` / `record.js` 140、`engine/game/*` 与 `engine/ops/*` 各 400、`engine/wiring/*` 200；前端 `public/js/*`、`test/cdp/*`、`test/mechanics/*`、`test/rules_new/*` 各 500，`public/app.js` 350，三个 CSS 各 400，`test/cdp_lib.js` 300，`test/harness.js` 150。加机制请进 `engine/game/` 或 `engine/ops/`，不要堆回 `engine.js`。
 - 新增文件一律放在既有目录层级里，不要新建 `src/`、`lib/` 之类的新顶层目录。
 - 源码一律 UTF-8 无 BOM、LF 换行；`.vscode/settings.json` 与 `.gitattributes` 已固定，不要改成 CRLF（`.bat` 除外，cmd 需要 CRLF）。
 
@@ -139,8 +141,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 | 给实验卡接机制 | 先在 `engine/ops/` 对应主题文件补新 op（或 `engine/game/effects.js` 补触发钩子）（`onTurnEnd`、`onDamaged`、`onKill`、`onDiscard`、`onExile` 都已就位）→ 在 `engine/wiring/<卡组id>.js` 里按 cid 写 effects/aura/kw → 把卡组 id 加进 `readyDecks`、`deckParts` 写清哪些机制生效 → `test/mechanics.js` 补断言 |
 | 加一个关键词机制 | 在 `engine/game/` 里找到现有 `kw.` 用法加结算分支→ `cards.js` 的 `KW_TEXT` 与 `KW_DESC` 各加一条（`KW_DESC` 是给「卡牌详情 / 卡组说明」看的释义，漏了界面会出现"（还没写释义）"）→ `rules_new.js` 补断言 |
 | 调平衡 | 先跑 `sim.js` 收集胜率，再改 `cards.js` 数值，再跑对比；**数值变更需人工确认** |
-| 改界面 | `public/` 三个文件；改完跑 `test/cdp.js` 出图对比。**注意：一张牌可能有多条用法**（带 `kw.equip` 的单位既能正常上场，在场时还能装备到别的单位；其它牌也可能既能直接部署又能升变），`onHandClick` 里不能按关键词提前 `return` 把另一条路堵死——历史上就是这里把海贼王整队卡死（2026-12-15 修复，`fixes.js` 第 8 组断言守着） |
-| 加联机功能 | `server.js`（房间/座位/广播）+ `public/app.js`（前端）+ `test/net.js`（断言） |
+| 改界面 | `public/` 前端文件：入口 `app.js`、模块 `public/js/*.js`、样式 `style.css` / `table.css` / `overlay.css`；新模块挂到 `window.SB` 并在 `index.html` 按序引入；改完跑 `test/cdp.js` 出图对比。**注意：一张牌可能有多条用法**（带 `kw.equip` 的单位既能正常上场，在场时还能装备到别的单位；其它牌也可能既能直接部署又能升变），`onHandClick`（在 `public/js/actions.js`）里不能按关键词提前 `return` 把另一条路堵死——历史上就是这里把海贼王整队卡死（2026-12-15 修复，`fixes.js` 第 8 组断言守着） |
+| 加联机功能 | `server.js`（房间/座位/广播）+ `public/app.js` / `public/js/`（前端）+ `test/net.js`（断言） |
 
 ## 10. 提需求给 AI 时的推荐句式
 

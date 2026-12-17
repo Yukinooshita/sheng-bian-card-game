@@ -51,7 +51,7 @@ node server.js 8080     # 起服务器，浏览器开 http://127.0.0.1:8080
 ```bash
 node tools/check.js       # 编码 / 语法 / 引用 / 密钥自检
 node test/rules.js        # 基础规则 41 条
-node test/rules_new.js    # 新卡组/新机制 44 条
+node test/rules_new.js    # 新卡组/新机制 150 条
 node test/sim.js 100      # 机器人跑 100 局，查崩溃与非法状态
 node test/net.js          # 真联机 + 观战
 ```
@@ -66,7 +66,7 @@ node test/net.js          # 真联机 + 观战
 
 - 2 空格缩进、单引号、行尾不加分号以外的花活；跟现有文件保持一致
 - 注释用中文，解释"为什么"而不是"是什么"
-- 客户端（`public/app.js`）不做规则判定，只做"能不能点"的即时反馈；真判定一律在 `engine/`
+- 客户端（`public/app.js` 与 `public/js/*.js`）不做规则判定，只做"能不能点"的即时反馈；真判定一律在 `engine/`
 
 ## 不要提交
 
