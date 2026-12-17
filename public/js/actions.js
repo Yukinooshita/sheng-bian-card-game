@@ -1,0 +1,317 @@
+'use strict';
+/** 选择与行动 */
+(function (SB) {
+  const { S } = SB;
+
+  // core 已先加载，可直接解构基础函数
+  const { toast, def } = SB;
+
+  // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
+  const openUnitInfo = function () { return SB.openUnitInfo.apply(this, arguments); };
+  const send = function () { return SB.send.apply(this, arguments); };
+  const renderTable = function () { return SB.renderTable.apply(this, arguments); };
+  const canSkipCommandTarget = function () { return SB.canSkipCommandTarget.apply(this, arguments); };
+  const commandAnyTarget = function () { return SB.commandAnyTarget.apply(this, arguments); };
+  const soleOnField = function () { return SB.soleOnField.apply(this, arguments); };
+  const renderHand = function () { return SB.renderHand.apply(this, arguments); };
+  const pendingList = function () { return SB.pendingList.apply(this, arguments); };
+
+  /* ---------------- 选择与行动 ---------------- */
+
+  function clearSel() {
+    S.sel = null;
+    S.mats = [];
+    S.cmd = null;
+    S.handView = null;
+    S.handPeek = null;
+    S.handFocus = null;
+  }
+
+  function selectedMats() {
+    if (!S.view) return [];
+    const byUid = {};
+    S.view.me.field.filter(Boolean).forEach((u) => { byUid[u.uid] = u; });
+    return S.mats.map((uid) => byUid[uid]).filter(Boolean);
+  }
+
+  function matchRecipe(level, mats) {
+    const recipes = (S.cfg.upgradeRecipes || {})[level] || [];
+    const got = mats.map((u) => u.level).sort();
+    if (!got.length) return null;
+    return recipes.find((rec) => {
+      const need = [];
+      Object.keys(rec).forEach((lv) => {
+        for (let k = 0; k < rec[lv]; k++) need.push(Number(lv));
+      });
+      need.sort();
+      return need.length === got.length && need.every((v, i) => v === got[i]);
+    }) || null;
+  }
+
+  function deployCost(cd) {
+    return (cd.kw && cd.kw.immediate) ? 0 : (S.cfg.deployCost == null ? 1 : S.cfg.deployCost);
+  }
+
+  function canAttackNow(u) {
+    if (!S.view || !S.view.yourTurn || S.view.phase !== 'play') return false;
+    if (u.attacksLeft <= 0 || u.stunned) return false;
+    if (u.suppress >= 2) return false;
+    if (u.sick && !u.kw.swift) return false;
+    let cost = u.kw.immediate ? 0 : (S.cfg.attackCost + (u.suppress || 0));
+    if (S.view.freeLevel2 && u.level === 2) cost = 0;
+    return S.view.me.ap >= cost;
+  }
+
+  function canAttackPlayer() {
+    if (!S.view) return false;
+    if (S.view.foe.field.some(Boolean) && S.cfg.playerAttackRequiresEmptyField) return false;
+    return true;
+  }
+
+  /* 这张手牌现在为什么不能选中（能选就返回空串） */
+  function handSelectBlock(cd) {
+    const v = S.view;
+    const ap = v.me.ap;
+    if (cd.type === 'command') {
+      if (ap < (cd.cost || 0)) return '行动点不够（需要 ' + (cd.cost || 0) + '）';
+      if (cd.require && cd.require.ownHasLevelAtLeast &&
+          !v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast)) {
+        return '需要场上有 ' + cd.require.ownHasLevelAtLeast + ' 级及以上的单位';
+      }
+      if (cd.target && !commandAnyTarget(cd) && !canSkipCommandTarget(cd)) {
+        return '场上没有可选的指令目标';
+      }
+      return '';
+    }
+    const lv = cd.level || 1;
+    const cost = deployCost(cd);
+    const deployPath = lv === 1 || (cd.kw && (cd.kw.freeSlot || cd.kw.directDeploy)) ||
+      (cd.kw && cd.kw.directDeployIfSole && soleOnField());
+    if (deployPath && ap < cost) return '行动点不够（部署需要 ' + cost + '）';
+    return '';
+  }
+
+  /* 效果要求弃牌时：手牌本身支持多选，最多 item.n 张 */
+  function togglePickCard(i, item) {
+    S.detailOff = false;
+    if (S.pickSel.has(i)) {
+      S.pickSel.delete(i);
+      S.pickOrder = S.pickOrder.filter((x) => x !== i);
+    } else if (S.pickSel.size >= item.n) {
+      S.handView = null;
+      S.handPeek = i;
+      S.handFocus = i;
+      renderTable();
+      toast('选择已满：这次要选 ' + item.n + ' 张，先取消一张再点', true);
+      return;
+    } else {
+      S.pickSel.add(i);
+      S.pickOrder.push(i);
+    }
+    S.handView = null;
+    S.handPeek = null;
+    S.handFocus = i;
+    renderTable();
+  }
+
+  function onHandClick(i) {
+    const v = S.view;
+    if (!v) return;
+    if (v.phase === 'mulligan') {
+      if (v.me.mullDone) return;
+      if (S.mulliganSel.has(i)) S.mulliganSel.delete(i); else S.mulliganSel.add(i);
+      renderHand();
+      return;
+    }
+    if (v.phase !== 'play') return;
+
+    // 效果让玩家自己弃牌：这时才允许同时选中多张
+    const pend = pendingList()[0];
+    if (pend) {
+      if (pend.kind !== 'discard') { toast('先完成上面的选择', true); return; }
+      togglePickCard(i, pend);
+      return;
+    }
+
+    const hc = v.me.hand[i];
+    if (!hc) return;
+    const cd = def(hc.cid);
+    const onCard = !!(S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd') && S.sel.i === i);
+
+    S.detailOff = false;
+
+    // 再点一次同一张 = 取消选中，手牌回到堆叠
+    if (onCard) {
+      S.sel = null; S.mats = []; S.cmd = null;
+      S.handView = null; S.handPeek = null;
+      renderTable();
+      return;
+    }
+
+    // 基础操作一次只能选一张：已经有选中时，只把这张推开看清，不改选择
+    if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd')) {
+      S.handView = null;
+      S.handPeek = i;
+      S.handFocus = i;
+      renderTable();
+      toast('选择已满（一次只能选一张）：先取消已选的那张', true);
+      return;
+    }
+
+    // 对手回合：只推开看清牌面，不产生任何操作（再点一次收起）
+    if (!v.yourTurn) {
+      if (S.handView === i) { S.handView = null; S.handPeek = null; renderTable(); return; }
+      S.sel = null; S.mats = []; S.cmd = null;
+      S.handView = i;
+      S.handPeek = null;
+      S.handFocus = i;
+      renderTable();
+      return;
+    }
+
+    const why = handSelectBlock(cd);
+    if (why) {
+      S.handView = null;
+      S.handPeek = i;
+      S.handFocus = i;
+      renderTable();
+      toast('【' + cd.name + '】' + why, true);
+      return;
+    }
+
+    S.handView = null;
+    S.handPeek = null;
+    S.handFocus = i;
+    S.mats = [];
+    if (cd.type === 'command') {
+      // 指令牌：先选中，再按中栏「打出」；要选目标的，按下后才进入选目标
+      S.cmd = null;
+      S.sel = { type: 'cmd', i };
+      renderTable();
+      toast('已选中【' + cd.name + '】：点中栏「打出」打出，Esc 取消');
+      return;
+    }
+    // 单位牌：选中后按提示部署 / 升变
+    S.cmd = null;
+    S.sel = { type: 'hand', i };
+    renderTable();
+  }
+
+  function castCommand(i) {
+    S.cmd = null;
+    clearSel();
+    send({ t: 'action', action: { type: 'command', hand: i } });
+  }
+
+  /* 中栏「打出」：无目标的直接打出；要选目标的，按下后才进入选目标 */
+  function playCommand(i) {
+    const v = S.view;
+    const hc = v && v.me.hand ? v.me.hand[i] : null;
+    if (!hc) return;
+    const cd = def(hc.cid);
+    if (cd.target) {
+      S.cmd = { i, kind: cd.target };
+      renderTable();
+      toast('【' + cd.name + '】请点一个' +
+        (cd.target === 'enemyUnit' ? '敌方单位' : (cd.target === 'unit' ? '场上单位' : '己方单位')) + '作为目标');
+      return;
+    }
+    castCommand(i);
+  }
+
+  function tryDeploy(slot) {
+    if (!S.sel || S.sel.type !== 'hand') return;
+    const i = S.sel.i;
+    clearSel();
+    send({ t: 'action', action: { type: 'deploy', hand: i, slot } });
+  }
+
+  function toggleMat(uid) {
+    const idx = S.mats.indexOf(uid);
+    if (idx >= 0) S.mats.splice(idx, 1); else S.mats.push(uid);
+    renderTable();
+  }
+
+  function doUpgrade() {
+    if (!S.sel || S.sel.type !== 'hand' || !S.mats.length) return;
+    const i = S.sel.i;
+    const mats = S.mats.slice();
+    clearSel();
+    send({ t: 'action', action: { type: 'upgrade', hand: i, materials: mats } });
+  }
+
+  function doEquip(hostUid, canHost, isSelf) {
+    if (!S.sel || S.sel.type !== 'equipUnit') return;
+    const srcUid = S.sel.uid;
+    const src = S.view && S.view.me.field.find((x) => x && x.uid === srcUid);
+    if (!src) { clearSel(); renderTable(); return; }
+    const min = (def(src.cardId).kw || {}).equipMinLevel || 2;
+    if (!canHost) {
+      toast(isSelf ? '不能把单位装备到自己身上' : ('这个单位等级不够，装备需要 ' + min + ' 级及以上'), true);
+      return;
+    }
+    clearSel();
+    send({ t: 'action', action: { type: 'equip', uid: srcUid, host: hostUid } });
+  }
+
+  function onMyUnit(uid) {
+    if (pendingList().length) { toast('先完成上面的选择', true); return; }
+    if (S.sel && S.sel.type === 'attachDev') {
+      const devUid = S.sel.uid;
+      clearSel();
+      send({ t: 'action', action: { type: 'attach', uid: devUid, host: uid } });
+      return;
+    }
+    if (S.cmd) {
+      if (S.cmd.kind === 'allyUnit' || S.cmd.kind === 'unit') {
+        const i = S.cmd.i;
+        clearSel();
+        send({ t: 'action', action: { type: 'command', hand: i, target: { kind: 'unit', uid, side: 'ally' } } });
+        return;
+      }
+      toast('这个指令需要选择敌方单位', true);
+      return;
+    }
+    const v = S.view;
+    if (!v) return;
+    const u = v.me.field.find((x) => x && x.uid === uid);
+    if (!u) return;
+    if (!v.yourTurn || v.phase !== 'play' || !canAttackNow(u)) {
+      // 不能攻击 / 非己方回合：只弹悬浮详情窗
+      openUnitInfo(u);
+      return;
+    }
+    // 能攻击：直接进入攻击选择，同时弹出悬浮详情窗
+    S.cmd = null; S.mats = [];
+    S.handView = null; S.handPeek = null;
+    S.sel = { type: 'attack', uid };
+    renderTable();
+    openUnitInfo(u);
+  }
+
+  function onFoeUnit(uid) {
+    if (pendingList().length) { toast('先完成上面的选择', true); return; }
+    if (S.cmd) {
+      const i = S.cmd.i;
+      const kind = S.cmd.kind;
+      if (kind !== 'enemyUnit' && kind !== 'unit') { toast('这个指令需要选择己方单位', true); return; }
+      clearSel();
+      send({ t: 'action', action: { type: 'command', hand: i, target: { kind: 'unit', uid } } });
+      return;
+    }
+    if (!S.sel || S.sel.type !== 'attack') { toast('先选择一个自己的单位', true); return; }
+    const atkUid = S.sel.uid;
+    clearSel();
+    send({ t: 'action', action: { type: 'attack', uid: atkUid, target: { kind: 'unit', uid } } });
+  }
+
+  function attackPlayer() {
+    if (!S.sel || S.sel.type !== 'attack') return;
+    const uid = S.sel.uid;
+    clearSel();
+    send({ t: 'action', action: { type: 'attack', uid, target: { kind: 'player' } } });
+  }
+
+
+  Object.assign(SB, { clearSel, selectedMats, matchRecipe, deployCost, canAttackNow, canAttackPlayer, handSelectBlock, togglePickCard, onHandClick, castCommand, playCommand, tryDeploy, toggleMat, doUpgrade, doEquip, onMyUnit, onFoeUnit, attackPlayer });
+})(window.SB = window.SB || {});
