@@ -39,6 +39,7 @@
     handView: null,   // 只查看、不操作的手牌下标（对手回合等）
     handFocus: null,  // 需要滚进视野并显示详情的手牌下标
     endArmed: 0,      // 结束回合的二次确认（记回合号）
+    float: null,      // 悬浮详情窗当前显示的单位 { uid }（null 表示关闭）
     prev: null,       // 上一帧快照，用来飘伤害数字
     seenTurn: 0,
     pickSel: new Set(), // 正在挑选的弃牌（手牌下标）
@@ -119,28 +120,8 @@
     if (extra && extra.ready) c.classList.add('ready');
 
     const kwWrap = kwChips(unit ? unit.kw : cardDef.kw);
-    if (unit) {
-      const done = (unit.attacksLeft || 0) <= 0;
-      if (done) c.classList.add('tapped');
-      if (unit.sick) c.classList.add('sick');
-      const tag = unit.stunned ? '眩晕' : (done ? '已行动' : (unit.sick ? '部署当回合' : ''));
-      if (tag) {
-        const chip = E('span', 'tag', tag);
-        kwWrap.insertBefore(chip, kwWrap.firstChild);
-      }
-      if (unit.suppress) {
-        kwWrap.appendChild(E('span', 'tag tag-bad', '压制' + unit.suppress));
-      }
-      if (unit.equipCount) {
-        kwWrap.appendChild(E('span', 'tag', '装备' + unit.equipCount));
-      }
-      if (unit.maxAttacks > 1) {
-        kwWrap.appendChild(E('span', 'tag', '可攻击' + unit.maxAttacks + '次'));
-      }
-      if (unit.inherentUsed && unit.kw && unit.kw.inherent) {
-        kwWrap.appendChild(E('span', 'tag', '固有已用'));
-      }
-    }
+    // 场上/装置卡只保留卡面与当前数值：状态文字标签（眩晕/已行动/压制…）移到悬浮详情窗
+    if (unit && (unit.attacksLeft || 0) <= 0) c.classList.add('tapped');
     c.appendChild(kwWrap);
 
     const text = cardDef.text || '';
@@ -158,21 +139,85 @@
     return c;
   }
 
-  /* 点击单位卡时展示它的完整说明（手机上卡片太小，文字看不全） */
-  function unitInfo(u) {
-    openUnitInfo(u, false);
+  /* ---------------- 单位悬浮详情窗（非模态、可拖动） ---------------- */
+
+  const FLOAT_POS_KEY = 'sb_float_pos';
+
+  function floatOpen() {
+    const box = $('unitFloat');
+    return !!(box && !box.classList.contains('hidden'));
   }
 
-  function attackBlockReason(u) {
+  function readFloatPos() {
+    const raw = localStorage.getItem(FLOAT_POS_KEY);
+    if (!raw) return null;
+    let p = null;
+    try { p = JSON.parse(raw); } catch (e) { return null; }
+    if (!p || typeof p.left !== 'number' || typeof p.top !== 'number') return null;
+    return p;
+  }
+
+  /* 把悬浮窗放到 (left, top)，限制在视口内 */
+  function moveUnitFloat(left, top) {
+    const box = $('unitFloat');
+    if (!box || box.classList.contains('hidden')) return null;
+    const pad = 6;
+    const w = box.offsetWidth || 320;
+    const h = box.offsetHeight || 160;
+    const maxL = Math.max(pad, window.innerWidth - w - pad);
+    const maxT = Math.max(pad, window.innerHeight - h - pad);
+    const l = Math.min(Math.max(pad, left), maxL);
+    const t = Math.min(Math.max(pad, top), maxT);
+    box.style.left = l + 'px';
+    box.style.top = t + 'px';
+    box.style.right = 'auto';
+    return { left: l, top: t };
+  }
+
+  /* keep=true 保持当前位置（只做视口 clamp）；否则读记住的位置，没记录过就放右上角 */
+  function placeUnitFloat(keep) {
+    const box = $('unitFloat');
+    if (!box || box.classList.contains('hidden')) return;
+    if (keep) {
+      const r = box.getBoundingClientRect();
+      moveUnitFloat(r.left, r.top);
+      return;
+    }
+    const saved = readFloatPos();
+    if (saved) { moveUnitFloat(saved.left, saved.top); return; }
+    moveUnitFloat(window.innerWidth - (box.offsetWidth || 320) - 12, 60);
+  }
+
+  function closeUnitFloat() {
+    const box = $('unitFloat');
+    if (!box) return;
+    box.classList.add('hidden');
+    const body = $('unitFloatBody');
+    if (body) body.innerHTML = '';
+    S.float = null;
+  }
+
+  /* 按 uid 在最新 view 里找这个单位，并判断是不是己方（观战一律按对方算） */
+  function locateUnit(uid) {
     const v = S.view;
-    if (!v || v.phase !== 'play') return '对局还没开始';
-    if (!v.yourTurn) return '现在不是你的回合';
-    if ((u.attacksLeft || 0) <= 0) return '本回合已经行动完了';
-    if (u.stunned) return '眩晕中';
-    if (u.suppress >= 2) return '被压制 2 层';
-    if (u.sick && !(u.kw && u.kw.swift)) return '部署当回合，需要“迅捷”才能攻击';
-    if (v.me.ap < ((S.cfg.attackCost || 1) + (u.suppress || 0))) return '行动点不够';
-    return '';
+    if (!v) return null;
+    const groups = [
+      [v.me ? v.me.field : null, true],
+      [v.foe ? v.foe.field : null, false],
+      [v.me ? v.me.devices : null, true],
+      [v.foe ? v.foe.devices : null, false]
+    ];
+    for (let i = 0; i < groups.length; i++) {
+      const list = groups[i][0] || [];
+      const u = list.find((x) => x && x.uid === uid);
+      if (u) return { u: u, own: !v.spectator && groups[i][1] };
+    }
+    return null;
+  }
+
+  /* 点击单位卡时展示它的悬浮详情（手机上卡片太小，文字看不全） */
+  function unitInfo(u) {
+    openUnitInfo(u);
   }
 
   /* 现在为什么不能发动固有（能发动就返回空串；只做提示，真正判定在服务器） */
@@ -194,17 +239,37 @@
     return '';
   }
 
-  function openUnitInfo(u, own) {
+  /* 打开悬浮详情窗：先关掉遮罩弹层（全局单弹窗），再按最新 view 画面 */
+  function openUnitInfo(u) {
+    if (!u) return;
+    closeOverlay();
+    S.float = { uid: u.uid };
+    renderUnitFloat();
+  }
+
+  /* 按最新 view 重画悬浮窗内容；单位不在了 / 对局结束就自动收起 */
+  function renderUnitFloat() {
+    const box = $('unitFloat');
+    const body = $('unitFloatBody');
+    if (!box || !body) return;
+    if (!S.float) { closeUnitFloat(); return; }
+    const v = S.view;
+    const loc = locateUnit(S.float.uid);
+    if (!v || v.phase === 'over' || !loc) { closeUnitFloat(); return; }
+    const u = loc.u;
+    const own = loc.own;
     const d = def(u.cardId);
-    const box = $('overlayCard');
-    box.innerHTML = '';
-    box.appendChild(E('h2', null, d.name + ' ' + (ROMAN[u.level] || '')));
+    const isDevice = !!(d.kw && d.kw.device);
+    const wasOpen = floatOpen();
+
+    body.innerHTML = '';
+    body.appendChild(E('h2', 'uf-title', d.name + ' ' + (ROMAN[u.level] || '')));
     const wrap = E('div', 'unit-info');
     const pv = E('div', 'cd-preview');
     pv.appendChild(buildCard(d, u, {}));
-    const body = E('div', 'ui-body');
-    body.appendChild(E('div', 'ui-stats', '攻击 ' + u.atk + '　血量 ' + u.hp + ' / ' + u.hpMax + '　耐久 ' + u.dur));
-    if (u.dmg) body.appendChild(E('div', 'ui-line', '已累计受到 ' + u.dmg + ' 点伤害'));
+    const info = E('div', 'ui-body');
+    info.appendChild(E('div', 'ui-stats', '攻击 ' + u.atk + '　血量 ' + u.hp + ' / ' + u.hpMax + '　耐久 ' + u.dur));
+    if (u.dmg) info.appendChild(E('div', 'ui-line', '已累计受到 ' + u.dmg + ' 点伤害'));
     const tags = [];
     if (u.kw && u.kw.swift) tags.push('迅捷');
     if (u.kw && u.kw.stealth) tags.push('隐匿');
@@ -213,22 +278,27 @@
     if (u.stunned) tags.push('眩晕中');
     if (u.suppress) tags.push('压制 ' + u.suppress + ' 层');
     if (u.sick) tags.push('部署当回合');
+    if (!isDevice && (u.attacksLeft || 0) <= 0) tags.push('已行动');
+    if (!isDevice && u.maxAttacks > 1) tags.push('可攻击 ' + u.maxAttacks + ' 次');
     if (u.dur < (d.dur == null ? S.cfg.defaultDurability : d.dur)) tags.push('耐久已损耗');
     if (u.equipCount) tags.push('装备 ' + u.equipCount + ' 件');
     if (u.inherentUsed) tags.push('本回合已发动固有');
-    body.appendChild(E('div', 'ui-tags', tags.length ? tags.join(' · ') : '没有额外状态'));
-    const isDevice = !!(d.kw && d.kw.device);
-    const why = isDevice ? '装置不能攻击' : (own ? attackBlockReason(u) : '');
-    if (own && why) body.appendChild(E('div', 'ui-note', isDevice ? '装置：不占部署槽、不能攻击、每回合掉 1 耐久。' : ('本回合不能攻击：' + why)));
-    if (d.text) body.appendChild(E('div', 'ui-text', d.text));
+    info.appendChild(E('div', 'ui-tags', tags.length ? tags.join(' · ') : '没有额外状态'));
+    // 非装置不再显示“本回合不能攻击：…”原因提示；装置保留自身规则说明
+    if (own && isDevice) info.appendChild(E('div', 'ui-note', '装置：不占部署槽、不能攻击、每回合掉 1 耐久。'));
+    const attacking = !isDevice && own && S.sel && S.sel.type === 'attack' && S.sel.uid === u.uid;
+    if (attacking) info.appendChild(E('div', 'ui-line uf-attacking', '正在选目标：点一个敌方单位，或点对手信息栏打脸。'));
+    if (d.text) info.appendChild(E('div', 'ui-text', d.text));
     wrap.appendChild(pv);
-    wrap.appendChild(body);
-    box.appendChild(wrap);
-    const row = E('div', 'row');
-    if (isDevice && d.kw.attach && S.view.yourTurn && S.view.phase === 'play') {
+    wrap.appendChild(info);
+    body.appendChild(wrap);
+
+    const inPlay = !!v.yourTurn && v.phase === 'play';
+    const row = E('div', 'row uf-actions');
+    if (isDevice && own && d.kw.attach && inPlay) {
       const b = E('button', 'btn primary small', '装备到己方单位');
       b.onclick = () => {
-        closeOverlay();
+        closeUnitFloat();
         S.sel = { type: 'attachDev', uid: u.uid };
         S.cmd = null;
         renderTable();
@@ -236,16 +306,16 @@
       };
       row.appendChild(b);
     }
-    if (!isDevice && own && d.kw && d.kw.equip && S.view && S.view.yourTurn && S.view.phase === 'play') {
+    if (!isDevice && own && d.kw && d.kw.equip && inPlay) {
       const minLv = d.kw.equipMinLevel || 2;
-      const hasHost = S.view.me.field.some((x) => x && x.uid !== u.uid && x.level >= minLv);
+      const hasHost = v.me.field.some((x) => x && x.uid !== u.uid && x.level >= minLv);
       const b = E('button', 'btn primary small', hasHost ? '装备到己方单位' : ('装备到己方单位（需 ' + minLv + ' 级单位）'));
       b.title = hasHost ? '选择场上另一个 ' + minLv + ' 级及以上的己方单位作为宿主' : '场上没有另一个 ' + minLv + ' 级及以上的己方单位';
       b.disabled = !hasHost;
       b.onclick = (ev) => {
         ev.stopPropagation();
         if (!hasHost) { toast('需要场上另有 ' + minLv + ' 级及以上的己方单位才能装备', true); return; }
-        closeOverlay();
+        closeUnitFloat();
         clearSel();
         S.sel = { type: 'equipUnit', uid: u.uid };
         renderTable();
@@ -253,7 +323,7 @@
       };
       row.appendChild(b);
     }
-    if (!isDevice && own && d.kw && d.kw.inherent && S.view && S.view.yourTurn && S.view.phase === 'play') {
+    if (!isDevice && own && d.kw && d.kw.inherent && inPlay) {
       const cost = d.inherentCost || 0;
       const inhWhy = inherentBlock(u);
       const b = E('button', 'btn primary small',
@@ -262,38 +332,30 @@
       b.disabled = !!inhWhy;
       b.onclick = () => {
         if (inhWhy) { toast(inhWhy, true); return; }
-        closeOverlay();
+        closeUnitFloat();
         clearSel();
         send({ t: 'action', action: { type: 'inherent', uid: u.uid } });
       };
       row.appendChild(b);
     }
-    if (!isDevice && own && !why && S.sel && S.sel.type === 'attack') {
-      const b = E('button', 'btn primary small', '就用它攻击');
-      b.onclick = () => {
-        closeOverlay();
-        S.sel = { type: 'attack', uid: u.uid };
-        S.cmd = null;
-        renderTable();
-      };
-      row.appendChild(b);
-    } else if (own && !why) {
+    if (!isDevice && own && !attacking && inPlay && canAttackNow(u)) {
       const b = E('button', 'btn primary small', '用这个单位攻击');
       b.onclick = () => {
-        closeOverlay();
+        closeUnitFloat();
         S.sel = { type: 'attack', uid: u.uid };
-        S.cmd = null; S.mats = [];
+        S.cmd = null;
+        S.mats = [];
         renderTable();
       };
       row.appendChild(b);
     }
     const close = E('button', 'btn small', '关闭');
-    close.onclick = closeOverlay;
+    close.onclick = closeUnitFloat;
     row.appendChild(close);
-    box.appendChild(row);
-    S.overlayMode = 'unit';
-    $('overlay').classList.add('wide');
-    $('overlay').classList.remove('hidden');
+    body.appendChild(row);
+
+    box.classList.remove('hidden');
+    placeUnitFloat(wasOpen);
   }
 
   /* ---------------- 连接 ---------------- */
@@ -403,6 +465,7 @@
   }
 
   function showLobby() {
+    closeUnitFloat();
     $('table').classList.add('hidden');
     $('lobby').classList.remove('hidden');
     $('leaveBtn').classList.add('hidden');
@@ -577,6 +640,7 @@
     renderHintAndBar();
     renderLog();
     renderOverlay();
+    renderUnitFloat();
     $('deckInfoBtn').classList.toggle('hidden', !!v.spectator);
     popFeedback(prev, v);
   }
@@ -766,6 +830,7 @@
           card.onclick = (ev) => {
             ev.stopPropagation();
             if (attackMode) toast('该单位处于隐匿状态，无法被选中', true);
+            else if (pendingList().length) toast('先完成上面的选择', true);
             else unitInfo(u);
           };
         }
@@ -800,7 +865,6 @@
           card.onclick = (ev) => { ev.stopPropagation(); toggleMat(u.uid); };
         } else {
           if (S.sel && S.sel.type === 'attack' && S.sel.uid === u.uid) card.classList.add('selected');
-          else if (!S.sel && !S.cmd && v.yourTurn && canAttackNow(u)) card.classList.add('can-act');
           card.onclick = (ev) => { ev.stopPropagation(); onMyUnit(u.uid); };
         }
       }
@@ -902,8 +966,11 @@
       card.classList.add('dev-card');
       card.dataset.uid = u.uid;
       card.appendChild(E('span', 'dev-dur', '耐 ' + u.dur));
-      if (isMe && v.yourTurn && v.phase === 'play') card.classList.add('ready');
-      card.onclick = (ev) => { ev.stopPropagation(); openUnitInfo(u, isMe); };
+      card.onclick = (ev) => {
+        ev.stopPropagation();
+        if (pendingList().length) { toast('先完成上面的选择', true); return; }
+        openUnitInfo(u);
+      };
       wrap.appendChild(card);
     });
   }
@@ -961,7 +1028,7 @@
 
   function pendingList() {
     const v = S.view;
-    if (!v || !v.me || !Array.isArray(v.me.pending)) return [];
+    if (!v || v.spectator || !v.me || !Array.isArray(v.me.pending)) return [];
     return v.me.pending;
   }
 
@@ -1255,6 +1322,7 @@
 
   function openCatalog() {
     if (!S.decks.length) { toast('卡池还没加载完，等一下再点', true); return; }
+    closeUnitFloat();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, '全部卡组'));
@@ -1293,6 +1361,7 @@
     const deck = S.decks.find((d) => d.id === id);
     if (!deck) { toast('这一局没有卡组信息', true); return; }
 
+    closeUnitFloat();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, deck.name));
@@ -1424,7 +1493,7 @@
         if (u) {
           const b = E('button', 'btn ghost small', '查看 ' + def(u.cardId).name);
           b.title = '看它的数值、状态和卡面说明';
-          b.onclick = () => openUnitInfo(u, true);
+          b.onclick = () => openUnitInfo(u);
           bar.appendChild(b);
         }
       }
@@ -1815,18 +1884,21 @@
       toast('这个指令需要选择敌方单位', true);
       return;
     }
-    if (!S.view || !S.view.yourTurn) { toast('还没轮到你'); return; }
-    const u = S.view.me.field.find((x) => x && x.uid === uid);
+    const v = S.view;
+    if (!v) return;
+    const u = v.me.field.find((x) => x && x.uid === uid);
     if (!u) return;
-    if (!canAttackNow(u)) {
-      // 不能攻击时不再弹错误，直接打开它的说明（含“为什么不能攻击”）
-      openUnitInfo(u, true);
+    if (!v.yourTurn || v.phase !== 'play' || !canAttackNow(u)) {
+      // 不能攻击 / 非己方回合：只弹悬浮详情窗
+      openUnitInfo(u);
       return;
     }
+    // 能攻击：直接进入攻击选择，同时弹出悬浮详情窗
     S.cmd = null; S.mats = [];
     S.handView = null; S.handPeek = null;
     S.sel = { type: 'attack', uid };
     renderTable();
+    openUnitInfo(u);
   }
 
   function onFoeUnit(uid) {
@@ -1872,6 +1944,7 @@
   function openZone(key) {
     const z = zoneData(key);
     if (!z) return;
+    closeUnitFloat();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, z.title));
@@ -1926,12 +1999,12 @@
     const v = S.view;
     if (!v) return;
     if (v.spectator) return;
-    if (v.phase === 'over' && S.overlayMode === 'unit') closeOverlay();
     if (v.phase !== 'over') {
       if (S.overlayMode === 'over' || S.overlayMode === 'overDismissed') closeOverlay();
       return;
     }
     if (S.overlayMode) return;
+    closeUnitFloat();
     const box = $('overlayCard');
     box.innerHTML = '';
     const title = v.winner === 'draw' ? '平局'
@@ -2024,10 +2097,63 @@
     if (e.target === $('overlay') && S.overlayMode !== 'over') closeOverlay();
   });
 
+  // 悬浮详情窗拖动：按住顶部拖动条用 Pointer 事件移动（鼠标/触屏都走这条）
+  (function initUnitFloat() {
+    const box = $('unitFloat');
+    const bar = $('unitFloatBar');
+    const closeBtn = $('unitFloatClose');
+    if (!box || !bar) return;
+    if (closeBtn) closeBtn.onclick = closeUnitFloat;
+    let drag = null;
+    const onMove = (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      moveUnitFloat(ev.clientX - drag.dx, ev.clientY - drag.dy);
+    };
+    const onUp = (ev) => {
+      if (!drag || (ev.pointerId != null && ev.pointerId !== drag.id)) return;
+      drag = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      const r = box.getBoundingClientRect();
+      const p = moveUnitFloat(r.left, r.top);
+      if (p) localStorage.setItem(FLOAT_POS_KEY, JSON.stringify(p));
+    };
+    bar.addEventListener('pointerdown', (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest('.uf-close')) return;
+      if (ev.button != null && ev.button !== 0) return;
+      const r = box.getBoundingClientRect();
+      drag = { id: ev.pointerId, dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+      ev.preventDefault();
+    });
+    window.addEventListener('resize', () => {
+      if (floatOpen()) placeUnitFloat(true);
+    });
+  })();
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (!$('overlay').classList.contains('hidden') && S.overlayMode !== 'over') closeOverlay();
-      else if (S.sel || S.cmd || S.handView != null || S.handPeek != null) { clearSel(); if (S.view) renderTable(); }
+    if (e.key !== 'Escape') return;
+    // Esc 优先关悬浮详情窗，其次遮罩弹层，最后才是取消选择
+    if (floatOpen()) {
+      closeUnitFloat();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (!$('overlay').classList.contains('hidden') && S.overlayMode !== 'over') {
+      closeOverlay();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (S.sel || S.cmd || S.handView != null || S.handPeek != null) {
+      clearSel();
+      if (S.view) renderTable();
+      e.preventDefault();
+      e.stopImmediatePropagation();
     }
   });
 
@@ -2047,6 +2173,7 @@
   function openSoloSetup() {
     if (S.watch) { toast('观战中，不能开单机', true); return; }
     if (!S.decks.length) { toast('卡池还没加载完，等一下再开', true); return; }
+    closeUnitFloat();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, '单机 · 自己打自己'));
@@ -2098,6 +2225,7 @@
   /* ---------------- 规则速查 ---------------- */
 
   function openRules() {
+    closeUnitFloat();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, '规则速查'));
