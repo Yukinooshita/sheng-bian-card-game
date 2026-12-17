@@ -21,7 +21,7 @@
     solo: false,      // 单机：自己打自己
     code: '',
     lobby: null,
-    sel: null,        // {type:'hand', i} | {type:'attack', uid}
+    sel: null,        // {type:'hand', i} | {type:'attack', uid} | {type:'equipUnit', uid}
     mats: [],         // 升变材料 uid
     cmd: null,        // {i, kind:'enemyUnit'|'allyUnit'}
     mulliganSel: new Set(),
@@ -233,6 +233,23 @@
         S.cmd = null;
         renderTable();
         toast('点一个己方场上单位，把这台装置装备上去');
+      };
+      row.appendChild(b);
+    }
+    if (!isDevice && own && d.kw && d.kw.equip && S.view && S.view.yourTurn && S.view.phase === 'play') {
+      const minLv = d.kw.equipMinLevel || 2;
+      const hasHost = S.view.me.field.some((x) => x && x.uid !== u.uid && x.level >= minLv);
+      const b = E('button', 'btn primary small', hasHost ? '装备到己方单位' : ('装备到己方单位（需 ' + minLv + ' 级单位）'));
+      b.title = hasHost ? '选择场上另一个 ' + minLv + ' 级及以上的己方单位作为宿主' : '场上没有另一个 ' + minLv + ' 级及以上的己方单位';
+      b.disabled = !hasHost;
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        if (!hasHost) { toast('需要场上另有 ' + minLv + ' 级及以上的己方单位才能装备', true); return; }
+        closeOverlay();
+        clearSel();
+        S.sel = { type: 'equipUnit', uid: u.uid };
+        renderTable();
+        toast('点一个 ' + minLv + ' 级及以上的己方单位，把【' + d.name + '】装备上去');
       };
       row.appendChild(b);
     }
@@ -530,6 +547,7 @@
     if (!v) return;
     if (v.spectator) S.watch = true;
     if (!v.yourTurn && v.phase === 'play') { if (S.sel || S.cmd) clearSel(); }
+    if (S.sel && S.sel.type === 'equipUnit' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
     const prev = S.prev;
 
     $('myName').textContent = v.me.name;
@@ -698,9 +716,10 @@
     const cmdWantsFoe = cmdEnemy || cmdAny;
     const cmdWantsAlly = cmdAlly || cmdAny;
     const matMode = !!(S.sel && S.sel.type === 'hand' && levelOfHand() >= 2);
-    const equipMode = !!(S.sel && S.sel.type === 'equip' && v.yourTurn && v.phase === 'play');
+    const equipMode = !!(S.sel && S.sel.type === 'equipUnit' && v.yourTurn && v.phase === 'play');
     const attachMode = !!(S.sel && S.sel.type === 'attachDev' && v.yourTurn && v.phase === 'play');
-    const equipMin = equipMode ? (def(v.me.hand[S.sel.i] ? v.me.hand[S.sel.i].cid : '').kw || {}).equipMinLevel : 2;
+    const equipSrc = equipMode ? v.me.field.find((x) => x && x.uid === S.sel.uid) : null;
+    const equipMin = equipSrc ? ((def(equipSrc.cardId).kw || {}).equipMinLevel || 2) : 2;
 
     for (let slot = 0; slot < v.slots; slot++) {
       const u = data[slot];
@@ -766,9 +785,12 @@
             }
           }
         } else if (equipMode) {
-          const canHost = u.level >= (equipMin || 2);
-          if (canHost) card.classList.add('targetable');
-          card.onclick = (ev) => { ev.stopPropagation(); doEquip(u.uid, canHost); };
+          const isSelf = !!(equipSrc && u.uid === equipSrc.uid);
+          const canHost = !!equipSrc && !isSelf && u.level >= equipMin;
+          if (isSelf) card.classList.add('selected');
+          else if (canHost) card.classList.add('targetable');
+          else card.classList.add('dim');
+          card.onclick = (ev) => { ev.stopPropagation(); doEquip(u.uid, canHost, isSelf); };
         } else if (attachMode) {
           card.classList.add('targetable');
           card.onclick = (ev) => { ev.stopPropagation(); onMyUnit(u.uid); };
@@ -912,7 +934,7 @@
         if (S.mulliganSel.has(i)) extra.dim = true;
       } else if (pickMode && S.pickSel.has(i)) {
         extra.selected = true;
-      } else if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd' || S.sel.type === 'equip') && S.sel.i === i) {
+      } else if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd') && S.sel.i === i) {
         extra.selected = true;
       }
       // 点开的牌（选中的 / 只查看的 / 选择已满只推开的）把右侧整块推开，自己完整露出
@@ -1017,7 +1039,7 @@
 
   function kwDescOf(k) { return (S.kwDesc && S.kwDesc[k]) || ''; }
 
-  /* 当前该为哪张牌展示详情：手牌选中 / 指令选目标 / 装备 / 攻击中的单位 */
+  /* 当前该为哪张牌展示详情：手牌选中 / 指令选目标 / 攻击中的单位 */
   function detailSource() {
     if (!S.view) return null;
     const v = S.view;
@@ -1030,7 +1052,7 @@
     if (S.cmd && S.cmd.i != null && v.me.hand && v.me.hand[S.cmd.i]) {
       return { cd: def(v.me.hand[S.cmd.i].cid), unit: null, mode: 'cmd' };
     }
-    if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'equip') && v.me.hand && v.me.hand[S.sel.i]) {
+    if (S.sel && S.sel.type === 'hand' && v.me.hand && v.me.hand[S.sel.i]) {
       return { cd: def(v.me.hand[S.sel.i].cid), unit: null, mode: S.sel.type };
     }
     if (S.sel && S.sel.type === 'cmd' && v.me.hand && v.me.hand[S.sel.i]) {
@@ -1072,10 +1094,6 @@
     }
     if (src.mode === 'cmdsel') {
       return '已选中：点中栏的「打出」打出这张指令，Esc 取消。';
-    }
-    if (src.mode === 'equip') {
-      const min = (cd.kw && cd.kw.equipMinLevel) || 2;
-      return '装备：点一个 ' + min + ' 级及以上的己方单位，把它挂上去。';
     }
     if (cd.type === 'command') {
       const cost = cd.cost || 0;
@@ -1349,32 +1367,6 @@
         b.onclick = () => tryDeploy(target);
         bar.appendChild(b);
       }
-      // 双用途单位（新人 / 黄毛 / 紫毛）：放进场之外，还能当装备挂上去
-      if (S.sel && S.sel.type === 'hand') {
-        const hi = S.sel.i;
-        const hc = v.me.hand[hi];
-        const cd = hc ? def(hc.cid) : null;
-        if (cd && cd.kw && cd.kw.equip) {
-          const needLv = cd.kw.equipMinLevel || 2;
-          const host = v.me.field.find((u) => u && u.level >= needLv);
-          const eq = E('button', 'btn small', host ? ('装备到 ' + def(host.cardId).name) : ('装备（需 ' + needLv + ' 级单位）'));
-          eq.title = host
-            ? '把【' + cd.name + '】挂到 ' + def(host.cardId).name + ' 身上（花 ' + (S.cfg.equipCost == null ? 1 : S.cfg.equipCost) + ' 行动点）'
-            : '场上还没有 ' + needLv + ' 级及以上的己方单位';
-          eq.disabled = !host;
-          // 这里要同步 renderTable 重建中栏：按钮随即离开 DOM，若让点击继续冒泡，
-          // 牌桌的“点空白取消”监听器会认不出它来自中栏而清掉刚设好的装备选择。
-          eq.onclick = (ev) => {
-            ev.stopPropagation();
-            if (!host) { toast('需要先有一个 ' + needLv + ' 级及以上的己方单位才能装备', true); return; }
-            S.cmd = null; S.mats = [];
-            S.sel = { type: 'equip', i: hi };
-            renderTable();
-            toast('点一个 ' + needLv + ' 级及以上的己方单位，把【' + cd.name + '】装备上去');
-          };
-          bar.appendChild(eq);
-        }
-      }
       if (S.sel && S.sel.type === 'cmd' && !S.cmd && v.me.hand && v.me.hand[S.sel.i]) {
         const cd = def(v.me.hand[S.sel.i].cid);
         const ci = S.sel.i;
@@ -1473,6 +1465,11 @@
       hint = '现在轮到 ' + v.me.name + '：选一张手牌开始。';
     } else if (S.sel && S.sel.type === 'attachDev') {
       hint = '点一个己方场上单位，把这台装置装备上去。';
+    } else if (S.sel && S.sel.type === 'equipUnit') {
+      const src = v.me.field.find((x) => x && x.uid === S.sel.uid);
+      const sd = src ? def(src.cardId) : null;
+      const min = sd ? ((sd.kw || {}).equipMinLevel || 2) : 2;
+      hint = '点一个 ' + min + ' 级及以上的己方场上单位，把【' + (sd ? sd.name : '装备') + '】装备上去；Esc / 右键取消。';
     } else if (S.cmd) {
       const cd = cmdCard();
       const where = S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd.kind === 'unit' ? '场上单位' : '己方单位');
@@ -1487,16 +1484,14 @@
       if (!card) { hint = ''; }
       else if (handDeployMode()) {
         const dc = def(card.cid);
-        hint = '点击一个空部署槽，把【' + dc.name + '】放上去。' +
-          (dc.kw && dc.kw.equip ? '也可以点下方「装备到…」挂到 ' + (dc.kw.equipMinLevel || 2) + ' 级及以上的单位身上。' : '');
+        hint = '点击一个空部署槽，把【' + dc.name + '】放上去。';
       } else {
         const recs = S.cfg.upgradeRecipes[levelOfHand()] || [];
         const recTxt = recs.map((r) => Object.keys(r).map((lv) => ROMAN[Number(lv)] + '×' + r[lv]).join('')).join(' 或 ');
         const ok = matchRecipe(levelOfHand(), selectedMats());
         hint = '升变【' + def(card.cid).name + '】需要 ' + (recTxt || '无配方') +
           '，已选：' + (selectedMats().map((u) => ROMAN[u.level]).join('+') || '无') +
-          (ok ? '（可以升变，点“确认升变”）' : '') +
-          ((def(card.cid).kw && def(card.cid).kw.equip) ? '　也可以点「装备到…」直接挂到高等级单位身上。' : '');
+          (ok ? '（可以升变，点“确认升变”）' : '');
       }
     } else {
       hint = '你的回合：点一张手牌选中（一次一张），再按提示操作；Esc 或右键取消，Enter 结束回合，数字键 1~9 选牌。';
@@ -1653,7 +1648,7 @@
     const hc = v.me.hand[i];
     if (!hc) return;
     const cd = def(hc.cid);
-    const onCard = !!(S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd' || S.sel.type === 'equip') && S.sel.i === i);
+    const onCard = !!(S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd') && S.sel.i === i);
 
     S.detailOff = false;
 
@@ -1666,7 +1661,7 @@
     }
 
     // 基础操作一次只能选一张：已经有选中时，只把这张推开看清，不改选择
-    if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd' || S.sel.type === 'equip')) {
+    if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd')) {
       S.handView = null;
       S.handPeek = i;
       S.handFocus = i;
@@ -1708,7 +1703,7 @@
       toast('已选中【' + cd.name + '】：点中栏「打出」打出，Esc 取消');
       return;
     }
-    // 单位牌：选中后按提示部署 / 升变 / 装备
+    // 单位牌：选中后按提示部署 / 升变
     S.cmd = null;
     S.sel = { type: 'hand', i };
     renderTable();
@@ -1757,12 +1752,18 @@
     send({ t: 'action', action: { type: 'upgrade', hand: i, materials: mats } });
   }
 
-  function doEquip(uid, canHost) {
-    if (!S.sel || S.sel.type !== 'equip') return;
-    if (!canHost) { toast('这个单位等级不够，装备需要 ' + (S.view.me.hand[S.sel.i] ? (def(S.view.me.hand[S.sel.i].cid).kw || {}).equipMinLevel || 2 : 2) + ' 级及以上', true); return; }
-    const i = S.sel.i;
+  function doEquip(hostUid, canHost, isSelf) {
+    if (!S.sel || S.sel.type !== 'equipUnit') return;
+    const srcUid = S.sel.uid;
+    const src = S.view && S.view.me.field.find((x) => x && x.uid === srcUid);
+    if (!src) { clearSel(); renderTable(); return; }
+    const min = (def(src.cardId).kw || {}).equipMinLevel || 2;
+    if (!canHost) {
+      toast(isSelf ? '不能把单位装备到自己身上' : ('这个单位等级不够，装备需要 ' + min + ' 级及以上'), true);
+      return;
+    }
     clearSel();
-    send({ t: 'action', action: { type: 'equip', hand: i, uid } });
+    send({ t: 'action', action: { type: 'equip', uid: srcUid, host: hostUid } });
   }
 
   function onMyUnit(uid) {

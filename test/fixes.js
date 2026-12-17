@@ -198,14 +198,17 @@ function giveHand(g, pid, cid) {
   const g = fresh();
   const p = g.me('P1');
   const host = put(g, 'P1', 'x_keion_5', 0); // Ⅴ 级宿主
+  const src = put(g, 'P1', 'u_op_1', 1);     // 新人先在场上
   p.ap = 3;
-  const i = giveHand(g, 'P1', 'u_op_1');
   const atk0 = host.atk;
   const hp0 = host.hpMax;
-  const r = g.action('P1', { type: 'equip', hand: i, uid: host.uid });
-  ok(r.ok, '新人也能当装备挂上去：' + r.error);
+  const ap0 = p.ap;
+  const r = g.action('P1', { type: 'equip', uid: src.uid, host: host.uid });
+  ok(r.ok, '场上的新人应能装备到高等级单位：' + r.error);
   ok(host.atk === atk0 + 15 && host.hpMax === hp0 + 15, '装备后 +15/+15，实际 ' + (host.atk - atk0) + '/' + (host.hpMax - hp0));
-  ok(p.field.filter(Boolean).length === 1, '装备不占部署槽，场上仍只有 1 个单位');
+  ok(p.field.filter(Boolean).length === 1, '装备不占部署槽，场上仍只有宿主 1 个单位');
+  ok(p.field[1] === null, '新人离场后槽位空出');
+  ok(p.ap === ap0, '单位装备不消耗行动点');
 }
 
 {

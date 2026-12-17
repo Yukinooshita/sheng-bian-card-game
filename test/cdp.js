@@ -749,8 +749,8 @@ async function main() {
     if (playInfo.chip.indexOf('你的回合') < 0) throw new Error('单机进入对局后应显示“你的回合”，实际 ' + playInfo.chip);
     await shot3('shot_solo_play.png');
 
-    // 回归（2026-12-15 反馈）：带“装备”的单位（海贼王「新人」）必须也能放进场，
-    // 以前点这张牌只会进装备模式，手上没有 Ⅱ 级单位时整局都出不了牌。
+    // 回归（2026-12-15 反馈）：带“装备”的单位（海贼王「新人」）必须也能放进场；
+    // 2026-12-17 调整：装备改为由场上单位发动，手牌选中后不再出现装备按钮。
     const opOldCid = await eval3(`(function(){
       const d=window.__sbDebug; if(!d||!d.S.view) return '';
       const hand=d.S.view.me.hand; if(!hand||!hand[0]) return '';
@@ -770,38 +770,47 @@ async function main() {
     if (!opDeploy) throw new Error('带装备的单位选中后没有“放到空槽”按钮（海贼王出不了解）');
     if (opDeploy.dis) throw new Error('带装备的单位“放到空槽”按钮不应禁用');
     const opEquip = opBar.btns.find((b) => b.t.indexOf('装备') >= 0);
-    if (!opEquip) throw new Error('带装备的单位选中后没有“装备”按钮');
-    if (opBar.hint.indexOf('装备') < 0) throw new Error('提示里没说明装备这条路：' + opBar.hint);
+    if (opEquip) throw new Error('手牌选中后不应再出现装备按钮（装备只能由场上单位发动）');
+    if (opBar.hint.indexOf('装备') >= 0) throw new Error('手牌提示不应再引导手牌装备：' + opBar.hint);
     await shot3('shot_hybrid_unit.png');
 
-    // 回归（2026-12-16）：点「装备到…」必须真的进入装备模式。
-    // 以前按钮点击会同步重建中栏，冒泡到牌桌的“点空白取消”监听器时按钮已经离开 DOM，
-    // 于是刚设好的 {type:'equip'} 立刻被清掉，玩家根本选不中宿主。
+    // 回归（2026-12-17）：装备入口只在场上单位详情弹层，点按钮后进入选目标模式并高亮宿主。
     const eqMode = JSON.parse(await eval3(`(function(){
       const d = window.__sbDebug, S = d.S;
       if (!S || !S.view) return JSON.stringify({ skip: true });
       const saved = { view: S.view, sel: S.sel, cmd: S.cmd, mats: S.mats };
-      const hostUnit = () => ({ uid:'probe_host', cardId:'u_op_2', name:'超新星', owner:'P1',
-        level:2, atk:25, hp:25, hpMax:25, dur:3, kw:{}, tapped:false, sick:true, stunned:false,
+      const probeUnit = (uid, cardId, name, level, atk, hp, kw) => ({ uid:uid, cardId:cardId, name:name, owner:'P1',
+        level:level, atk:atk, hp:hp, hpMax:hp, dur:3, kw:kw||{}, tapped:false, sick:true, stunned:false,
         suppress:0, pressure:0, attacksLeft:0, maxAttacks:1, equipCount:0, info:null });
       const fake = JSON.parse(JSON.stringify(S.view));
       fake.phase = 'play'; fake.yourTurn = true;
-      fake.me.ap = 3; fake.me.pending = []; fake.me.hand = [{ cid:'u_op_1', uses:0 }];
-      fake.me.field = [hostUnit(), null, null, null, null];
+      fake.me.ap = 3; fake.me.pending = []; fake.me.hand = [];
+      fake.me.field = [
+        probeUnit('probe_src','u_op_1','新人',1,15,15,{equip:true,equipMinLevel:2}),
+        probeUnit('probe_host','u_op_2','超新星',2,25,25,{}),
+        null
+      ];
       S.view = fake; S.sel = null; S.cmd = null; S.mats = []; d.renderTable();
-      const hand = document.querySelectorAll('#myHand .card');
-      if (hand[0]) hand[0].click();
-      const eq = [...document.querySelectorAll('#midActions .btn')].find((b) => b.textContent.indexOf('装备到') >= 0);
-      if (eq) eq.click();
-      const res = { hasBtn: !!eq, sel: S.sel ? S.sel.type : null, targetable: document.querySelectorAll('#myField .card.targetable').length };
+      const srcCard = document.querySelector('#myField .card[data-uid="probe_src"]');
+      if (srcCard) srcCard.click();
+      const btn = [...document.querySelectorAll('#overlayCard .btn')].find((b) => b.textContent.indexOf('装备到己方单位') >= 0);
+      const hasBtn = !!btn;
+      if (btn) btn.click();
+      const res = {
+        hasBtn: hasBtn,
+        sel: S.sel ? S.sel.type : null,
+        targetable: document.querySelectorAll('#myField .card.targetable').length,
+        hint: document.getElementById('hintBar').textContent
+      };
       S.view = saved.view; S.sel = saved.sel; S.cmd = saved.cmd; S.mats = saved.mats; d.renderTable();
       return JSON.stringify(res);
     })()`));
-    console.log('装备模式回归', eqMode);
+    console.log('场上装备模式回归', eqMode);
     if (!eqMode.skip) {
-      if (!eqMode.hasBtn) throw new Error('场上有 Ⅱ 级单位时应有“装备到…”按钮');
-      if (eqMode.sel !== 'equip') throw new Error('点“装备到…”后应进入装备模式，实际 ' + eqMode.sel + '（选择被清掉了？）');
-      if (!eqMode.targetable) throw new Error('装备模式下没有可选的宿主单位');
+      if (!eqMode.hasBtn) throw new Error('场上带装备能力的单位详情里应有“装备到己方单位”按钮');
+      if (eqMode.sel !== 'equipUnit') throw new Error('点“装备到己方单位”后应进入选目标模式，实际 ' + eqMode.sel);
+      if (eqMode.targetable !== 1) throw new Error('装备模式下应只高亮符合条件的宿主，实际 ' + eqMode.targetable);
+      if (eqMode.hint.indexOf('装备') < 0) throw new Error('提示条没有说明装备目标：' + eqMode.hint);
     }
 
     // 回归（2026-12-17）：需要选目标的指令，点「打出」后必须真的进入选目标模式。

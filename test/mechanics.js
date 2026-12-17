@@ -890,19 +890,34 @@ console.log('— 中二病：除外伤害、0 费指令双倍 —');
   ok(target.atk === 35, '六花在场时 0 费指令应触发 2 次（+30），实际 ' + target.atk);
 }
 
-console.log('— Little Busters：装备防御、幻象 —');
+console.log('— Little Busters：装备防御、修复、迅速与幻象 —');
 {
   const g = fresh();
-  const host = put(g, 'P1', 'x_littlebusters_7', 0);
+  const host = put(g, 'P1', 'u_op_3', 0); // 王下七武海 Ⅲ 50/50，无自身光环
   host.dmg = 20;
   g.me('P1').ap = 9;
-  const i = giveHand(g, 'P1', 'x_littlebusters_2');
-  const r = g.action('P1', { type: 'equip', hand: i, uid: host.uid });
-  ok(r.ok, '黄毛应能装备到更高等级单位：' + (r.error || ''));
+  const src = put(g, 'P1', 'x_littlebusters_2', 1); // 黄毛 Ⅱ 0/30
+  const ap0 = g.me('P1').ap;
+  const r = g.action('P1', { type: 'equip', uid: src.uid, host: host.uid });
+  ok(r.ok, '场上黄毛应能装备到更高等级单位：' + (r.error || ''));
   ok(host.equipDefBonus === 10, '应 +10 防御');
   ok(host.dmg === 0, '装备时应修复宿主');
+  ok(host.atk === 50 && host.hpMax === 80, '黄毛应给宿主 +0/+30，实际 ' + host.atk + '/' + host.hpMax);
+  ok(g.me('P1').ap === ap0, '黄毛装备不消耗行动点');
+  ok(g.me('P1').field[1] === null, '黄毛离场后槽位空出');
 
-  const ph = put(g, 'P1', 'x_littlebusters_7', 1);
+  const g2 = fresh();
+  const host2 = put(g2, 'P1', 'u_op_3', 0); // Ⅲ 50/50 无迅速
+  const dur0 = host2.dur;
+  const swiftSrc = put(g2, 'P1', 'x_littlebusters_3', 1); // 紫毛 Ⅱ 20/10 迅捷
+  const rSwift = g2.action('P1', { type: 'equip', uid: swiftSrc.uid, host: host2.uid });
+  ok(rSwift.ok, '场上紫毛应能装备到更高等级单位：' + (rSwift.error || ''));
+  ok(host2.kw.swift === true, '紫毛装备后宿主获得迅速');
+  ok(host2.dur === dur0 - 1, '紫毛装备后宿主耐久 -1，实际 ' + host2.dur);
+  ok(host2.atk === 70 && host2.hpMax === 60, '紫毛应给宿主 +20/+10，实际 ' + host2.atk + '/' + host2.hpMax);
+  ok(g2.me('P1').field[1] === null, '紫毛离场后槽位空出');
+
+  const ph = put(g, 'P1', 'x_littlebusters_7', 2);
   ph.kw.phantasm = true;
   g.endTurn('P1');
   ok(ph.dead === true && g.me('P1').exile.indexOf('x_littlebusters_7') >= 0, '幻象应在回合结束时除外');

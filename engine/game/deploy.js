@@ -145,26 +145,32 @@ module.exports = {
   },
 
 
-  /* 装备：把手牌里的“装备型”单位挂到己方 Ⅱ 级及以上单位身上 */
+  /* 装备：把己方场上的“装备型”单位压到另一个符合条件的己方单位下（不消耗行动点） */
   doEquip(pid, a) {
     const p = this.me(pid);
-    const i = Number(a.hand);
-    const card = p.hand[i];
-    if (!card) fail('手牌不存在');
-    const def = CARDS[card.cid];
-    if (def.type !== 'unit') fail('指令牌不能装备');
-    if (!(def.kw && def.kw.equip)) fail('这张牌不能装备');
-    const host = this.owUnit(pid, String(a.uid));
+    const src = this.owUnit(pid, String(a.uid));
+    if (!src) fail('要装备的单位不在己方场上');
+    const def = CARDS[src.cardId];
+    if (!(def && def.kw && def.kw.equip)) fail(`${src.name} 不能作为装备`);
+    const host = this.owUnit(pid, String(a.host));
     if (!host) fail('装备目标不在己方场上');
-    if (host.level < (def.kw.equipMinLevel || 2)) fail('装备目标等级不够（需要 ' + (def.kw.equipMinLevel || 2) + ' 级及以上）');
-    this.payAp(p, this.cfg.equipCost == null ? 1 : this.cfg.equipCost);
-    p.hand.splice(i, 1);
+    if (host.uid === src.uid) fail('不能把单位装备到自己身上');
+    const minLv = def.kw.equipMinLevel || 2;
+    if (host.level < minLv) fail(`${host.name} 等级不够（需要 ${minLv} 级及以上）`);
+    const slot = p.field.findIndex((u) => u && u.uid === src.uid);
+    if (slot < 0) fail('装备单位位置异常');
+
+    p.field[slot] = null;
+    src.dead = true;
+    // 源单位身上原有的装备随它离场
+    (src.equip || []).forEach((e) => this.toDiscard(pid, e.cid, '装备随主人离场'));
+    src.equip = [];
     host.equip.push({
-      cid: card.cid, atk: def.atk || 0, hp: def.hp || 0,
+      cid: src.cardId, atk: def.atk || 0, hp: def.hp || 0,
       defense: (def.kw && def.kw.equipDefense) || 0
     });
     this.recalcAll();
-    this.log(`${p.name} 把 ${def.name} 装备到 ${host.name}（+${def.atk || 0}/+${def.hp || 0}）。`);
+    this.log(`${p.name} 把 ${src.name} 装备到 ${host.name}（+${def.atk || 0}/+${def.hp || 0}）。`);
     if (def.kw && def.kw.equipRepair) this.repairUnit(host);
     if (def.kw && def.kw.equipSwift) {
       host.kw.swift = true;

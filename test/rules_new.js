@@ -45,19 +45,67 @@ function giveHand(g, pid, cid) {
   return g.me(pid).hand.length - 1;
 }
 
-console.log('— 装备 —');
+console.log('— 装备：场上单位装备到己方另一个单位 —');
 {
   const g = fresh();
   const host = put(g, 'P1', 'u_op_2', 0); // 超新星 Ⅱ 25/25
-  const i = giveHand(g, 'P1', 'u_op_1');  // 新人 15/15
-  const r = g.action('P1', { type: 'equip', hand: i, uid: host.uid });
-  ok(r.ok, '装备应当成功');
+  const src = put(g, 'P1', 'u_op_1', 1);  // 新人 Ⅰ 15/15
+  const ap0 = g.me('P1').ap;
+  const r = g.action('P1', { type: 'equip', uid: src.uid, host: host.uid });
+  ok(r.ok, '场上的新人应能装备到 Ⅱ 级己方单位：' + (r.error || ''));
   ok(host.atk === 40 && host.hpMax === 40, '装备后 25/25 → 40/40，实际 ' + host.atk + '/' + host.hpMax);
+  ok(host.equip.length === 1 && host.equip[0].cid === 'u_op_1', '装备应挂到宿主身上');
+  ok(g.me('P1').ap === ap0, '单位装备不消耗行动点');
+  ok(g.me('P1').field[1] === null, '装备后源单位离开部署槽');
+  ok(src.dead === true, '装备后源单位不视为在场');
 
-  const host1 = put(g, 'P1', 'u_yan_1', 1); // Ⅰ 级
-  const j = giveHand(g, 'P1', 'u_op_1');
-  const r2 = g.action('P1', { type: 'equip', hand: j, uid: host1.uid });
-  ok(!r2.ok, '不能装备到 Ⅰ 级单位上');
+  // 宿主升变：装备由新单位继承
+  const upIdx = giveHand(g, 'P1', 'u_op_3'); // 王下七武海 Ⅲ 50/50
+  const rUp = g.action('P1', { type: 'upgrade', hand: upIdx, materials: [host.uid] });
+  ok(rUp.ok, '带装备的宿主应能升变：' + (rUp.error || ''));
+  const nw = g.me('P1').field.find((u) => u && u.cardId === 'u_op_3');
+  ok(nw && nw.equip.length === 1 && nw.atk === 65 && nw.hpMax === 65,
+    '升变后新单位应继承装备并 +15/+15，实际 ' + (nw ? nw.atk + '/' + nw.hpMax + '，装备 ' + nw.equip.length : '无'));
+
+  // 手牌路径不存在：不能从手牌直接装备
+  const g2 = fresh();
+  const host2 = put(g2, 'P1', 'u_op_2', 0);
+  const hi = giveHand(g2, 'P1', 'u_op_1');
+  const handBefore = g2.me('P1').hand.length;
+  const rHand = g2.action('P1', { type: 'equip', hand: hi, uid: host2.uid });
+  ok(!rHand.ok, '手牌里的单位不能直接装备（装备只能从场上发动）');
+  ok(g2.me('P1').hand.length === handBefore && g2.me('P1').field[0].equip.length === 0,
+    '手牌路径不应消耗手牌或给宿主加成');
+
+  // 目标等级限制与不能装备给自己
+  const host1 = put(g2, 'P1', 'u_yan_1', 1); // Ⅰ 级
+  const src2 = put(g2, 'P1', 'u_op_1', 2);
+  const rLv = g2.action('P1', { type: 'equip', uid: src2.uid, host: host1.uid });
+  ok(!rLv.ok, '不能装备到 Ⅰ 级单位上');
+  const rSelf = g2.action('P1', { type: 'equip', uid: src2.uid, host: src2.uid });
+  ok(!rSelf.ok, '不能把单位装备到自己身上');
+  const f2 = g2.me('P1').field;
+  ok(f2[2] && f2[2].uid === src2.uid && !f2[2].dead && f2[1].equip.length === 0,
+    '失败的装备不改变场上状态');
+
+  // 宿主阵亡：装备进弃牌区
+  const g3 = fresh();
+  const host3 = put(g3, 'P1', 'u_op_2', 0);
+  const src3 = put(g3, 'P1', 'u_op_1', 1);
+  ok(g3.action('P1', { type: 'equip', uid: src3.uid, host: host3.uid }).ok, '场上新人应能装备');
+  g3.killUnit(host3, true);
+  ok(g3.me('P1').discard.indexOf('u_op_1') >= 0, '宿主阵亡时，装备应进入弃牌区');
+
+  // 源单位身上原有的装备随它离场进弃牌区
+  const g4 = fresh();
+  const lb = put(g4, 'P1', 'x_littlebusters_2', 0); // 黄毛 Ⅱ 可装备
+  const host4 = put(g4, 'P1', 'x_littlebusters_7', 1); // 女主 Ⅳ
+  lb.equip = [{ cid: 'u_op_1', atk: 15, hp: 15 }];
+  g4.recalcAll();
+  const r4 = g4.action('P1', { type: 'equip', uid: lb.uid, host: host4.uid });
+  ok(r4.ok, '带装备的黄毛应能再装备到更高等级单位：' + (r4.error || ''));
+  ok(g4.me('P1').discard.indexOf('u_op_1') >= 0, '被装备单位离场时，它身上原有的装备应进弃牌区');
+  ok(lb.equip.length === 0 && host4.equip.length === 1, '原装备清空，宿主只获得黄毛本身');
 }
 
 console.log('— 连击（可攻击 2 次） —');

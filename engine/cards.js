@@ -98,7 +98,7 @@ const KW_DESC = {
   double: '一回合可以攻击两次',
   immuneCmd: '不会被敌方指令选为目标',
   unsuppressible: '不会被压制',
-  equip: '也能当装备挂到等级更高的己方单位身上（不占部署槽）；不装备时它就是普通单位，照常部署 / 升变',
+  equip: '在场时可作为装备压到符合条件的己方单位下（不占部署槽），让宿主获得相应加成；不装备时它就是普通单位，照常部署 / 升变',
   directDeployIfSole: '己方场上没有其它单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点',
   inherent: '每回合可以手动发动 1 次（消耗与效果见卡面）'
 };
@@ -337,7 +337,7 @@ const cards = {
   u_op_1: {
     id: 'u_op_1', name: '新人', type: 'unit', level: 1,
     atk: 15, hp: 15, dur: 3, kw: { equip: true, equipMinLevel: 2 },
-    text: '装备：可挂到己方 Ⅱ 级及以上单位身上，给它 +15/+15。'
+    text: '装备：在场时，可装备到己方 Ⅱ 级及以上单位身上，使其 +15/+15。'
   },
   u_op_2: {
     id: 'u_op_2', name: '超新星', type: 'unit', level: 2,

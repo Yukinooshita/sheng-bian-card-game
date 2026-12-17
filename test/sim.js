@@ -43,17 +43,20 @@ function playTurn(game, pid) {
     }
     if (acted) continue;
 
-    // 2. 直接部署 Ⅰ 级（装备型单位优先进攻装备）
+    // 2. 装备：场上带装备能力的单位尝试装备到符合条件的己方单位
+    for (const src of me.field.filter(Boolean).slice()) {
+      const sd = CARDS[src.cardId];
+      if (!(sd && sd.kw && sd.kw.equip)) continue;
+      const minLv = sd.kw.equipMinLevel || 2;
+      const host = me.field.filter(Boolean).find((u) => u.uid !== src.uid && u.level >= minLv);
+      if (!host) continue;
+      const r = game.action(pid, { type: 'equip', uid: src.uid, host: host.uid });
+      if (r.ok) { acted = true; break; }
+    }
+    if (acted) continue;
+
+    // 3. 直接部署 Ⅰ 级
     if (me.ap >= cfg.deployCost) {
-      // 先试装备
-      const eq = me.hand.findIndex((c) => CARDS[c.cid].kw && CARDS[c.cid].kw.equip);
-      if (eq >= 0) {
-        const host = me.field.filter(Boolean).find((u) => u.level >= 2);
-        if (host) {
-          const r = game.action(pid, { type: 'equip', hand: eq, uid: host.uid });
-          if (r.ok) continue;
-        }
-      }
       const slot = me.field.findIndex((u) => !u);
       if (slot >= 0) {
         const i = me.hand.findIndex((c) => CARDS[c.cid].type === 'unit' && CARDS[c.cid].level === 1);
@@ -64,7 +67,7 @@ function playTurn(game, pid) {
       }
     }
 
-    // 3. 升变
+    // 4. 升变
     if (me.ap >= cfg.upgradeCost) {
       for (let i = 0; i < me.hand.length; i++) {
         const def = CARDS[me.hand[i].cid];
@@ -90,7 +93,7 @@ function playTurn(game, pid) {
       if (acted) continue;
     }
 
-    // 4. 攻击
+    // 5. 攻击
     const attacker = me.field.filter(Boolean).find((u) => (u.attacksLeft || 0) > 0 && !u.sick && !u.stunned && u.suppress < 2);
     if (attacker && me.ap >= cfg.attackCost) {
       const targets = foe.field.filter(Boolean).filter((u) => game.targetable(pid, u));
@@ -103,7 +106,7 @@ function playTurn(game, pid) {
       }
     }
 
-    // 5. 亡计
+    // 6. 亡计
     const graveIdx = me.grave.findIndex((cid) => CARDS[cid].effects && CARDS[cid].effects.onDeath);
     if (graveIdx >= 0) {
       const r = game.action(pid, { type: 'deathrattle', grave: graveIdx });
