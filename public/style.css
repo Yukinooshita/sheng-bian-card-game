@@ -470,7 +470,7 @@ html, body {
 .card.selected { transform: translateY(-10px); border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232,180,90,.45), 0 14px 30px rgba(0,0,0,.5); }
 .card.targetable { border-color: #ff9f68; box-shadow: 0 0 0 2px rgba(255,159,104,.45), 0 0 26px rgba(255,120,60,.3); animation: pulse 1.6s infinite; }
 .card.dim { opacity: .45; filter: grayscale(.5); }
-.card.tapped { transform: rotate(6deg) translateY(2px); opacity: .62; }
+.card.tapped { opacity: .62; }
 .card.sick { border-style: dashed; }
 
 @keyframes pulse {
