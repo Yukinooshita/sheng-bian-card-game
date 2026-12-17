@@ -99,7 +99,7 @@ module.exports = {
       immuneOwnDamageTurn: -1,
       nextDeploySwift: false, // 下一张部署的己方单位获得闪击
       drawToBlocked: 0,
-      pending: []           // 待玩家做选择：{kind:'discard',n,reason} / {kind:'allyDamage',value,reason}
+      pending: []           // 待玩家做选择：{kind:'discard',n,reason} / {kind:'allyDamage',value,reason} / {kind:'suppress',sourceUid,selfHp,followUp,reason}
     };
   },
 

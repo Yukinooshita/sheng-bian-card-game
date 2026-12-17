@@ -976,11 +976,14 @@
     if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); S.pickOrder = []; }
 
     wrap.classList.remove('hidden');
-    $('pickTitle').textContent = item.kind === 'discard' ? '选择要弃掉的牌' : '选择承受伤害的单位';
+    const titles = { discard: '选择要弃掉的牌', allyDamage: '选择承受伤害的单位', suppress: '选择要压制的敌方单位' };
+    $('pickTitle').textContent = titles[item.kind] || '选择';
     $('pickRule').textContent =
       item.kind === 'discard'
         ? '规则：弃牌由你自己挑' + (S.view.yourTurn ? '' : '（对手的效果，轮到你也能先选）')
-        : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
+        : item.kind === 'suppress'
+          ? '规则：只排除不可压制的单位；也可以跳过本次压制'
+          : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
     const body = $('pickBody');
     body.innerHTML = '';
 
@@ -1012,6 +1015,32 @@
         setTimeout(() => send({ t: 'action', action: { type: 'discardPick', cards } }), 150);
       };
       body.appendChild(btn);
+      return;
+    }
+
+    // 选择压制的敌方单位（虹夏）：点敌方单位，或跳过本次压制
+    if (item.kind === 'suppress') {
+      $('pickTip').textContent = item.reason || '选择要压制的敌方单位';
+      const foes = (S.view.foe.field || []).filter((u) => u && !(u.kw && u.kw.unsuppressible));
+      foes.forEach((u) => {
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+        pill.appendChild(E('span', 'pp-name', u.name));
+        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + (u.suppress ? ' · 压制 ' + u.suppress : '')));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'suppressPick', uid: u.uid } });
+        };
+        body.appendChild(pill);
+      });
+      if (!foes.length) $('pickTip').textContent = '没有可以压制的敌方单位。';
+      const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过效果');
+      skipBtn.title = '不压制任何单位，结束本次选择';
+      skipBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        send({ t: 'action', action: { type: 'suppressPick', skip: true } });
+      };
+      body.appendChild(skipBtn);
       return;
     }
 
@@ -1449,7 +1478,9 @@
     if (pend) {
       hint = pend.kind === 'discard'
         ? ('先选 ' + pend.n + ' 张要弃掉的牌（' + (pend.reason || '弃牌') + '）：直接点手牌多选，选够后点确认。')
-        : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
+        : pend.kind === 'suppress'
+          ? ('选择要压制的敌方单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或点“跳过效果”不选。')
+          : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
       $('hintBar').textContent = hint;
       return;
     }
@@ -1799,6 +1830,7 @@
   }
 
   function onFoeUnit(uid) {
+    if (pendingList().length) { toast('先完成上面的选择', true); return; }
     if (S.cmd) {
       const i = S.cmd.i;
       const kind = S.cmd.kind;

@@ -264,6 +264,113 @@ console.log('— 阴暗地爬行：任意单位目标 / 跳过 / 持续时间 �
   ok(!r.ok, '不受敌方指令影响的单位不能被选为目标');
 }
 
+console.log('— 虹夏：玩家选择压制，血量更低时再选一次 —');
+{
+  const g = fresh({ interactive: true });
+  const e1 = put(g, 'P2', 'u_op_2', 0); // 超新星 Ⅱ 25/25（血更少）
+  const e2 = put(g, 'P2', 'u_boc_4', 1); // 喜多郁代 Ⅲ 30/30
+  const e1Uid = e1.uid;
+  const e2Uid = e2.uid;
+  const mat = put(g, 'P1', 'u_boc_4', 0); // 喜多郁代 Ⅲ，升变 Ⅳ 的材料
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  ok(r.ok, '虹夏应能由 Ⅲ 级升变：' + (r.error || ''));
+  ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'suppress', '虹夏部署后应挂起选择压制目标的待选');
+  const blocked = g.action('P1', { type: 'endTurn' });
+  ok(!blocked.ok, '没选完压制目标前不能结束回合');
+  // 被拒绝的动作会整局回滚（单位对象重新生成），后续按 uid 重新取
+  const pick1 = g.action('P1', { type: 'suppressPick', uid: e2Uid });
+  ok(pick1.ok, '应能选择玩家想压制的敌方单位：' + (pick1.error || ''));
+  const f1 = g.foe('P1').field.filter(Boolean);
+  ok(f1.find((u) => u.uid === e2Uid).suppress === 1 && f1.find((u) => u.uid === e1Uid).suppress === 0, '压制的是玩家选中的单位，而不是自动选血最少的单位');
+  ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'suppress', '选中单位 30 血低于虹夏 45 血，应再挂起第二次选择');
+  const pick2 = g.action('P1', { type: 'suppressPick', uid: e2Uid });
+  ok(pick2.ok, '第二次选择可以重复选同一张：' + (pick2.error || ''));
+  const f2 = g.foe('P1').field.filter(Boolean);
+  ok(f2.find((u) => u.uid === e2Uid).suppress === 2 && f2.find((u) => u.uid === e1Uid).suppress === 0, '重复选同一张应叠到 2 层压制');
+  ok(g.me('P1').pending.length === 0, '第二次选完不再追问第三次');
+}
+{
+  const g = fresh({ interactive: true });
+  const e = put(g, 'P2', 'u_boc_5', 0); // 敌方虹夏 45/45，不比虹夏 45 血低
+  const mat = put(g, 'P1', 'u_boc_4', 0);
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  const pick = g.action('P1', { type: 'suppressPick', uid: e.uid });
+  ok(pick.ok, '选择血量不比虹夏低的敌方单位应成功：' + (pick.error || ''));
+  ok(g.foe('P1').field.filter(Boolean).find((u) => u.uid === e.uid).suppress === 1, '目标应被压制 1 层');
+  ok(g.me('P1').pending.length === 0, '目标血量不更低时不再挂起第二次选择');
+}
+{
+  const g = fresh({ interactive: true });
+  const un = put(g, 'P2', 'u_yuyu_1', 0); // 犬吠埼树：不可压制
+  const e = put(g, 'P2', 'u_op_2', 1);
+  const unUid = un.uid;
+  const eUid = e.uid;
+  const mat = put(g, 'P1', 'u_boc_4', 0);
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  const bad = g.action('P1', { type: 'suppressPick', uid: unUid });
+  ok(!bad.ok, '不可压制的单位不能被选为压制目标');
+  ok(g.me('P1').pending.length === 1 && g.foe('P1').field.filter(Boolean).find((u) => u.uid === unUid).suppress === 0, '非法选择不消耗待选，也不施加压制');
+  const pick = g.action('P1', { type: 'suppressPick', uid: eUid });
+  ok(pick.ok && g.foe('P1').field.filter(Boolean).find((u) => u.uid === eUid).suppress === 1, '改选可压制单位应成功');
+  ok(g.me('P1').pending.length === 1, '其血量更低，应挂起第二次选择');
+  const skip = g.action('P1', { type: 'suppressPick', skip: true });
+  ok(skip.ok, '第二次选择可以跳过：' + (skip.error || ''));
+  ok(g.me('P1').pending.length === 0 && g.foe('P1').field.filter(Boolean).find((u) => u.uid === eUid).suppress === 1, '跳过后不再施加压制，待选清空');
+}
+{
+  const g = fresh({ interactive: true });
+  const e = put(g, 'P2', 'u_op_2', 0);
+  const eUid = e.uid;
+  const mat = put(g, 'P1', 'u_boc_4', 0);
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  const skip = g.action('P1', { type: 'suppressPick', skip: true });
+  ok(skip.ok, '第一次选择也可以跳过：' + (skip.error || ''));
+  ok(g.me('P1').pending.length === 0 && g.foe('P1').field.filter(Boolean).find((u) => u.uid === eUid).suppress === 0, '跳过第一次后不压制，也不再挂起第二次');
+}
+{
+  const g = fresh({ interactive: true });
+  const mat = put(g, 'P1', 'u_boc_4', 0);
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  ok(r.ok, '敌方空场时虹夏也能正常部署：' + (r.error || ''));
+  ok(g.me('P1').pending.length === 0, '没有可压制目标时不挂起选择');
+}
+{
+  const g = fresh({ interactive: true });
+  put(g, 'P2', 'u_yuyu_1', 0); // 只有不可压制单位
+  const mat = put(g, 'P1', 'u_boc_4', 0);
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  ok(r.ok, '敌方只有不可压制单位时虹夏也能正常部署：' + (r.error || ''));
+  ok(g.me('P1').pending.length === 0, '只有不可压制单位时不挂起选择');
+}
+{
+  const g = fresh();
+  const e = put(g, 'P2', 'u_op_2', 0); // 25/25 < 虹夏 45
+  const eUid = e.uid;
+  const mat = put(g, 'P1', 'u_boc_4', 0);
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  ok(r.ok, '非交互模式虹夏正常部署：' + (r.error || ''));
+  ok(g.me('P1').pending.length === 0, '非交互模式不挂起选择');
+  const eNow = g.foe('P1').field.filter(Boolean).find((u) => u.uid === eUid);
+  ok(eNow.suppress === 2, '非交互模式随机选择并因血量更低再压制 1 次（可重复），应为 2 层，实际 ' + eNow.suppress);
+}
+{
+  const g = fresh();
+  const un = put(g, 'P2', 'u_yuyu_1', 0);
+  const unUid = un.uid;
+  const mat = put(g, 'P1', 'u_boc_4', 0);
+  const i = giveHand(g, 'P1', 'u_boc_5');
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  ok(r.ok, '非交互模式遇到不可压制单位也不报错：' + (r.error || ''));
+  ok(g.foe('P1').field.filter(Boolean).find((u) => u.uid === unUid).suppress === 0, '不可压制单位不会被压制');
+}
+
 console.log('— 压制每层单独计算到期回合 —');
 {
   const g = fresh();

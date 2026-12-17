@@ -93,22 +93,9 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log('本回合 Ⅱ 级单位的部署与攻击不消耗行动点。');
       break;
     }
-    // 压制对方血最少的单位，若它比源头血少则再压制一个（虹夏）
-    case 'suppressWeak': {
-      const list = this.foe(pid).field.filter(Boolean).sort((a, b) => a.hp - b.hp);
-      if (!list.length) break;
-      const one = list[0];
-      if (!(one.kw && one.kw.unsuppressible)) {
-        this.addSuppress(one, 1, pid);
-        this.log(`${one.name} 被压制。`);
-      }
-      const selfHp = source && source.uid ? source.hp : 999;
-      const inspector = source && source.uid ? source : null;
-      if (one.hp < selfHp && list[1] && !(list[1].kw && list[1].kw.unsuppressible)) {
-        this.addSuppress(list[1], 1, pid);
-        this.log(`${list[1].name} 血量更低，再被压制。`);
-      }
-      if (inspector) { /* 仅为可读性 */ }
+    // 玩家选择压制 1 个敌方单位；若其血量比来源低，再选择压制 1 个（虹夏）
+    case 'suppressChosen': {
+      this.needSuppressPick(pid, source, '虹夏：选择要压制的敌方单位');
       break;
     }
     // 消灭对方 1 个等级 ≤ N 的单位（东乡美森）

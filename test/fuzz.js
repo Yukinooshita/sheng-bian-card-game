@@ -29,6 +29,12 @@ function runGame(seedIdx) {
         const idx = g.me(q).hand.map((c, i) => i).slice(0, it.n);
         const r0 = g.action(q, { type: 'discardPick', cards: idx });
         if (!r0.ok) errs.set('pending discard | ' + r0.error, 1);
+      } else if (it.kind === 'suppress') {
+        const list = g.foe(q).field.filter((u) => u && !(u.kw && u.kw.unsuppressible));
+        const r0 = list.length
+          ? g.action(q, { type: 'suppressPick', uid: list[0].uid })
+          : g.action(q, { type: 'suppressPick', skip: true });
+        if (!r0.ok) errs.set('pending suppress | ' + r0.error, 1);
       } else {
         const u = g.me(q).field.filter(Boolean)[0];
         if (!u) return;

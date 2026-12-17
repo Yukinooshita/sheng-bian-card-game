@@ -26,9 +26,11 @@ module.exports = {
         result = this.doMulligan(pid, a);
       } else if (this.phase !== 'play') {
         return { ok: false, error: '对局尚未开始' };
-      } else if (a.type === 'discardPick' || a.type === 'allyDamagePick') {
+      } else if (a.type === 'discardPick' || a.type === 'allyDamagePick' || a.type === 'suppressPick') {
         // 自己回合、对手回合都可以先把这个选择做完
-        result = a.type === 'discardPick' ? this.doDiscardPick(pid, a) : this.doAllyDamagePick(pid, a);
+        result = a.type === 'discardPick' ? this.doDiscardPick(pid, a)
+          : a.type === 'allyDamagePick' ? this.doAllyDamagePick(pid, a)
+          : this.doSuppressPick(pid, a);
       } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
       } else if (pid !== this.active) {
@@ -88,6 +90,30 @@ module.exports = {
     this.damageUnit(u, item.value, { defer: true });
     this.sweepDead();
     this.recalcAll();
+    return { ok: true };
+  },
+
+
+  /* 玩家选择要压制的敌方单位（虹夏）；skip 为 true 时跳过本次选择 */
+  doSuppressPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'suppress');
+    if (!item) fail('现在没有要选择的压制目标');
+    if (a.skip === true) {
+      p.pending = p.pending.filter((x) => x !== item);
+      this.log(`${p.name} 跳过了压制选择。`);
+      return { ok: true };
+    }
+    const u = this.foe(pid).field.find((x) => x && x.uid === String(a.uid));
+    if (!u) fail('需要选择一个敌方单位');
+    if (u.kw && u.kw.unsuppressible) fail(`${u.name} 不可被压制`);
+    p.pending = p.pending.filter((x) => x !== item);
+    const src = item.sourceUid ? this.me(pid).field.find((x) => x && x.uid === item.sourceUid) : null;
+    const selfHp = src ? src.hp : item.selfHp;
+    const lower = this.applySuppressPick(pid, u, selfHp);
+    if (item.followUp && lower) {
+      this.pushSuppressPending(pid, item.sourceUid, selfHp, false, '其血量比虹夏低：再选择要压制的敌方单位');
+    }
     return { ok: true };
   },
 

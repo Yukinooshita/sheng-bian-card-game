@@ -413,8 +413,8 @@ const cards = {
   u_boc_5: {
     id: 'u_boc_5', name: '虹夏', type: 'unit', level: 4,
     atk: 45, hp: 45, dur: 3,
-    effects: { onDeploy: [{ op: 'suppressWeak' }] },
-    text: '部署时：压制敌方血最少的单位；若它血量比虹夏更低，再压制 1 个。'
+    effects: { onDeploy: [{ op: 'suppressChosen' }] },
+    text: '部署时：选择并压制 1 个敌方单位；若其血量比虹夏低，再选择并压制 1 个敌方单位。'
   },
   u_boc_6: {
     id: 'u_boc_6', name: '波奇', type: 'unit', level: 5,

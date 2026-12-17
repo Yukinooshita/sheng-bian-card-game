@@ -191,5 +191,49 @@ module.exports = {
     const one = list[this.rng.int(list.length)];
     this.damageUnit(one, value, { defer: true });
     this.sweepDead();
+  },
+
+
+  /* 可选敌方单位：只排除不可压制的单位（隐匿仍可选） */
+  suppressTargets(pid) {
+    return this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.unsuppressible));
+  },
+
+
+  /* 挂起一次“选择要压制的敌方单位”；followUp 表示选完后还要按血量判定是否再选一次 */
+  pushSuppressPending(pid, sourceUid, selfHp, followUp, reason) {
+    this.pushPending(pid, {
+      kind: 'suppress',
+      sourceUid: sourceUid || null,
+      selfHp: Number(selfHp) || 0,
+      followUp: !!followUp,
+      reason: reason || '选择要压制的敌方单位'
+    });
+  },
+
+
+  /* 施加 1 次压制；返回目标血量是否低于来源（虹夏）当前血量 */
+  applySuppressPick(pid, unit, selfHp) {
+    this.addSuppress(unit, 1, pid);
+    this.log(`${unit.name} 被压制。`);
+    return unit.hp < selfHp;
+  },
+
+
+  /* 虹夏：选择并压制 1 个敌方单位；若其血量比虹夏低，再选择并压制 1 个（可重复选同一张）
+   * 交互模式挂起 pending；机器人/测试模式随机结算 */
+  needSuppressPick(pid, source, reason) {
+    const list = this.suppressTargets(pid);
+    if (!list.length) { this.log('敌方没有可压制的单位。'); return; }
+    const sourceUid = source && source.uid ? source.uid : null;
+    const selfHp = source && source.uid ? source.hp : 999;
+    if (this.isHuman(pid)) {
+      this.pushSuppressPending(pid, sourceUid, selfHp, true, reason);
+      return;
+    }
+    const first = list[this.rng.int(list.length)] || list[0];
+    if (!this.applySuppressPick(pid, first, selfHp)) return;
+    const second = list[this.rng.int(list.length)] || list[0];
+    this.applySuppressPick(pid, second, selfHp);
   }
 };
