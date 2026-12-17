@@ -137,6 +137,9 @@
       if (unit.maxAttacks > 1) {
         kwWrap.appendChild(E('span', 'tag', '可攻击' + unit.maxAttacks + '次'));
       }
+      if (unit.inherentUsed && unit.kw && unit.kw.inherent) {
+        kwWrap.appendChild(E('span', 'tag', '固有已用'));
+      }
     }
     c.appendChild(kwWrap);
 
@@ -172,6 +175,25 @@
     return '';
   }
 
+  /* 现在为什么不能发动固有（能发动就返回空串；只做提示，真正判定在服务器） */
+  function inherentBlock(u) {
+    const v = S.view;
+    if (!v || v.phase !== 'play') return '对局还没开始';
+    if (!v.yourTurn) return '现在不是你的回合';
+    const d = def(u.cardId);
+    if (!(d.kw && d.kw.inherent)) return '这个单位没有固有';
+    if (u.inherentUsed) return '本回合已经发动过固有';
+    if (u.stunned) return '眩晕中';
+    const req = d.activateReq;
+    if (req === 'otherAlly' && !v.me.field.some((x) => x && x.uid !== u.uid)) return '需要己方场上另有 1 张单位';
+    if (req === 'handDevice' && !(v.me.hand || []).some((h) => (def(h.cid).kw || {}).device)) return '手牌里没有装置可以除外';
+    if (req === 'handCard' && !(v.me.hand || []).length) return '手牌里没有牌可以加入墓地';
+    if (req === 'discardCard' && !(v.me.discard || []).length) return '弃牌区没有牌可以除外';
+    const cost = d.inherentCost || 0;
+    if (v.me.ap < cost) return '行动点不够（需要 ' + cost + '）';
+    return '';
+  }
+
   function openUnitInfo(u, own) {
     const d = def(u.cardId);
     const box = $('overlayCard');
@@ -193,6 +215,7 @@
     if (u.sick) tags.push('部署当回合');
     if (u.dur < (d.dur == null ? S.cfg.defaultDurability : d.dur)) tags.push('耐久已损耗');
     if (u.equipCount) tags.push('装备 ' + u.equipCount + ' 件');
+    if (u.inherentUsed) tags.push('本回合已发动固有');
     body.appendChild(E('div', 'ui-tags', tags.length ? tags.join(' · ') : '没有额外状态'));
     const isDevice = !!(d.kw && d.kw.device);
     const why = isDevice ? '装置不能攻击' : (own ? attackBlockReason(u) : '');
@@ -210,6 +233,21 @@
         S.cmd = null;
         renderTable();
         toast('点一个己方场上单位，把这台装置装备上去');
+      };
+      row.appendChild(b);
+    }
+    if (!isDevice && own && d.kw && d.kw.inherent && S.view && S.view.yourTurn && S.view.phase === 'play') {
+      const cost = d.inherentCost || 0;
+      const inhWhy = inherentBlock(u);
+      const b = E('button', 'btn primary small',
+        u.inherentUsed ? '本回合已发动固有' : (cost ? '发动固有（' + cost + ' 行动点）' : '发动固有'));
+      b.title = inhWhy || '手动发动这个单位的固有（每回合 1 次）';
+      b.disabled = !!inhWhy;
+      b.onclick = () => {
+        if (inhWhy) { toast(inhWhy, true); return; }
+        closeOverlay();
+        clearSel();
+        send({ t: 'action', action: { type: 'inherent', uid: u.uid } });
       };
       row.appendChild(b);
     }

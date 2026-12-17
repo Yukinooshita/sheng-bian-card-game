@@ -23,6 +23,7 @@ module.exports = {
       dur: u.dur, kw: u.kw, tapped: u.tapped, sick: u.sick,
       stunned: u.stunned, suppress: u.suppress, pressure: u.pressure,
       attacksLeft: u.attacksLeft, maxAttacks: u.maxAttacks,
+      inherentUsed: !!u.inherentUsed,
       equipCount: (u.equip || []).length, info: u.info || null
     };
   },

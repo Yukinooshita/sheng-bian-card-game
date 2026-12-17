@@ -12,8 +12,10 @@
  *   atk       攻击（必须是 5 的倍数）
  *   hp        血量（必须是 5 的倍数）
  *   dur       耐久（不写则用 config 里的默认 3）
- *   kw        静态关键词，例如 { defense: 5, swift: true }
- *   effects   触发效果 { onDeploy:[], onAttack:[], onTurnStart:[], onDeath:[] }
+ *   kw        静态关键词，例如 { defense: 5, swift: true, inherent: true }
+ *   effects   触发效果 { onDeploy:[], onAttack:[], onTurnStart:[], onDeath:[], onActivate:[] }
+ *   inherentCost 固有发动消耗的行动点（不写默认 0）
+ *   activateReq  固有发动前提：otherAlly / handDevice / handCard / discardCard
  *   text      卡面文字（给玩家看的说明）
  *
  * 指令卡字段：
@@ -73,7 +75,8 @@ const KW_TEXT = {
   immuneCmd: '不受指令',
   unsuppressible: '不可压制',
   equip: '装备',
-  directDeployIfSole: '可直接部署'
+  directDeployIfSole: '可直接部署',
+  inherent: '固有'
 };
 
 /**
@@ -96,7 +99,8 @@ const KW_DESC = {
   immuneCmd: '不会被敌方指令选为目标',
   unsuppressible: '不会被压制',
   equip: '也能当装备挂到等级更高的己方单位身上（不占部署槽）；不装备时它就是普通单位，照常部署 / 升变',
-  directDeployIfSole: '己方场上没有其它单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点'
+  directDeployIfSole: '己方场上没有其它单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点',
+  inherent: '每回合可以手动发动 1 次（消耗与效果见卡面）'
 };
 
 const cards = {
@@ -342,9 +346,9 @@ const cards = {
   },
   u_op_3: {
     id: 'u_op_3', name: '王下七武海', type: 'unit', level: 3,
-    atk: 50, hp: 50, dur: 3,
-    effects: { onTurnStart: [{ op: 'gainAp', value: -1, cond: { apAtLeast: 1 } }, { op: 'durPlus', value: 1, cond: { apAtLeast: 1 } }, { op: 'draw', value: 1, cond: { apAtLeast: 1 } }] },
-    text: '固有：回合开始时花 1 点行动点，回复 1 点耐久并抽 1 张牌。'
+    atk: 50, hp: 50, dur: 3, kw: { inherent: true }, inherentCost: 1,
+    effects: { onActivate: [{ op: 'durPlus', value: 1, target: 'self' }, { op: 'draw', value: 1 }] },
+    text: '固有：每回合可手动发动 1 次：花 1 点行动点，回复 1 点耐久并抽 1 张牌。'
   },
   u_op_4: {
     id: 'u_op_4', name: '皇副', type: 'unit', level: 4,
@@ -635,6 +639,8 @@ Object.keys(wiring.units).forEach((cid) => {
   if (wire.costIf) card.costIf = wire.costIf;
   if (wire.costPerUse) card.costPerUse = wire.costPerUse;
   if (wire.target) card.target = wire.target;
+  if (wire.inherentCost != null) card.inherentCost = wire.inherentCost;
+  if (wire.activateReq) card.activateReq = wire.activateReq;
 });
 
 extra.decks.forEach((d) => {

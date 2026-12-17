@@ -39,6 +39,7 @@ module.exports = {
           case 'upgrade': result = this.doUpgrade(pid, a); break;
           case 'equip': result = this.doEquip(pid, a); break;
           case 'attach': result = this.doAttach(pid, a); break;
+          case 'inherent': result = this.doInherent(pid, a); break;
           case 'attack': result = this.doAttack(pid, a); break;
           case 'command': result = this.doCommand(pid, a); break;
           case 'deathrattle': result = this.doDeathrattle(pid, a); break;
@@ -243,6 +244,35 @@ module.exports = {
       this.log(`${def.name} 的效果让 ${p.name} 结束回合。`);
       this.endTurn(pid);
     }
+    return { ok: true };
+  },
+
+
+  /* 固有：手动发动场上带 kw.inherent 的单位能力（每张每回合 1 次） */
+  doInherent(pid, a) {
+    const p = this.me(pid);
+    const u = this.owUnit(pid, String(a.uid));
+    if (!u) fail('固有单位不在己方场上');
+    const def = CARDS[u.cardId];
+    if (!(def.kw && def.kw.inherent)) fail(`${def.name} 没有固有`);
+    if (u.inherentUsed) fail(`${def.name} 本回合已经发动过固有`);
+    if (u.stunned) fail('眩晕单位无法发动固有');
+    const req = def.activateReq;
+    if (req === 'otherAlly') {
+      if (!p.field.some((x) => x && !x.dead && x.uid !== u.uid)) fail('需要己方场上另有 1 张单位才能发动固有');
+    } else if (req === 'handDevice') {
+      if (!p.hand.some((h) => CARDS[h.cid] && CARDS[h.cid].kw && CARDS[h.cid].kw.device)) fail('手牌里没有装置可以除外');
+    } else if (req === 'handCard') {
+      if (!p.hand.length) fail('手牌里没有牌可以加入墓地');
+    } else if (req === 'discardCard') {
+      if (!p.discard.length) fail('弃牌区没有牌可以除外');
+    }
+    const cost = Number(def.inherentCost) || 0;
+    this.payAp(p, cost);
+    u.inherentUsed = true;
+    this.log(`${p.name} 发动 ${u.name} 的固有${cost ? '（消耗 ' + cost + ' 点行动点）' : ''}。`);
+    this.fire(u, 'onActivate', {});
+    this.sweepDead();
     return { ok: true };
   },
 

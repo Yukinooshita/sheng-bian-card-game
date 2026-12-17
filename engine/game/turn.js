@@ -87,6 +87,7 @@ module.exports = {
       u.sick = false;
       u.attacksLeft = u.maxAttacks;
       u.attacksUsedThisTurn = 0;
+      u.inherentUsed = false;
     });
 
     this.recalcAll();

@@ -43,10 +43,12 @@ module.exports = {
     kw: { device: true },
     effects: { onGrave: [{ op: 'dollEffect' }] }
   },
-  // 那由多：部署弃 2 张手牌，每张 +10/+10 抽 1；进墓地/受伤给友方 +10/+10
+  // 那由多：固有（每回合手动 1 次，0 费）弃 2 张手牌，每张 +10/+10 抽 1；进墓地/受伤给友方 +10/+10
   x_noesis_7: {
+    kw: { inherent: true },
+    activateReq: 'handCard',
     effects: {
-      onDeploy: [{ op: 'handFuelBuff', value: 2 }],
+      onActivate: [{ op: 'handFuelBuff', value: 2 }],
       onGrave: [{ op: 'buff', atk: 10, hp: 10, target: 'allyRandom' }],
       onDamaged: [{ op: 'buff', atk: 10, hp: 10, target: 'allyRandom' }]
     }

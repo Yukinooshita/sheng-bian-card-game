@@ -924,5 +924,123 @@ console.log('— 少女歌剧：部署补 AP、冲击 60 —');
   ok(target.dmg === 60, '天堂真矢冲击应打 60，实际 ' + target.dmg);
 }
 
+console.log('— 固有：阿虚 / 原肠生物 / 那由多 / 六花 / 首席哥 —');
+{
+  const g = fresh();
+  const aru = put(g, 'P1', 'x_haruhi_4', 0);
+  const cost = put(g, 'P1', 'u_yan_1', 1);
+  g.me('P1').grave = ['x_haruhi_2'];
+  g.me('P1').discard = [];
+  g.me('P1').hand = [];
+  g.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1'];
+  g.fire(aru, 'onDeploy', {});
+  ok(cost.dead === false && g.me('P1').hand.length === 0, '阿虚的固有不应再由部署自动触发');
+  const r = g.action('P1', { type: 'inherent', uid: aru.uid });
+  ok(r.ok, '阿虚应能手动发动固有：' + (r.error || ''));
+  ok(cost.dead === true, '阿虚固有应消灭 1 张己方单位');
+  ok(g.me('P1').hand.some((h) => h.cid === 'x_haruhi_2'), '应从阵亡区召回 1 张实玖瑠/刀锋女王');
+  ok(g.me('P1').hand.some((h) => h.cid === 'u_yan_1'), '应抽 1 张牌');
+  ok(g.me('P1').ap === 3, '阿虚固有不消耗行动点');
+  ok(aru.inherentUsed === true, '阿虚本回合应已发动固有');
+  ok(!g.action('P1', { type: 'inherent', uid: aru.uid }).ok, '阿虚同一张每回合只能发动一次');
+}
+{
+  const g = fresh();
+  const aru = put(g, 'P1', 'x_haruhi_4', 0);
+  g.me('P1').hand = [];
+  const deckBefore = g.me('P1').deck.length;
+  const r = g.action('P1', { type: 'inherent', uid: aru.uid });
+  ok(!r.ok, '阿虚没有其它己方单位可消灭时应拒绝发动');
+  ok(aru.inherentUsed === false && g.me('P1').hand.length === 0 && g.me('P1').deck.length === deckBefore, '拒绝时不消耗次数、不抽牌');
+}
+{
+  const g = fresh();
+  const worm = put(g, 'P1', 'x_blackbullet_1', 0);
+  const cost = put(g, 'P1', 'u_yan_1', 1);
+  g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }];
+  g.me('P1').deck = ['u_yan_2', 'u_yan_2'];
+  g.fire(worm, 'onDeploy', {});
+  ok(cost.dead === false && g.me('P1').field[1] && g.me('P1').field[1].uid === cost.uid, '原肠生物的固有不应再由部署自动触发');
+  const r = g.action('P1', { type: 'inherent', uid: worm.uid });
+  ok(r.ok, '原肠生物应能手动发动固有：' + (r.error || ''));
+  ok(cost.dead === true, '原肠生物固有应消灭 1 张友方单位');
+  ok(g.me('P1').field.some((u) => u && u.cardId === 'u_yan_1' && u.uid !== cost.uid), '应免费部署手牌里的 Ⅰ 级单位');
+  ok(g.me('P1').hand.length === 1 && g.me('P1').hand[0].cid === 'u_yan_2', '应抽 1 张牌，实际手牌 ' + g.me('P1').hand.length);
+  ok(g.me('P1').ap === 3, '原肠生物固有不消耗行动点');
+}
+{
+  const g = fresh();
+  const worm = put(g, 'P1', 'x_blackbullet_1', 0);
+  g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }];
+  const r = g.action('P1', { type: 'inherent', uid: worm.uid });
+  ok(!r.ok, '原肠生物没有其它己方单位可消灭时应拒绝发动');
+  ok(worm.inherentUsed === false && g.me('P1').hand.length === 1, '拒绝时不应消耗手牌或次数');
+}
+{
+  const g = fresh();
+  const nayu = put(g, 'P1', 'x_noesis_7', 0);
+  g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+  g.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1'];
+  g.fire(nayu, 'onDeploy', {});
+  ok(g.me('P1').hand.length === 3, '那由多的固有不应再由部署自动触发');
+  const atk0 = nayu.atk;
+  const hp0 = nayu.hpMax;
+  const r = g.action('P1', { type: 'inherent', uid: nayu.uid });
+  ok(r.ok, '那由多应能手动发动固有：' + (r.error || ''));
+  ok(nayu.atk === atk0 + 20 && nayu.hpMax === hp0 + 20, '弃 2 张手牌应 +20/+20，实际 ' + nayu.atk + '/' + nayu.hpMax);
+  ok(g.me('P1').hand.length === 3, '弃 2 张再抽 2 张，手牌数量应不变');
+  ok(g.me('P1').ap === 3, '那由多固有不消耗行动点');
+}
+{
+  const g = fresh();
+  const nayu = put(g, 'P1', 'x_noesis_7', 0);
+  g.me('P1').hand = [];
+  const r = g.action('P1', { type: 'inherent', uid: nayu.uid });
+  ok(!r.ok, '那由多没有手牌时应拒绝发动固有');
+  ok(nayu.inherentUsed === false, '拒绝时不应消耗回合次数');
+}
+{
+  const g = fresh();
+  const rikka = put(g, 'P1', 'x_chuunibyou_7', 0);
+  g.me('P1').hand = [];
+  g.me('P1').discard = ['u_yan_1'];
+  g.fire(rikka, 'onDeploy', {});
+  ok(g.me('P1').discard.length === 1, '六花的固有不应再由部署自动触发');
+  const r = g.action('P1', { type: 'inherent', uid: rikka.uid });
+  ok(r.ok, '六花应能手动发动固有：' + (r.error || ''));
+  ok(g.me('P1').discard.length === 0 && g.me('P1').exile.indexOf('u_yan_1') >= 0, '应除外弃牌区顶的牌');
+  ok(g.me('P1').hand.filter((h) => h.cid === 'x_chuunibyou_ct1').length === 1, '应按被除外牌的等级（Ⅰ→1）加入妄想');
+  ok(g.me('P1').ap === 3, '六花固有不消耗行动点');
+}
+{
+  const g = fresh();
+  const rikka = put(g, 'P1', 'x_chuunibyou_7', 0);
+  g.me('P1').discard = [];
+  const r = g.action('P1', { type: 'inherent', uid: rikka.uid });
+  ok(!r.ok, '六花弃牌区为空时应拒绝发动固有');
+  ok(rikka.inherentUsed === false, '拒绝时不应消耗回合次数');
+}
+{
+  const g = fresh();
+  const chief = put(g, 'P1', 'x_gqux_2', 0);
+  g.me('P1').hand = [{ cid: 'x_gqux_7', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+  g.me('P1').deck = ['u_yan_2', 'u_yan_2', 'u_yan_2'];
+  g.fire(chief, 'onDeploy', {});
+  ok(g.me('P1').hand.length === 2 && g.me('P1').exile.length === 0, '首席哥的固有不应再由部署自动触发');
+  const r = g.action('P1', { type: 'inherent', uid: chief.uid });
+  ok(r.ok, '首席哥应能手动发动固有：' + (r.error || ''));
+  ok(g.me('P1').exile.indexOf('x_gqux_7') >= 0, '应除外手牌里的装置');
+  ok(g.me('P1').hand.length === 3, '手牌 2 张 - 1 张装置 + 抽 2 张 = 3 张，实际 ' + g.me('P1').hand.length);
+  ok(g.me('P1').ap === 3, '首席哥固有不消耗行动点');
+}
+{
+  const g = fresh();
+  const chief = put(g, 'P1', 'x_gqux_2', 0);
+  g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }];
+  const r = g.action('P1', { type: 'inherent', uid: chief.uid });
+  ok(!r.ok, '首席哥手牌没有装置时应拒绝发动固有');
+  ok(chief.inherentUsed === false && g.me('P1').hand.length === 1, '拒绝时不应消耗手牌或次数');
+}
+
 console.log(`\n✅ 实验卡组机制测试全部通过（${pass} 条断言）`);
 

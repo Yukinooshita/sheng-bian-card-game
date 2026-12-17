@@ -11,9 +11,11 @@ module.exports = {
   x_gqux_1: {
     effects: { onDeviceDeploy: [{ op: 'buff', atk: 10, hp: 10, target: 'deviceDeployed' }] }
   },
-  // 首席哥：部署时除外手里 1 张装置抽 2；具有装备时 +15/+15
+  // 首席哥：固有（每回合手动 1 次，0 费）除外手里 1 张装置抽 2；具有装备时 +15/+15
   x_gqux_2: {
-    effects: { onDeploy: [{ op: 'exileHandDevice', value: 2 }] },
+    kw: { inherent: true },
+    activateReq: 'handDevice',
+    effects: { onActivate: [{ op: 'exileHandDevice', value: 2 }] },
     aura: [{ scope: 'self', atk: 15, hp: 15, cond: { hasEquip: true } }]
   },
   // 绿大叔：部署时拿 2 张浮游炮

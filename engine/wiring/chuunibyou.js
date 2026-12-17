@@ -47,10 +47,11 @@ module.exports = {
       onExile: [{ op: 'damage', value: 25, target: 'allEnemyUnits' }]
     }
   },
-  // 小鸟游六花：部署除外弃牌区顶并按等级拿妄想；己方 0 费指令触发 2 次
+  // 小鸟游六花：固有（每回合手动 1 次，0 费）除外弃牌区顶并按等级拿妄想；己方 0 费指令触发 2 次
   x_chuunibyou_7: {
-    kw: { doubleZeroCommand: true },
-    effects: { onDeploy: [{ op: 'exileTopDiscard', value: 1, vision: 'x_chuunibyou_ct1' }] }
+    kw: { inherent: true, doubleZeroCommand: true },
+    activateReq: 'discardCard',
+    effects: { onActivate: [{ op: 'exileTopDiscard', value: 1, vision: 'x_chuunibyou_ct1' }] }
   },
   // 邪王真眼：除外弃牌区顶，按等级拿妄想；Ⅴ 在场时 -1 消耗
   x_chuunibyou_c1: {

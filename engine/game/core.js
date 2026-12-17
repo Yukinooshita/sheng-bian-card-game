@@ -160,6 +160,7 @@ module.exports = {
       maxAttacks: isDevice ? 0 : (def.kw && def.kw.double ? 2 : 1),
       attacksLeft: isDevice ? 0 : (def.kw && def.kw.double ? 2 : 1),
       attacksUsedThisTurn: 0,
+      inherentUsed: false,
       dead: false
     };
   },

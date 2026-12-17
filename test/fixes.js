@@ -219,4 +219,25 @@ function giveHand(g, pid, cid) {
   ok(p.field.some((u) => u && u.cardId === 'x_littlebusters_2'), '黄毛上场');
 }
 
+/* 9. 固有发动失败不扣行动点、不消耗本回合次数（海贼王「王下七武海」） */
+{
+  const g = fresh();
+  const p = g.me('P1');
+  const u = put(g, 'P1', 'u_op_3', 0);
+  p.ap = 0;
+  p.hand = [];
+  const dur0 = u.dur;
+  const r = g.action('P1', { type: 'inherent', uid: u.uid });
+  ok(!r.ok, '行动点不足时发动固有应失败');
+  const pAfter = g.me('P1');
+  const uAfter = pAfter.field[0];
+  ok(pAfter.ap === 0, '失败时不扣行动点');
+  ok(uAfter.dur === dur0 && pAfter.hand.length === 0, '失败时不结算耐久与抽牌');
+  ok(uAfter.inherentUsed === false, '失败时不消耗本回合次数');
+  pAfter.ap = 3;
+  const r2 = g.action('P1', { type: 'inherent', uid: uAfter.uid });
+  ok(r2.ok, '行动点恢复后仍可发动：' + (r2.error || ''));
+  ok(pAfter.ap === 2 && uAfter.dur === dur0 + 1 && uAfter.inherentUsed === true, '成功发动消耗 1 点、耐久 +1 并记次数');
+}
+
 console.log(`✅ 反馈修复断言全部通过（${pass} 条）`);

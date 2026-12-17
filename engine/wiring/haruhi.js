@@ -20,10 +20,12 @@ module.exports = {
   x_haruhi_2: { effects: { onDeploy: [{ op: 'buff', atk: 15, hp: 15, target: 'sourceAdjacent' }] } },
   // 刀锋女王：击杀抽 2
   x_haruhi_3: { effects: { onKill: [{ op: 'draw', value: 2 }] } },
-  // 阿虚：消灭 1 张己方单位，召回实玖瑠/刀锋女王，抽 1
+  // 阿虚：固有（每回合手动 1 次，0 费）消灭 1 张己方单位，召回实玖瑠/刀锋女王，抽 1
   x_haruhi_4: {
+    kw: { inherent: true },
+    activateReq: 'otherAlly',
     effects: {
-      onDeploy: [
+      onActivate: [
         { op: 'destroyOwnOther' },
         { op: 'recallNamed', cids: ['x_haruhi_2', 'x_haruhi_3'], from: 'grave', value: 1 },
         { op: 'recallNamed', cids: ['x_haruhi_2', 'x_haruhi_3'], from: 'discard', value: 1 },

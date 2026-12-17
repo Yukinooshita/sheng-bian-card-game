@@ -7,10 +7,12 @@
  */
 module.exports = {
 
-  // 原肠生物：消灭己方 1 张，免费部署 1 张，抽 1
+  // 原肠生物：固有（每回合手动 1 次，0 费）消灭己方 1 张，免费部署 1 张，抽 1
   x_blackbullet_1: {
+    kw: { inherent: true },
+    activateReq: 'otherAlly',
     effects: {
-      onDeploy: [
+      onActivate: [
         { op: 'destroyOwnOther' },
         { op: 'deployFromHandFree', levelMax: 1 },
         { op: 'draw', value: 1 }

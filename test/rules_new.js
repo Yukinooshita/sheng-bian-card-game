@@ -390,4 +390,99 @@ console.log('— 鹿目圆光环：Ⅳ 级阵亡进弃牌区 —');
   ok(g.me('P1').grave.indexOf('u_mad_4') < 0, '不应进阵亡区');
 }
 
+console.log('— 王下七武海：固有（手动、每回合 1 次、1 行动点） —');
+{
+  // 回合开始不再自动扣行动点 / 加耐久 / 抽牌
+  const g = fresh();
+  const u = put(g, 'P1', 'u_op_3', 0);
+  g.me('P1').hand = [];
+  g.me('P1').ap = 0;
+  g.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1'];
+  g.endTurn('P1');
+  g.endTurn('P2');
+  ok(g.active === 'P1', '应回到 P1 回合');
+  ok(g.me('P1').ap === 3, '回合开始不应被固有自动扣行动点，实际 ' + g.me('P1').ap);
+  ok(u.dur === 2, '回合开始只应自然衰减 1 点耐久（不再自动回复），实际 ' + u.dur);
+  ok(g.me('P1').hand.length === 2, '回合开始只抽 2 张，不应多抽固有那 1 张，实际 ' + g.me('P1').hand.length);
+}
+{
+  const g = fresh();
+  const u = put(g, 'P1', 'u_op_3', 0);
+  u.dur = 1;
+  g.me('P1').ap = 3;
+  const handBefore = g.me('P1').hand.length;
+  const r = g.action('P1', { type: 'inherent', uid: u.uid });
+  ok(r.ok, '王下七武海应能手动发动固有：' + (r.error || ''));
+  ok(g.me('P1').ap === 2, '发动固有应消耗 1 点行动点，实际剩 ' + g.me('P1').ap);
+  ok(u.dur === 2, '自身耐久应 +1（1→2），实际 ' + u.dur);
+  ok(g.me('P1').hand.length === handBefore + 1, '应抽 1 张牌');
+  ok(u.inherentUsed === true, '应标记本回合已发动');
+  ok(g.view('P1').me.field[0].inherentUsed === true, '视图应暴露已发动状态');
+  const r2 = g.action('P1', { type: 'inherent', uid: u.uid });
+  ok(!r2.ok, '同一张卡每回合只能发动一次');
+  const uAfter = g.me('P1').field[0];
+  ok(g.me('P1').ap === 2 && uAfter.dur === 2 && g.me('P1').hand.length === handBefore + 1, '第二次失败不应再改状态');
+}
+{
+  const g = fresh();
+  const u = put(g, 'P1', 'u_op_3', 0);
+  g.me('P1').ap = 3;
+  ok(g.action('P1', { type: 'inherent', uid: u.uid }).ok, '先发动一次');
+  u.dur = 3;
+  g.me('P1').ap = 0;
+  g.endTurn('P1');
+  g.endTurn('P2');
+  ok(g.active === 'P1' && u.inherentUsed === false, '下个己方回合应重置固有次数');
+  g.me('P1').ap = 3;
+  ok(g.action('P1', { type: 'inherent', uid: u.uid }).ok, '下回合应能再次发动固有');
+}
+{
+  const g = fresh();
+  const u = put(g, 'P1', 'u_op_3', 0);
+  g.me('P1').ap = 0;
+  const handBefore = g.me('P1').hand.length;
+  const r = g.action('P1', { type: 'inherent', uid: u.uid });
+  ok(!r.ok, '行动点不足时不能发动固有');
+  const uAfter = g.me('P1').field[0];
+  ok(g.me('P1').ap === 0 && uAfter.dur === 3 && g.me('P1').hand.length === handBefore && uAfter.inherentUsed === false, '失败不应扣行动点/耐久/手牌/次数');
+}
+{
+  const g = fresh();
+  const u = put(g, 'P1', 'u_op_3', 0);
+  u.stunned = true;
+  g.me('P1').ap = 3;
+  const r = g.action('P1', { type: 'inherent', uid: u.uid });
+  ok(!r.ok, '眩晕单位不能发动固有');
+  const uAfter = g.me('P1').field[0];
+  ok(g.me('P1').ap === 3 && uAfter.inherentUsed === false, '眩晕被拒也不应扣行动点');
+  uAfter.stunned = false;
+  uAfter.sick = true;
+  uAfter.attacksLeft = 0;
+  uAfter.tapped = true;
+  uAfter.suppress = 1;
+  const okR = g.action('P1', { type: 'inherent', uid: uAfter.uid });
+  ok(okR.ok, '部署当回合 / 已行动 / 被压制时都应可发动固有：' + (okR.error || ''));
+}
+{
+  const g = fresh();
+  const mine = put(g, 'P1', 'u_op_3', 0);
+  const foe = put(g, 'P2', 'u_op_3', 0);
+  const plain = put(g, 'P1', 'u_yan_1', 1);
+  g.me('P1').ap = 3;
+  ok(!g.action('P2', { type: 'inherent', uid: foe.uid }).ok, '不是自己的回合不能发动固有');
+  ok(!g.action('P1', { type: 'inherent', uid: foe.uid }).ok, '不能发动对手单位的固有');
+  ok(!g.action('P1', { type: 'inherent', uid: plain.uid }).ok, '没有固有的单位不能发动固有');
+  const mineAfter = g.me('P1').field[0];
+  ok(mineAfter && mineAfter.uid === mine.uid && mineAfter.inherentUsed === false && g.me('P1').ap === 3, '这些失败都应保持状态不变');
+}
+{
+  const g = fresh();
+  const a = put(g, 'P1', 'u_op_3', 0);
+  const b = put(g, 'P1', 'u_op_3', 1);
+  g.me('P1').ap = 3;
+  ok(g.action('P1', { type: 'inherent', uid: a.uid }).ok, '第 1 张七武海应可发动');
+  ok(g.action('P1', { type: 'inherent', uid: b.uid }).ok, '第 2 张七武海也应可发动');
+  ok(g.me('P1').ap === 1, '两张各消耗 1 点，实际剩 ' + g.me('P1').ap);
+}
+
 console.log(`\n✅ 新机制测试全部通过（${pass} 条断言）`);
