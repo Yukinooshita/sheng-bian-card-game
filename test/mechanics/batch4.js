@@ -66,7 +66,7 @@ module.exports = function run(t) {
     ok(witness.atk > 5, '凉宫春日应触发其它单位的部署效果（相邻 +15）');
   }
 
-  console.log('— 漆黑的子弹：失去生命 +1、无视等级 —');
+  console.log('— 漆黑的子弹：失去生命 +1、敌方有单位时不能打脸 —');
   {
     const g = fresh();
     put(g, 'P1', 'x_blackbullet_2', 0);
@@ -77,10 +77,11 @@ module.exports = function run(t) {
     const g2 = fresh();
     const sp = put(g2, 'P1', 'x_blackbullet_4', 0);
     put(g2, 'P2', 'u_yan_1', 0);
-    const r = g2.action('P1', { type: 'attack', uid: sp.uid, target: { kind: 'player' } });
-    ok(r.ok, '斯普朗特应无视低等级单位攻击玩家：' + (r.error || ''));
-    sp.attacksLeft = 1;
     g2.me('P1').ap = 9;
+    const r = g2.action('P1', { type: 'attack', uid: sp.uid, target: { kind: 'player' } });
+    ok(!r.ok, '敌方场上有单位时，斯普朗特也不能攻击玩家：' + (r.error || ''));
+    ok(g2.me('P1').ap === 9, '被拒绝的攻击不扣行动点');
+    sp.attacksLeft = 1;
     g2.fire(sp, 'onGrave', {});
     ok(g2.me('P1').field.filter(Boolean).length === 1, '阵亡触发不应直接移除自己');
   }
@@ -184,10 +185,10 @@ module.exports = function run(t) {
     const g2 = fresh();
     const host2 = put(g2, 'P1', 'u_op_3', 0); // Ⅲ 50/50 无迅速
     const dur0 = host2.dur;
-    const swiftSrc = put(g2, 'P1', 'x_littlebusters_3', 1); // 紫毛 Ⅱ 20/10 迅捷
+    const swiftSrc = put(g2, 'P1', 'x_littlebusters_3', 1); // 紫毛 Ⅱ 20/10 装备型（自身没有迅速）
     const rSwift = g2.action('P1', { type: 'equip', uid: swiftSrc.uid, host: host2.uid });
     ok(rSwift.ok, '场上紫毛应能装备到更高等级单位：' + (rSwift.error || ''));
-    ok(host2.kw.swift === true, '紫毛装备后宿主获得迅速');
+    ok(host2.kw.swift === true && !host2.kw.flash, '紫毛装备后宿主获得迅速（不是闪击）');
     ok(host2.dur === dur0 - 1, '紫毛装备后宿主耐久 -1，实际 ' + host2.dur);
     ok(host2.atk === 70 && host2.hpMax === 60, '紫毛应给宿主 +20/+10，实际 ' + host2.atk + '/' + host2.hpMax);
     ok(g2.me('P1').field[1] === null, '紫毛离场后槽位空出');

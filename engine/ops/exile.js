@@ -59,7 +59,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (own && source && !source.dead) {
         if (e.allyAtk) source.atkMod += this.r5(e.allyAtk);
         if (e.allyHp) source.hpMod += e.allyHp;
-        if (e.allySwift) source.kw.swift = true;
+        if (e.allyFlash) source.kw.flash = true;
         if (e.draw) this.draw(pid, e.draw, '效果');
         this.recalcAll();
       }

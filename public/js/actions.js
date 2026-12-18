@@ -56,15 +56,20 @@
     if (!S.view || !S.view.yourTurn || S.view.phase !== 'play') return false;
     if (u.attacksLeft <= 0 || u.stunned) return false;
     if (u.suppress >= 2) return false;
-    if (u.sick && !u.kw.swift) return false;
-    let cost = u.kw.immediate ? 0 : (S.cfg.attackCost + (u.suppress || 0));
+    const kw = u.kw || {};
+    if (u.sick && !kw.swift && !kw.flash) return false;
+    // 迅速单位部署当回合只能打敌方单位；敌方空场时没有可攻击目标
+    if (u.sick && !kw.flash && !S.view.foe.field.some(Boolean)) return false;
+    let cost = kw.immediate ? 0 : (S.cfg.attackCost + (u.suppress || 0));
     if (S.view.freeLevel2 && u.level === 2) cost = 0;
     return S.view.me.ap >= cost;
   }
 
-  function canAttackPlayer() {
+  function canAttackPlayer(u) {
     if (!S.view) return false;
-    if (S.view.foe.field.some(Boolean) && S.cfg.playerAttackRequiresEmptyField) return false;
+    const atk = u || (S.sel && S.sel.type === 'attack' ? S.view.me.field.find((x) => x && x.uid === S.sel.uid) : null);
+    if (atk && atk.sick && !(atk.kw && atk.kw.flash)) return false;
+    if (S.view.foe.field.some(Boolean) && S.cfg.playerAttackRequiresEmptyField !== false) return false;
     return true;
   }
 

@@ -123,7 +123,6 @@ module.exports = {
     if (!atk) fail('攻击单位不存在');
     if (atk.attacksLeft <= 0) fail('该单位本回合已经行动完了');
     if (atk.stunned) fail('眩晕单位无法攻击');
-    if (atk.sick && !(atk.kw && atk.kw.swift)) fail('部署当回合不能攻击（需要“迅捷”）');
     if (atk.suppress >= 2) fail('压制 2 层，无法攻击');
 
     let cost = atk.kw && atk.kw.immediate ? 0 : this.cfg.attackCost + (atk.suppress || 0);
@@ -131,18 +130,29 @@ module.exports = {
 
     // 先校验目标，再扣行动点，避免非法操作消耗资源
     const tgt = a.target || {};
+    const isPlayerTarget = tgt.kind === 'player';
     let def = null;
-    if (tgt.kind === 'player') {
-      const canBypass = atk.kw && atk.kw.bypassLower
-        && foe.field.filter(Boolean).every((u) => u.level < atk.level);
-      if (foe.field.some(Boolean) && this.cfg.playerAttackRequiresEmptyField && !canBypass) {
+    if (isPlayerTarget) {
+      // 基本规则：敌方场上存在单位时，任何单位都不能攻击敌方玩家
+      if (foe.field.some(Boolean) && this.cfg.playerAttackRequiresEmptyField) {
         fail('敌方场上还有单位，不能攻击玩家');
       }
-      if (canBypass && foe.field.some(Boolean)) this.log(`${atk.name} 无视等级更低的单位，直接攻击玩家。`);
     } else {
       def = this.foeUnit(pid, String(tgt.uid));
       if (!def) fail('目标单位不存在');
       if (!this.targetable(pid, def)) fail('该单位处于隐匿状态，无法被攻击');
+    }
+
+    // 部署当回合限制：迅速只能攻击敌方单位，闪击还能攻击玩家
+    if (atk.sick) {
+      const swift = !!(atk.kw && atk.kw.swift);
+      const flash = !!(atk.kw && atk.kw.flash);
+      if (isPlayerTarget && !flash) {
+        fail(swift ? '迅速单位部署当回合不能攻击玩家（需要“闪击”）' : '部署当回合不能攻击玩家');
+      }
+      if (!isPlayerTarget && !swift && !flash) {
+        fail('部署当回合不能攻击（需要“迅速”或“闪击”）');
+      }
     }
 
     this.payAp(p, cost);

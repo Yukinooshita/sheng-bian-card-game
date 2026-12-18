@@ -132,7 +132,7 @@ module.exports = {
   },
 
 
-  // 把一张手牌放上场：处理手牌累积加成、临时部署加成、迅捷条件
+  // 把一张手牌放上场：处理手牌累积加成、临时部署加成、迅速/闪击条件
   placeUnit(pid, card, cid) {
     const unit = this.makeUnit(cid, pid);
     if (card.hAtk) { unit.atkMod += card.hAtk; unit.hpMod += card.hHp || 0; }
@@ -143,16 +143,14 @@ module.exports = {
       unit.tempDeploy = { atk: db.atk, hp: db.hp };
     }
     const def = CARDS[cid];
-    if (def.kw && def.kw.swiftIfTop && this.isUniqueTopLevel(pid, def.level)) unit.sick = false;
+    if (def.kw && def.kw.swiftIfTop && this.isUniqueTopLevel(pid, def.level)) unit.kw.swift = true;
     if (card.hSwift) {
-      unit.kw.swift = true;
-      unit.sick = false;
+      unit.kw.flash = true;
       this.log(`${unit.name} 因手牌成长获得闪击。`);
     }
     const p = this.me(pid);
     if (p.nextDeploySwift) {
-      unit.kw.swift = true;
-      unit.sick = false;
+      unit.kw.flash = true;
       p.nextDeploySwift = false;
       this.log(`${unit.name} 获得“下一张部署单位具有闪击”。`);
     }

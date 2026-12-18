@@ -13,7 +13,7 @@
  *   hp        血量（必须是 5 的倍数）
  *   dur       耐久（不写则用 config 里的默认 3）
  *   kw        静态关键词，例如 { defense: 5, swift: true, inherent: true }
- *   effects   触发效果 { onDeploy:[], onAttack:[], onTurnStart:[], onDeath:[], onActivate:[] }
+ *   effects   触发效果 { onDeploy:[], onAscend:[], onAttack:[], onTurnStart:[], onDeath:[], onActivate:[] }
  *   inherentCost 固有发动消耗的行动点（不写默认 0）
  *   activateReq  固有发动前提：otherAlly / handDevice / handCard / discardCard
  *   text      卡面文字（给玩家看的说明）
@@ -42,7 +42,8 @@
  *               enemyUnitRandom / enemyPlayer / selfPlayer
  *
  * 关键词（写进 kw）：
- *   swift      迅捷/闪击：部署当回合可攻击
+ *   swift      迅速：部署当回合可攻击敌方单位（不能攻击玩家）
+ *   flash      闪击：部署当回合可攻击敌方单位与玩家
  *   defense    n：受到攻击伤害 -n
  *   counter    n：被攻击时反击 n
  *   cleave     群攻：攻击时对敌方全体造成等同攻击力的伤害
@@ -60,7 +61,8 @@
  */
 
 const KW_TEXT = {
-  swift: '迅捷',
+  swift: '迅速',
+  flash: '闪击',
   defense: '防御',
   counter: '反击',
   cleave: '群攻',
@@ -84,7 +86,8 @@ const KW_TEXT = {
  * 前端只负责展示，不重复实现规则。
  */
 const KW_DESC = {
-  swift: '部署当回合就能攻击（普通单位要等下一回合）',
+  swift: '部署当回合可以攻击敌方单位，但不能攻击玩家（普通单位要等下一回合）',
+  flash: '部署当回合可以攻击敌方单位与玩家（普通单位要等下一回合）',
   defense: '受到攻击时，那次伤害减少标注的数值',
   counter: '被攻击时，对攻击者反击标注的数值',
   cleave: '攻击时同时对敌方所有单位造成等量的攻击力伤害',
@@ -109,7 +112,7 @@ const cards = {
   u_yan_1: {
     id: 'u_yan_1', name: '焰苗', type: 'unit', level: 1,
     atk: 5, hp: 5, dur: 3, kw: { swift: true },
-    text: '迅捷：部署当回合即可攻击。'
+    text: '迅速：部署当回合可以攻击敌方单位（不能攻击玩家）。'
   },
   u_yan_2: {
     id: 'u_yan_2', name: '火舌兵', type: 'unit', level: 1,
@@ -191,7 +194,7 @@ const cards = {
   u_ying_2: {
     id: 'u_ying_2', name: '飞刃', type: 'unit', level: 1,
     atk: 10, hp: 5, dur: 3, kw: { swift: true },
-    text: '迅捷：部署当回合即可攻击。'
+    text: '迅速：部署当回合可以攻击敌方单位（不能攻击玩家）。'
   },
   u_ying_3: {
     id: 'u_ying_3', name: '毒刃刺客', type: 'unit', level: 2,
@@ -287,9 +290,9 @@ const cards = {
     text: '回合开始时：修复 1 个己方受伤单位。'
   },
   u_mad_3: {
-    id: 'u_mad_3', name: '杏子', type: 'unit', level: 3,
+    id: 'u_mad_3', name: '杏子', type: 'unit', level: 2,
     atk: 40, hp: 35, dur: 3,
-    effects: { onDeploy: [{ op: 'discardRandom', value: 1 }] },
+    effects: { onAscend: [{ op: 'discardRandom', value: 1 }] },
     text: '升变时：随机弃 1 张手牌。'
   },
   u_mad_4: {
@@ -403,12 +406,12 @@ const cards = {
     id: 'u_boc_3', name: '广井菊里', type: 'unit', level: 2,
     atk: 25, hp: 15, dur: 3, kw: { swift: true },
     effects: { onAttack: [{ op: 'stunSelf' }] },
-    text: '迅捷；攻击后眩晕自身 1 回合。'
+    text: '迅速；攻击后眩晕自身 1 回合。'
   },
   u_boc_4: {
     id: 'u_boc_4', name: '喜多郁代', type: 'unit', level: 3,
     atk: 30, hp: 30, dur: 2, kw: { swift: true },
-    text: '耐久 2；迅捷。'
+    text: '耐久 2；迅速。'
   },
   u_boc_5: {
     id: 'u_boc_5', name: '虹夏', type: 'unit', level: 4,
@@ -465,7 +468,7 @@ const cards = {
     id: 'u_yuyu_3', name: '三好夏凜', type: 'unit', level: 3,
     atk: 20, hp: 20, dur: 3, kw: { swift: true, double: true },
     effects: { onDeploy: [{ op: 'gainAp', value: 1, debt: 1 }] },
-    text: '迅捷，可攻击 2 次；部署时 +1 行动点，下回合少 1 点。'
+    text: '迅速，可攻击 2 次；部署时 +1 行动点，下回合少 1 点。'
   },
   u_yuyu_4: {
     id: 'u_yuyu_4', name: '东乡美森', type: 'unit', level: 4,
@@ -520,7 +523,7 @@ const cards = {
     id: 'u_gak_3', name: '胡桃', type: 'unit', level: 3,
     atk: 15, hp: 30, dur: 3, kw: { swift: true, double: true },
     aura: [{ scope: 'selfPerAdjacent', atk: 15 }],
-    text: '迅捷，可攻击 2 次；每有 1 个相邻己方单位 +15 攻击。'
+    text: '迅速，可攻击 2 次；每有 1 个相邻己方单位 +15 攻击。'
   },
   u_gak_4: {
     id: 'u_gak_4', name: '若狭悠里', type: 'unit', level: 4,
@@ -569,7 +572,7 @@ const cards = {
 
 const decks = [
   {
-    id: 'yan', name: '炎 · 燎原', faction: '炎', desc: '低费单位铺场，靠迅捷与群攻抢血。',
+    id: 'yan', name: '炎 · 燎原', faction: '炎', desc: '低费单位铺场，靠迅速与群攻抢血。',
     units: [['u_yan_1', 4], ['u_yan_2', 4], ['u_yan_3', 4], ['u_yan_4', 4], ['u_yan_5', 4], ['u_yan_6', 3], ['u_yan_7', 1]],
     commands: ['c_yan_1', 'c_yan_2', 'c_yan_3']
   },

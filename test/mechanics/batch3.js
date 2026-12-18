@@ -54,7 +54,7 @@ module.exports = function run(t) {
     ok(!witch.kw.swift && !witch.kw.stealth, '没有装备时不应有迅速/隐匿');
     witch.equip.push({ cid: 'x_gqux_7', atk: 10, hp: 20 });
     g.recalcAll();
-    ok(witch.kw.swift && witch.kw.stealth, '有装备时应获得迅速/隐匿');
+    ok(witch.kw.swift && !witch.kw.flash && witch.kw.stealth, '有装备时应获得迅速/隐匿（不是闪击）');
   }
 
   console.log('— 装置：损失耐久触发（怀表 / 星空 / 红之惨剧）—');

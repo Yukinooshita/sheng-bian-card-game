@@ -243,4 +243,112 @@ function giveHand(g, pid, cid) {
   ok(pAfter.ap === 2 && uAfter.dur === dur0 + 1 && uAfter.inherentUsed === true, '成功发动消耗 1 点、耐久 +1 并记次数');
 }
 
+/* 10. 杏子：2 级、只在升变时弃牌、交互模式可正常选完不卡死 */
+{
+  ok(DB.cards.u_mad_3.level === 2, '杏子应为 2 级，实际 ' + DB.cards.u_mad_3.level);
+
+  const g = fresh();
+  const p = g.me('P1');
+  p.hand = [];
+  p.limitBreak = { turns: 1 };
+  p.ap = 3;
+  const i = giveHand(g, 'P1', 'u_mad_3');
+  giveHand(g, 'P1', 'u_yan_1');
+  const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
+  ok(r.ok, '限制解除期间可以直接部署杏子：' + (r.error || ''));
+  ok(p.hand.length === 1, '直接部署杏子不应弃牌，实际手牌 ' + p.hand.length);
+}
+{
+  const g = fresh();
+  const p = g.me('P1');
+  p.hand = [];
+  const mat = put(g, 'P1', 'u_yan_1', 0);
+  const i = giveHand(g, 'P1', 'u_mad_3');
+  giveHand(g, 'P1', 'u_yan_1');
+  giveHand(g, 'P1', 'u_yan_1');
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  ok(r.ok, '杏子 2 级应由 Ⅰ 级升变上场：' + (r.error || ''));
+  ok(p.field[0] && p.field[0].cardId === 'u_mad_3', '杏子应落在材料槽');
+  ok(p.hand.length === 1, '升变杏子应随机弃 1 张手牌，实际剩 ' + p.hand.length);
+}
+{
+  const g = fresh({ interactive: true });
+  const p = g.me('P1');
+  p.hand = [];
+  const mat = put(g, 'P1', 'u_yan_1', 0);
+  const i = giveHand(g, 'P1', 'u_mad_3');
+  giveHand(g, 'P1', 'u_yan_1');
+  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+  ok(r.ok, '交互模式升变杏子应成功：' + (r.error || ''));
+  ok(p.pending.length === 1 && p.pending[0].kind === 'discard', '升变杏子后应挂起弃牌选择');
+  const pick = g.action('P1', { type: 'discardPick', cards: [0] });
+  ok(pick.ok, '弃牌选择应能正常结算：' + (pick.error || ''));
+  ok(p.pending.length === 0 && p.hand.length === 0, '选完弃牌后待选清空、手牌弃掉');
+}
+
+/* 11. 迅速 / 闪击：部署当回合都能打单位，只有闪击能打玩家 */
+{
+  const g = fresh();
+  const p = g.me('P1');
+  p.hand = [];
+  p.ap = 3;
+  const i = giveHand(g, 'P1', 'u_yan_1'); // 焰苗：迅速
+  const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
+  ok(r.ok, '焰苗部署成功：' + (r.error || ''));
+  const u = p.field[0];
+  ok(u.kw.swift === true && !u.kw.flash, '焰苗应为迅速，不是闪击');
+  const rFace = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'player' } });
+  ok(!rFace.ok, '迅速单位部署当回合不能攻击玩家');
+  ok(g.me('P1').ap === 2, '被拒绝的攻击不扣行动点');
+  const foeU = put(g, 'P2', 'u_sen_3', 0);
+  const rUnit = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'unit', uid: foeU.uid } });
+  ok(rUnit.ok, '迅速单位部署当回合可以攻击敌方单位：' + (rUnit.error || ''));
+  ok(g.me('P1').field[0].attacksLeft === 0, '攻击后该单位本回合已行动');
+}
+{
+  const g = fresh();
+  const p = g.me('P1');
+  p.hand = [];
+  p.ap = 3;
+  const i = giveHand(g, 'P1', 'x_noesis_7'); // 那由多：闪击
+  const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
+  ok(r.ok, '那由多部署成功：' + (r.error || ''));
+  const u = p.field[0];
+  ok(u.kw.flash === true && u.sick === true, '那由多应为闪击，且仍带部署当回合标记');
+  const rFace = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'player' } });
+  ok(rFace.ok, '闪击单位部署当回合可以攻击玩家：' + (rFace.error || ''));
+}
+
+/* 12. 敌方场上有单位时，任何单位都不能攻击敌方玩家（斯普朗特也不能越过） */
+{
+  const g = fresh();
+  const p = g.me('P1');
+  p.ap = 3;
+  const sp = put(g, 'P1', 'x_blackbullet_4', 0);
+  put(g, 'P2', 'u_yan_1', 0);
+  const r = g.action('P1', { type: 'attack', uid: sp.uid, target: { kind: 'player' } });
+  ok(!r.ok, '敌方场上有单位时，斯普朗特也不能攻击玩家');
+  ok(g.me('P1').ap === 3, '被拒绝的攻击不扣行动点');
+  g.me('P2').field[0] = null;
+  const r2 = g.action('P1', { type: 'attack', uid: sp.uid, target: { kind: 'player' } });
+  ok(r2.ok, '敌方空场后应可攻击玩家：' + (r2.error || ''));
+}
+
+/* 13. 视图暴露装备列表，详情页可显示装备了哪些单位而不是只显示数量 */
+{
+  const g = fresh();
+  const p = g.me('P1');
+  p.ap = 3;
+  const host = put(g, 'P1', 'u_op_3', 0); // 王下七武海 Ⅲ
+  const src = put(g, 'P1', 'u_op_1', 1); // 新人 Ⅰ
+  const r = g.action('P1', { type: 'equip', uid: src.uid, host: host.uid });
+  ok(r.ok, '新人应可装备到七武海身上：' + (r.error || ''));
+  const src2 = put(g, 'P1', 'u_op_1', 2);
+  const r2 = g.action('P1', { type: 'equip', uid: src2.uid, host: host.uid });
+  ok(r2.ok, '第二张新人也应可装备：' + (r2.error || ''));
+  const hv = g.view('P1').me.field[0];
+  ok(hv.equipCount === 2 && Array.isArray(hv.equips) && hv.equips.length === 2, '视图应给出装备列表');
+  ok(hv.equips.every((e) => e.cid === 'u_op_1' && e.name === '新人'), '装备列表应包含单位名称，实际 ' + JSON.stringify(hv.equips));
+}
+
 console.log(`✅ 反馈修复断言全部通过（${pass} 条）`);

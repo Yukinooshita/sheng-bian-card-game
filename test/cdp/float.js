@@ -25,7 +25,7 @@ async function run(ctx) {
     fake.me.ap = 3; fake.me.pending = []; fake.me.hand = [];
     fake.me.field = [
       mk('probe_ready', unitCid, 'P1', { atk: 17, hp: 12, hpMax: 20, dur: 2, kw: { swift: true }, attacksLeft: 1, sick: false }),
-      mk('probe_done', unitCid, 'P1', { attacksLeft: 0, sick: true, stunned: true, suppress: 1, equipCount: 2, maxAttacks: 2, dmg: 5, dur: 1 }),
+      mk('probe_done', unitCid, 'P1', { attacksLeft: 0, sick: true, stunned: true, suppress: 1, equipCount: 2, equips: [{ cid: 'u_op_1', name: '新人', atk: 15, hp: 15 }, { cid: 'x_littlebusters_2', name: '黄毛', atk: 0, hp: 30 }], maxAttacks: 2, dmg: 5, dur: 1 }),
       null
     ];
     const devKw = Object.assign({}, (S.cards[devCid] || {}).kw || {}, { device: true });
@@ -326,7 +326,7 @@ async function run(ctx) {
     if (floatMode.staticInfo.hp !== '12') throw new Error('场上卡应显示当前血量，实际 ' + floatMode.staticInfo.hp);
     if (floatMode.staticInfo.hpColor.indexOf('255, 139, 122') < 0) throw new Error('掉血后当前血量应标红，实际 ' + floatMode.staticInfo.hpColor);
     if (floatMode.staticInfo.dur !== '耐 2') throw new Error('场上卡应显示当前耐久，实际 ' + floatMode.staticInfo.dur);
-    if (floatMode.staticInfo.kwText.indexOf('迅捷') < 0) throw new Error('场上卡应保留当前关键词，实际 ' + floatMode.staticInfo.kwText);
+    if (floatMode.staticInfo.kwText.indexOf('迅速') < 0) throw new Error('场上卡应保留当前关键词，实际 ' + floatMode.staticInfo.kwText);
     if (!(floatMode.staticInfo.textLen > 0)) throw new Error('场上卡应保留卡面文字');
     if (floatMode.staticInfo.devDur !== '耐 2' || floatMode.staticInfo.devTopDur !== '耐 2') throw new Error('装置卡应保留当前耐久，实际 ' + JSON.stringify(floatMode.staticInfo));
     // 点能攻击的己方单位：同时进入攻击选择并弹出悬浮窗
@@ -336,7 +336,7 @@ async function run(ctx) {
     if (floatMode.attackInfo.note !== 0) throw new Error('悬浮窗不应出现“本回合不能攻击”提示');
     if (floatMode.attackInfo.attackingNote.indexOf('正在选目标') < 0) throw new Error('正在选攻击目标时应显示说明，实际 ' + floatMode.attackInfo.attackingNote);
     if (floatMode.attackInfo.attackBtns !== 0) throw new Error('单位正在被选为攻击者时不应再显示攻击按钮');
-    if (floatMode.attackInfo.tags.indexOf('迅捷') < 0) throw new Error('悬浮窗缺少状态标签：' + floatMode.attackInfo.tags);
+    if (floatMode.attackInfo.tags.indexOf('迅速') < 0) throw new Error('悬浮窗缺少状态标签：' + floatMode.attackInfo.tags);
     if (!floatMode.attackInfo.stats || floatMode.attackInfo.stats.indexOf('17') < 0) throw new Error('悬浮窗缺少当前数值：' + floatMode.attackInfo.stats);
     if (floatMode.attackInfo.previewCards !== 1) throw new Error('悬浮窗缺少卡面预览');
     // 拖动、记住位置、clamp 视口、不挡牌桌
@@ -360,6 +360,7 @@ async function run(ctx) {
     if (floatMode.doneInfo.bodyText.indexOf('本回合不能攻击') >= 0) throw new Error('悬浮窗不应显示“本回合不能攻击：…”提示');
     if (floatMode.doneInfo.tags.indexOf('眩晕中') < 0 || floatMode.doneInfo.tags.indexOf('压制') < 0) throw new Error('悬浮窗应保留状态标签：' + floatMode.doneInfo.tags);
     if (floatMode.doneInfo.tags.indexOf('已行动') < 0) throw new Error('已行动的单位应在状态标签里显示“已行动”：' + floatMode.doneInfo.tags);
+    if (floatMode.doneInfo.tags.indexOf('新人') < 0 || floatMode.doneInfo.tags.indexOf('黄毛') < 0) throw new Error('装备详情应显示装备了哪些单位：' + floatMode.doneInfo.tags);
     if (floatMode.doneInfo.line.indexOf('已累计受到 5 点伤害') < 0) throw new Error('悬浮窗应显示已受伤害：' + floatMode.doneInfo.line);
     if (floatMode.doneInfo.attackBtns !== 0) throw new Error('不能攻击的单位不应有攻击按钮');
     // 非己方回合点己方单位：弹窗

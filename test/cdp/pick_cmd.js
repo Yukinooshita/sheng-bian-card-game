@@ -150,8 +150,28 @@ async function run(ctx) {
   })()`));
   console.log('选牌后', afterPick);
   if (afterPick.disabled !== false) throw new Error('选够张数后确认按钮应可点');
-  // 清掉临时状态
-  await eval3(`(function(){ const d=window.__sbDebug; d.S.view.me.pending=[]; d.renderTable(); })()`);
+  // 点确认必须真的发出 discardPick（杏子等弃牌效果不能卡在选择里）
+  const pickSent = JSON.parse(await eval3(`(async function(){
+    const SB = window.SB;
+    const orig = SB.send;
+    let captured = null;
+    SB.send = function (m) { captured = m; };
+    const btn = document.querySelector('#pickBody .pick-confirm');
+    if (btn) btn.click();
+    await new Promise((r) => setTimeout(r, 250));
+    SB.send = orig;
+    const d = window.__sbDebug;
+    d.S.view.me.pending = [];
+    d.renderTable();
+    return JSON.stringify({ captured: captured });
+  })()`));
+  console.log('确认弃牌发送', pickSent);
+  if (!pickSent.captured || pickSent.captured.t !== 'action' || !pickSent.captured.action || pickSent.captured.action.type !== 'discardPick') {
+    throw new Error('点确认弃牌应发送 discardPick：' + JSON.stringify(pickSent));
+  }
+  if (!Array.isArray(pickSent.captured.action.cards) || pickSent.captured.action.cards.length !== 2) {
+    throw new Error('discardPick 应带 2 张选中的牌：' + JSON.stringify(pickSent));
+  }
   await sleep(250);
 
   // 返回大厅时自动关闭悬浮窗

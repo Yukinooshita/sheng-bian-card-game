@@ -19,9 +19,9 @@ module.exports = {
       ]
     }
   },
-  // 黑羽美砂：击杀弃 2；手牌 ≤6 时 +10/+10
+  // 黑羽美砂：击杀弃 2；手牌 ≤6 时 +10/+10 并获得闪击
   x_charlotte_3: {
-    aura: [{ scope: 'self', atk: 10, hp: 10, cond: { handAtMost: 6 } }],
+    aura: [{ scope: 'self', atk: 10, hp: 10, selfKw: { flash: true }, cond: { handAtMost: 6 } }],
     effects: { onKill: [{ op: 'discardOpponent', value: 2 }] }
   },
   // 友利奈绪：弃 2，放逐敌方 ≤Ⅱ，否则 +20/+20；手牌 ≤6 再 +30/+10 可攻击 2 次

@@ -18,7 +18,7 @@ module.exports = {
   },
   // 岁纳京子：部署返回 1 张 ≤Ⅱ；若是己方 +10/+10 并获得闪击
   x_yuruyuri_3: {
-    effects: { onDeploy: [{ op: 'bounceAuto', maxLevel: 2, allyAtk: 10, allyHp: 10, allySwift: true }] }
+    effects: { onDeploy: [{ op: 'bounceAuto', maxLevel: 2, allyAtk: 10, allyHp: 10, allyFlash: true }] }
   },
   // 杉浦绫乃：双方每有 1 张被返回，手牌中 +10/+10；离场敌方返回 1 张手牌
   x_yuruyuri_4: {

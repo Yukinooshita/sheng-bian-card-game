@@ -24,7 +24,14 @@ module.exports = {
       stunned: u.stunned, suppress: u.suppress, pressure: u.pressure,
       attacksLeft: u.attacksLeft, maxAttacks: u.maxAttacks,
       inherentUsed: !!u.inherentUsed,
-      equipCount: (u.equip || []).length, info: u.info || null
+      equipCount: (u.equip || []).length,
+      equips: (u.equip || []).map((e) => ({
+        cid: e.cid,
+        name: CARDS[e.cid] ? CARDS[e.cid].name : e.cid,
+        atk: e.atk || 0,
+        hp: e.hp || 0
+      })),
+      info: u.info || null
     };
   },
 

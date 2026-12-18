@@ -131,6 +131,7 @@ module.exports = {
       p.devices.push(unit);
       this.recalcAll();
       this.log(`${p.name} 以 ${matNames} 升变出装置 ${def.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
+      this.fire(unit, 'onAscend', {});
       this.fire(unit, 'onDeploy', {});
       this.afterDeviceDeploy(pid, unit);
       this.afterDeploy(pid, unit, def);
@@ -139,6 +140,7 @@ module.exports = {
     p.field[slot] = unit;
     this.recalcAll();
     this.log(`${p.name} 以 ${matNames} 升变出 ${def.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
+    this.fire(unit, 'onAscend', {});
     this.fire(unit, 'onDeploy', {});
     this.afterDeploy(pid, unit, def);
     return { ok: true };

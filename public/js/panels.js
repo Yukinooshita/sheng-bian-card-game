@@ -166,10 +166,14 @@
       if (!v.yourTurn || v.phase !== 'play') return '现在不是你的回合，不能攻击。';
       if (u.stunned) return '眩晕中：本回合不能攻击。';
       if ((u.attacksLeft || 0) <= 0) return '本回合已经行动过（攻击次数用完了）。';
-      if (u.sick && !(u.kw && u.kw.swift)) return '部署当回合不能攻击，要等下一回合（迅捷除外）。';
+      const akw = u.kw || {};
+      if (u.sick && !akw.swift && !akw.flash) return '部署当回合不能攻击，要等下一回合（“迅速”可攻击敌方单位，“闪击”还能攻击玩家）。';
       if ((u.suppress || 0) >= 2) return '压制 ' + u.suppress + ' 层：不能攻击。';
-      const cost = u.kw.immediate ? 0 : ((S.cfg.attackCost || 0) + (u.suppress || 0));
+      const cost = akw.immediate ? 0 : ((S.cfg.attackCost || 0) + (u.suppress || 0));
       if (v.me.ap < cost) return '行动点不够：攻击需要 ' + cost + '，现在 ' + v.me.ap + '。';
+      if (u.sick && !akw.flash && !v.foe.field.some(Boolean)) return '部署当回合：敌方场上没有单位，不能攻击玩家，要等下一回合再攻击。';
+      if (u.sick && !akw.flash) return '可以攻击：部署当回合只能点一个敌方单位（不能攻击玩家）。';
+      if (v.foe.field.some(Boolean)) return '可以攻击：点一个敌方单位（敌方场上有单位时不能攻击玩家）。';
       return '可以攻击：点一个敌方单位，或点对手信息栏打脸。';
     }
     if (src.mode === 'cmd') {

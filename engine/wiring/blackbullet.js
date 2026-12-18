@@ -29,9 +29,8 @@ module.exports = {
   },
   // 蓝原延珠：阵亡时放逐场上或手牌中的 1 张单位
   x_blackbullet_3: { effects: { onGrave: [{ op: 'exileAnyUnit' }] } },
-  // 斯普朗特：可无视更低等级攻击玩家；阵亡时己方全体 +20/+10（1 回合）
+  // 斯普朗特：阵亡时己方全体 +20/+10（1 回合）
   x_blackbullet_4: {
-    kw: { bypassLower: true },
     effects: { onGrave: [{ op: 'buffTemp', atk: 20, hp: 10, turns: 1, target: 'allAllies' }] }
   },
   // 蛭子影胤：消灭己方 1 张，召回蛭子小比奈

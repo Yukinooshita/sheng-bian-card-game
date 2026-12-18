@@ -146,7 +146,8 @@
     info.appendChild(E('div', 'ui-stats', '攻击 ' + u.atk + '　血量 ' + u.hp + ' / ' + u.hpMax + '　耐久 ' + u.dur));
     if (u.dmg) info.appendChild(E('div', 'ui-line', '已累计受到 ' + u.dmg + ' 点伤害'));
     const tags = [];
-    if (u.kw && u.kw.swift) tags.push('迅捷');
+    if (u.kw && u.kw.swift) tags.push('迅速');
+    if (u.kw && u.kw.flash) tags.push('闪击');
     if (u.kw && u.kw.stealth) tags.push('隐匿');
     if (u.kw && u.kw.defense) tags.push('防御 ' + u.kw.defense);
     if (u.kw && u.kw.counter) tags.push('反击 ' + u.kw.counter);
@@ -156,13 +157,20 @@
     if (!isDevice && (u.attacksLeft || 0) <= 0) tags.push('已行动');
     if (!isDevice && u.maxAttacks > 1) tags.push('可攻击 ' + u.maxAttacks + ' 次');
     if (u.dur < (d.dur == null ? S.cfg.defaultDurability : d.dur)) tags.push('耐久已损耗');
-    if (u.equipCount) tags.push('装备 ' + u.equipCount + ' 件');
+    const eqNames = Array.isArray(u.equips) ? u.equips.map((e) => e && e.name).filter(Boolean) : [];
+    if (eqNames.length) tags.push('装备：' + eqNames.join('、'));
+    else if (u.equipCount) tags.push('装备 ' + u.equipCount + ' 件');
     if (u.inherentUsed) tags.push('本回合已发动固有');
     info.appendChild(E('div', 'ui-tags', tags.length ? tags.join(' · ') : '没有额外状态'));
     // 非装置不再显示“本回合不能攻击：…”原因提示；装置保留自身规则说明
     if (own && isDevice) info.appendChild(E('div', 'ui-note', '装置：不占部署槽、不能攻击、每回合掉 1 耐久。'));
     const attacking = !isDevice && own && S.sel && S.sel.type === 'attack' && S.sel.uid === u.uid;
-    if (attacking) info.appendChild(E('div', 'ui-line uf-attacking', '正在选目标：点一个敌方单位，或点对手信息栏打脸。'));
+    if (attacking) {
+      const canHitFace = !v.foe.field.some(Boolean) && (!u.sick || !!(u.kw && u.kw.flash));
+      info.appendChild(E('div', 'ui-line uf-attacking', canHitFace
+        ? '正在选目标：点一个敌方单位，或点对手信息栏打脸。'
+        : '正在选目标：点一个敌方单位（' + (u.sick && !(u.kw && u.kw.flash) ? '部署当回合不能攻击玩家' : '敌方场上有单位，不能攻击玩家') + '）。'));
+    }
     if (d.text) info.appendChild(E('div', 'ui-text', d.text));
     wrap.appendChild(pv);
     wrap.appendChild(info);

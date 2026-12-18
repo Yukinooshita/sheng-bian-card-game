@@ -184,7 +184,11 @@
     } else if (S.sel && S.sel.type === 'cmd') {
       hint = '已选中指令：点中栏「打出」打出，Esc 取消。';
     } else if (S.sel && S.sel.type === 'attack') {
-      hint = '点击敌方单位，或点击对手信息栏直接攻击玩家。';
+      const atkU = v.me.field.find((x) => x && x.uid === S.sel.uid);
+      const akw = (atkU && atkU.kw) || {};
+      if (atkU && atkU.sick && !akw.flash) hint = '部署当回合：点一个敌方单位攻击（不能攻击玩家）。';
+      else if (v.foe.field.some(Boolean)) hint = '点击敌方单位；敌方场上还有单位，不能攻击玩家。';
+      else hint = '点击敌方单位，或点击对手信息栏直接攻击玩家。';
     } else if (S.sel && S.sel.type === 'hand') {
       const card = handCard();
       if (!card) { hint = ''; }

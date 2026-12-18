@@ -261,11 +261,11 @@ module.exports = function run(t) {
     const g3 = fresh();
     const az = g3.placeUnit('P1', { cid: 'x_keion_3' }, 'x_keion_3');
     g3.me('P1').field[0] = az;
-    ok(az.sick === false, '唯一最高等级时梓应迅速');
+    ok(az.kw.swift === true && az.sick === true, '唯一最高等级时梓应获得迅速，但仍带部署当回合标记');
     const g4 = fresh();
     put(g4, 'P1', 'x_keion_5', 0);
     const az4 = g4.placeUnit('P1', { cid: 'x_keion_3' }, 'x_keion_3');
-    ok(az4.sick === true, '不是唯一最高等级时梓不应迅速');
+    ok(!az4.kw.swift && az4.sick === true, '不是唯一最高等级时梓不应迅速');
     const az2 = put(g4, 'P1', 'x_keion_3', 1);
     ok(az2.atk === 45, '不是唯一最高等级时梓应 +20/+20，实际 ' + az2.atk);
   }
