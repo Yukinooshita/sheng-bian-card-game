@@ -10,6 +10,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const loaderSrc = fs.readFileSync(path.join(ROOT, 'public/js/engine-loader.js'), 'utf8');
 const localSrc = fs.readFileSync(path.join(ROOT, 'public/js/local.js'), 'utf8');
+const swSrc = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
 const PREFIX = 'https://example.test/sheng-bian-card-game/';
 
 let pass = 0;
@@ -32,13 +33,30 @@ function mapToRepo(url) {
   return url.slice(PREFIX.length);
 }
 
+// 最近一次 setupBrowser 的请求统计：每个 URL 的请求次数 / 成功次数 / 最大并发在途数
+let fetchStats = null;
+
 // 模拟浏览器全局：fetch 直接把 URL 映射到仓库里的文件
-function setupBrowser(pageUrl) {
-  global.location = { href: pageUrl, search: '', protocol: 'https:', host: 'example.test' };
+function setupBrowser(pageUrl, failOnce) {
+  const page = new URL(pageUrl);
+  global.location = { href: pageUrl, pathname: page.pathname, search: '', protocol: 'https:', host: 'example.test' };
+  fetchStats = { counts: {}, okCounts: {}, inFlight: 0, maxInFlight: 0 };
   global.fetch = async (url) => {
-    const rel = mapToRepo(String(url));
+    const u = String(url);
+    fetchStats.counts[u] = (fetchStats.counts[u] || 0) + 1;
+    fetchStats.inFlight++;
+    if (fetchStats.inFlight > fetchStats.maxInFlight) fetchStats.maxInFlight = fetchStats.inFlight;
+    // 加一点延迟，让并行抓取的在途数能被观察到
+    await new Promise((resolve) => setTimeout(resolve, 3));
+    fetchStats.inFlight--;
+    const rel = mapToRepo(u);
     const abs = rel ? path.join(ROOT, rel) : null;
     if (!abs || !fs.existsSync(abs)) return { ok: false, status: 404, text: async () => '404' };
+    if (failOnce && failOnce[rel] > 0) {
+      failOnce[rel]--;
+      return { ok: false, status: 503, text: async () => '503' };
+    }
+    fetchStats.okCounts[u] = (fetchStats.okCounts[u] || 0) + 1;
     const text = fs.readFileSync(abs, 'utf8');
     return { ok: true, status: 200, text: async () => text };
   };
@@ -71,6 +89,14 @@ async function testLoader() {
   assert(mod.cards.KW_DESC && Object.keys(mod.cards.KW_DESC).length > 0, '应拿到关键词释义 KW_DESC');
   assert(mod.config.actionPointsPerTurn === 3, '应加载 config');
   assert(global.SB.engineUrls().length >= 50, '应记录全部已加载的引擎文件地址');
+  const urls = global.SB.engineUrls();
+  assert(urls.length === 52, '应记录全部 52 个引擎文件地址，实际 ' + urls.length);
+  assert(new Set(urls).size === urls.length, 'engineUrls() 不应出现重复地址');
+  const engineReqs = Object.keys(fetchStats.counts).filter((u) => /\/engine\.js$/.test(u));
+  const engineReqTotal = engineReqs.reduce((sum, u) => sum + fetchStats.counts[u], 0);
+  assert(engineReqTotal === 1,
+    '布局一单次 loadEngine 请求 engine.js 的总次数（含 404 探测）应恰好为 1（先命中 ../engine/ 且复用源码），实际 ' + engineReqTotal);
+  assert(fetchStats.maxInFlight >= 4, '依赖应并行抓取，最大并发在途数应 >= 4，实际 ' + fetchStats.maxInFlight);
   const again = await global.SB.loadEngine();
   assert(again === mod, '重复 loadEngine 应返回缓存');
 
@@ -79,12 +105,33 @@ async function testLoader() {
   new Function(loaderSrc)();
   const mod2 = await global.SB.loadEngine();
   assert(typeof mod2.engine.Game === 'function', '站点根目录布局也应能加载引擎');
+  const engineReqs2 = Object.keys(fetchStats.counts).filter((u) => /\/engine\.js$/.test(u));
+  const engineReqTotal2 = engineReqs2.reduce((sum, u) => sum + fetchStats.counts[u], 0);
+  assert(engineReqTotal2 === 1,
+    '站点根布局单次 loadEngine 请求 engine.js 的总次数（含 404 探测）也应恰好为 1（先命中 ./engine/ 且复用源码），实际 ' + engineReqTotal2);
+  assert(fetchStats.maxInFlight >= 4, '站点根布局下依赖也应并行抓取，最大并发在途数应 >= 4，实际 ' + fetchStats.maxInFlight);
 
   const g = new mod2.engine.Game({
     p1: '甲', p2: '乙', deckP1: mod2.engine.DECKS[0], deckP2: mod2.engine.DECKS[1], config: { interactive: true }
   });
   assert(g.phase === 'mulligan', '浏览器加载的引擎应能开出新对局');
   return mod;
+}
+
+// 加载中途失败后重试：不能留下已加载地址或 base 的脏状态
+async function testLoaderRetry() {
+  setupBrowser(PREFIX + 'public/index.html', { 'engine/cards.js': 1 });
+  new Function(loaderSrc)();
+  let err = null;
+  try { await global.SB.loadEngine(); } catch (e) { err = e; }
+  assert(err && err.message.indexOf('cards.js') >= 0 && err.message.indexOf('503') >= 0,
+    '首次加载遇 503 应抛出带文件名与状态码的错误');
+  assert(global.SB.engineUrls().length === 0, '加载失败后 engineUrls() 应为空，不留脏记录');
+  const mod = await global.SB.loadEngine();
+  assert(typeof mod.engine.Game === 'function', '失败后重试应能成功加载引擎');
+  const urls = global.SB.engineUrls();
+  assert(urls.length === 52, '重试成功后 engineUrls() 应恰好 52 条，实际 ' + urls.length);
+  assert(new Set(urls).size === urls.length, '重试成功后 engineUrls() 不应有重复地址');
 }
 
 async function testLocal(mod) {
@@ -164,10 +211,146 @@ async function testLocal(mod) {
   assert(msgs2.some((m) => m.t === 'err' && m.msg.indexOf('离线') >= 0), '离线模式应拒绝创建房间');
 }
 
+/* ---------------- sw.js 沙箱测试：mock self / caches / fetch / Response ---------------- */
+
+function MockResponse(body, init) {
+  const status = (init && init.status) || 200;
+  this.body = String(body == null ? '' : body);
+  this.status = status;
+  this.ok = status >= 200 && status < 300;
+  this.headers = (init && init.headers) || {};
+}
+MockResponse.prototype.clone = function () {
+  return new MockResponse(this.body, { status: this.status, headers: this.headers });
+};
+
+function reqUrl(req) {
+  if (typeof req === 'string') return req;
+  if (req && typeof req.url === 'string') return req.url;
+  return String(req);
+}
+
+function makeSwSandbox(seed, fetchImpl) {
+  const store = new Map();
+  if (seed) Object.keys(seed).forEach((k) => store.set(k, seed[k]));
+  const stripQuery = (u) => String(u).split('?')[0];
+  const cacheObj = {
+    async match(req, opts) {
+      const key = reqUrl(req);
+      if (opts && opts.ignoreSearch) {
+        const s = stripQuery(key);
+        for (const [k, v] of store.entries()) if (stripQuery(k) === s) return v;
+        return undefined;
+      }
+      return store.has(key) ? store.get(key) : undefined;
+    },
+    async put(req, res) { store.set(reqUrl(req), res); }
+  };
+  const opened = new Map();
+  const caches = {
+    async open(name) {
+      if (!opened.has(name)) opened.set(name, cacheObj);
+      return opened.get(name);
+    },
+    async keys() { return Array.from(opened.keys()); },
+    async delete(name) { return opened.delete(name); }
+  };
+  const listeners = {};
+  const self = {
+    location: { origin: 'https://app.test' },
+    registration: { scope: 'https://app.test/app/' },
+    skipWaiting() {},
+    clients: { claim: () => Promise.resolve() },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); }
+  };
+  const fetched = [];
+  const fetchMock = (input) => {
+    const u = reqUrl(input);
+    fetched.push(u);
+    return fetchImpl(u);
+  };
+  new Function('self', 'caches', 'fetch', 'Response', swSrc)(self, caches, fetchMock, MockResponse);
+  return { store, listeners, fetched };
+}
+
+function swFetch(sw, url, mode) {
+  let responsePromise = null;
+  const waits = [];
+  const ev = {
+    request: { method: 'GET', url: url, mode: mode || 'cors' },
+    respondWith(p) { responsePromise = Promise.resolve(p); },
+    waitUntil(p) { waits.push(Promise.resolve(p)); }
+  };
+  sw.listeners.fetch.forEach((fn) => fn(ev));
+  return { response: responsePromise, wait: () => Promise.all(waits) };
+}
+
+async function testSw() {
+  // a. 无缓存：走网络并写入缓存
+  {
+    const url = 'https://app.test/app/engine/engine.js';
+    const sw = makeSwSandbox(null, async () => new MockResponse('fresh-a', 200));
+    const call = swFetch(sw, url);
+    const res = await call.response;
+    assert(res && res.ok && res.body === 'fresh-a', 'sw 无缓存时应返回网络响应');
+    await call.wait();
+    assert(sw.store.has(url) && sw.store.get(url).body === 'fresh-a', 'sw 成功响应应写入缓存');
+  }
+
+  // b. 有缓存、网络悬挂：先返回旧缓存（约 300ms），网络到达后后台更新缓存
+  {
+    const url = 'https://app.test/app/engine/cards.js';
+    let release = null;
+    const netPromise = new Promise((resolve) => { release = () => resolve(new MockResponse('fresh-b', 200)); });
+    const sw = makeSwSandbox({ [url]: new MockResponse('old-b', 200) }, () => netPromise);
+    const t0 = Date.now();
+    const call = swFetch(sw, url);
+    const res = await call.response;
+    const cost = Date.now() - t0;
+    assert(res && res.body === 'old-b', 'sw 网络悬挂时应先返回缓存');
+    assert(cost < 2000, 'sw 竞速超时应很快回落缓存，实际耗时 ' + cost + 'ms');
+    release();
+    await call.wait();
+    assert(sw.store.get(url) && sw.store.get(url).body === 'fresh-b', 'sw 后台网络到达后应更新缓存');
+  }
+
+  // c. 有缓存、网络拒绝（离线）：立即返回缓存
+  {
+    const url = 'https://app.test/app/engine/config.js';
+    const sw = makeSwSandbox({ [url]: new MockResponse('old-c', 200) }, () => Promise.reject(new Error('offline')));
+    const t0 = Date.now();
+    const call = swFetch(sw, url);
+    const res = await call.response;
+    const cost = Date.now() - t0;
+    assert(res && res.body === 'old-c', 'sw 网络失败时应返回缓存');
+    assert(cost < 2000, 'sw 网络失败时应立即回落缓存，实际耗时 ' + cost + 'ms');
+    await call.wait();
+    assert(sw.store.get(url).body === 'old-c', 'sw 网络失败时缓存不应被清除');
+  }
+
+  // d. cache 预热消息：跳过已缓存 URL，只抓缺失的
+  {
+    const cached = 'https://app.test/app/style.css';
+    const missing = 'https://app.test/app/js/core.js';
+    const sw = makeSwSandbox({ [cached]: new MockResponse('old-css', 200) }, async () => new MockResponse('fresh-d', 200));
+    const waits = [];
+    sw.listeners.message.forEach((fn) => fn({
+      data: { type: 'cache', urls: [cached, missing] },
+      waitUntil(p) { waits.push(Promise.resolve(p)); }
+    }));
+    await Promise.all(waits);
+    assert(sw.fetched.length === 1 && sw.fetched[0] === missing, 'cache 预热应跳过已缓存 URL，只请求缺失的');
+    assert(sw.store.get(missing) && sw.store.get(missing).body === 'fresh-d', 'cache 预热应缓存缺失 URL');
+    assert(sw.store.get(cached).body === 'old-css', 'cache 预热不应覆盖已缓存 URL');
+  }
+}
+
 async function main() {
   const mod = await testLoader();
+  await testLoaderRetry();
   await testLocal(mod);
-  console.log('✅ 离线单机测试通过（' + pass + ' 条断言）：浏览器加载引擎 / 本地传输层单机流程 / 刷新恢复 / 在线操作被拒');
+  await testSw();
+  console.log('✅ 离线单机测试通过（' + pass + ' 条断言）：浏览器并行加载引擎 / Service Worker 缓存策略 / 本地传输层单机流程 / 刷新恢复 / 在线操作被拒');
 }
 
 main().catch((e) => {

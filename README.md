@@ -83,7 +83,7 @@ node server.js 8080      # 或 npm start
 
 - 页面打开后浏览器会自动发现没有联机服务器，切换到**离线单机模式**：只保留「自己打自己 · 单机」，规则引擎直接在手机浏览器里运行。
 - 首次联网打开时 Service Worker 会缓存页面、脚本与全部 `engine/*.js`；之后飞行模式、没有 WiFi 也能打开继续打，刷新后同一标签页还能恢复上一局。
-- 之后每次更新只要 `git push`：联网打开自动拿到最新版，不需要重新生成任何文件。
+- 之后每次更新只要 `git push`：联网打开时会在后台更新缓存，最迟下一次打开生效（首次打开仍直接取最新），不需要重新生成任何文件。
 - 微信内置浏览器对本地缓存支持较差，建议用系统浏览器打开（iOS 可「添加到主屏幕」）。
 
 ---
@@ -188,7 +188,7 @@ node server.js 8080      # 或 npm start
 │  ├─ style.css          基础变量 / 顶栏 / 大厅 / 卡组一览
 │  ├─ table.css          牌桌 / 卡牌 / 装置
 │  ├─ overlay.css        弃牌选择 / 卡牌详情 / 弹层 / 悬浮窗 / 手机适配
-│  ├─ sw.js              Service Worker：联网取最新、断网回退缓存（离线单机版）
+│  ├─ sw.js              Service Worker：缓存优先竞速、后台更新、断网回退（离线单机版）
 │  ├─ manifest.webmanifest / icon.svg   添加到主屏幕用
 │  ├─ app.js             入口：事件绑定、快捷键、启动、离线缓存预热
 │  └─ js/                交互模块（共用 window.SB）：core / unit-float / engine-loader /

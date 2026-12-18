@@ -90,36 +90,85 @@
     }
   };
 
+  // 按页面路径决定先试哪个目录：仓库根发布时页面在 /public/ 下，引擎在 ../engine/；站点根组装时引擎在 ./engine/
+  function baseOrder() {
+    const p = (location && location.pathname) || '';
+    return p.indexOf('/public/') >= 0 ? [BASES[0], BASES[1]] : [BASES[1], BASES[0]];
+  }
+
+  // 探测引擎目录，顺手带回 engine.js 源码，之后不再二次请求 engine.js
   async function pickBase() {
-    for (let i = 0; i < BASES.length; i++) {
-      const url = new URL(BASES[i], location.href).href;
+    const order = baseOrder();
+    for (let i = 0; i < order.length; i++) {
+      const url = new URL(order[i], location.href).href;
+      let res;
       try {
-        const res = await fetch(url + 'engine.js', { cache: 'no-cache' });
-        if (res.ok) return url;
-      } catch (e) { /* 试下一个 */ }
+        res = await fetch(url + 'engine.js', { cache: 'no-cache' });
+      } catch (e) {
+        continue; // 试下一个
+      }
+      if (res.ok) return { url, src: await res.text() };
     }
     throw new Error('找不到 engine/engine.js（静态站点需要把 engine/ 一起部署）');
   }
 
   async function loadEngine() {
     if (cached) return cached;
-    if (!base) base = await pickBase();
+    // 本次未缓存调用先清空记录；失败抛出前保持 base 未设置、loadedUrls 为空，重试不会留下脏状态
+    loadedUrls.length = 0;
+
+    let attemptBase = base;
+    let seedSrc = null;
+    if (!attemptBase) {
+      const picked = await pickBase();
+      attemptBase = picked.url;
+      seedSrc = picked.src;
+    }
 
     const sources = new Map();
-    const queue = ['engine.js'];
-    while (queue.length) {
-      const rel = queue.shift();
-      if (sources.has(rel)) continue;
-      const res = await fetch(base + rel, { cache: 'no-cache' });
-      if (!res.ok) throw new Error('加载引擎文件失败：' + rel + '（' + res.status + '）');
-      const src = await res.text();
-      sources.set(rel, src);
-      loadedUrls.push(base + rel);
-      requiresOf(src).forEach((req) => {
-        if (req === 'crypto') return;
-        if (req.charAt(0) !== '.') throw new Error('引擎里引用了浏览器不支持的模块：' + req);
-        queue.push(resolveRel(rel, req));
+    const seen = new Set();
+    const jobs = [];
+    const attemptUrls = [];
+
+    function fetchOne(rel) {
+      return fetch(attemptBase + rel, { cache: 'no-cache' }).then((res) => {
+        if (!res.ok) throw new Error('加载引擎文件失败：' + rel + '（' + res.status + '）');
+        return res.text();
       });
+    }
+
+    // 每拿到一份源码就立即并行调度尚未请求的依赖；seen 防止重复请求与循环依赖重复展开
+    function schedule(rel, knownSrc) {
+      if (seen.has(rel)) return;
+      seen.add(rel);
+      const work = (knownSrc != null ? Promise.resolve(knownSrc) : fetchOne(rel)).then((src) => {
+        sources.set(rel, src);
+        attemptUrls.push(attemptBase + rel);
+        requiresOf(src).forEach((req) => {
+          if (req === 'crypto') return;
+          if (req.charAt(0) !== '.') throw new Error('引擎里引用了浏览器不支持的模块：' + req);
+          schedule(resolveRel(rel, req), null);
+        });
+      });
+      // 统一转成永不拒绝的结果对象，某个文件失败也不会留下未处理的 Promise 拒绝
+      jobs.push(work.then(
+        () => ({ ok: true }),
+        (err) => ({ ok: false, error: err })
+      ));
+    }
+
+    schedule('engine.js', seedSrc);
+    let failure = null;
+    while (jobs.length) {
+      const batch = jobs.splice(0, jobs.length);
+      const results = await Promise.all(batch);
+      for (let i = 0; i < results.length; i++) {
+        if (!results[i].ok && !failure) failure = results[i].error;
+      }
+    }
+    if (failure) {
+      loadedUrls.length = 0;
+      throw failure;
     }
 
     const modules = new Map();
@@ -133,18 +182,23 @@
         if (src == null) throw new Error('缺少引擎文件：' + rel);
         const mod = { exports: {} };
         modules.set(rel, mod);
-        const fn = new Function('require', 'module', 'exports', src + '\n//# sourceURL=' + base + rel);
+        const fn = new Function('require', 'module', 'exports', src + '\n//# sourceURL=' + attemptBase + rel);
         fn(makeRequire(rel), mod, mod.exports);
         return mod.exports;
       };
     }
 
     const rootRequire = makeRequire('__root__.js');
-    cached = {
+    const result = {
       engine: rootRequire('./engine.js'),
       cards: rootRequire('./cards.js'),
       config: rootRequire('./config.js')
     };
+
+    // 全部成功后才记录 base、loadedUrls 与结果缓存
+    base = attemptBase;
+    for (let i = 0; i < attemptUrls.length; i++) loadedUrls.push(attemptUrls[i]);
+    cached = result;
     return cached;
   }
 
