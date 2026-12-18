@@ -20,12 +20,7 @@
       <span class="brand-name">升变卡牌</span>
       <span class="brand-tag">原型 v0.9.0</span>
     </div>
-    <div class="top-right">
-      <div class="top-room hidden" id="topRoom">
-        <span id="roomCode" class="code-badge" title="点击复制房间码"></span>
-        <button id="readyBtn" class="btn primary small">准备</button>
-      </div>
-    </div>
+    <div class="top-right"></div>
   </header>
 
   <!-- ================= 大厅 ================= -->
@@ -53,7 +48,10 @@
     </div>
 
     <div id="roomPanel" class="panel hidden">
-      <p class="hint room-hint" id="roomHint"></p>
+      <div class="room-code-row">
+        <span class="room-code-label">房间号</span>
+        <span id="roomCode" class="code-badge" title="点击复制房间号"></span>
+      </div>
       <div class="seats">
         <div class="seat" id="seatP1"></div>
         <div class="vs">VS</div>

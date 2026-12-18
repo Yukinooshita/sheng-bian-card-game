@@ -58,10 +58,6 @@
   $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('createBtn').click(); });
 
-  $('readyBtn').onclick = () => {    const me = S.lobby && S.lobby.players.find((x) => x.slot === S.lobby.you);
-    send({ t: 'ready', ready: !(me && me.ready) });
-  };
-
   $('roomCode').onclick = () => {
     const code = $('roomCode').textContent;
     if (!code) return;

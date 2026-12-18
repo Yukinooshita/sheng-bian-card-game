@@ -27,8 +27,6 @@
     const rp = $('roomPanel');
     if (inRoom) rp.classList.remove('hidden');
     else rp.classList.add('hidden');
-    const topRoom = $('topRoom');
-    if (topRoom) topRoom.classList.toggle('hidden', !inRoom);
     const leave = $('leaveBtn');
     if (leave) leave.classList.toggle('hidden', !inRoom);
     if (inRoom && !inRoomView) $('lobby').scrollTop = 0;
@@ -40,7 +38,6 @@
     $('table').classList.remove('hidden');
     $('leaveBtn').classList.remove('hidden');
     if ($('catalogBtn')) $('catalogBtn').classList.add('hidden');
-    if ($('topRoom')) $('topRoom').classList.add('hidden');
   }
 
   function showLobby() {
@@ -78,31 +75,27 @@
         return;
       }
       box.className = 'seat';
+      const main = E('div', 's-main');
+      main.appendChild(E('div', 's-name', p.name + (slot === S.lobby.you ? '（你）' : '')));
       const deckInfo = S.decks.find((x) => x.id === p.deckId);
-      box.appendChild(E('div', 's-name', p.name + (slot === S.lobby.you ? '（你）' : '')));
-      box.appendChild(E('div', 's-deck', deckInfo ? deckInfo.name : '未选卡组'));
-      const r = E('div', 's-ready ' + (p.ready ? 'on' : 'off'), p.ready ? '已准备' : '未准备');
-      box.appendChild(r);
-      if (!p.online) box.appendChild(E('div', 's-you', '离线，等待重连…'));
-    });
+      main.appendChild(E('div', 's-deck', deckInfo ? deckInfo.name : '未选卡组'));
+      if (!p.online) main.appendChild(E('div', 's-you', '离线，等待重连…'));
+      box.appendChild(main);
 
-    const me = seats.find((x) => x.slot === S.lobby.you);
-    const rb = $('readyBtn');
-    if (S.watch) {
-      rb.textContent = '观战中';
-      rb.disabled = true;
-    } else {
-      rb.textContent = me && me.ready ? '取消准备' : '准备';
-      rb.disabled = !(me && me.deckId);
-    }
-    const watchers = (S.lobby.spectCount || 0) ? '（' + S.lobby.spectCount + ' 人观战）' : '';
-    $('roomHint').textContent = S.watch
-      ? (S.lobby.status === 'playing'
-        ? '对局进行中，正在同步观战…' + watchers
-        : '你已进入观战，等双方开始后自动显示牌桌。' + watchers)
-      : (S.lobby.status === 'playing'
-        ? '对局进行中…' + watchers
-        : '双方都点了“准备”后自动开局。' + watchers);
+      if (!S.watch && slot === S.lobby.you) {
+        const btn = E('button', 'btn primary s-action', p.ready ? '取消准备' : '准备');
+        btn.id = 'readyBtn';
+        btn.disabled = !p.deckId;
+        btn.onclick = () => {
+          const me = S.lobby && S.lobby.players.find((x) => x.slot === S.lobby.you);
+          if (!me) return;
+          send({ t: 'ready', ready: !me.ready });
+        };
+        box.appendChild(btn);
+      } else {
+        box.appendChild(E('div', 's-state ' + (p.ready ? 'on' : 'off'), p.ready ? '已准备' : '未准备'));
+      }
+    });
 
     // 重绘卡组单选条，同步选中状态（S.deckOpen 保持不变）
     renderDecks();

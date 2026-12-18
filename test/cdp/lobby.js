@@ -1,8 +1,8 @@
 'use strict';
-const { sleep } = require('../cdp_lib');
+const { Player, sleep } = require('../cdp_lib');
 
 /**
- * 联机大厅视图、顶栏房间区、卡组单选条与返回大厅（在 table 流程之前跑，结束时回到大厅）。
+ * 联机大厅视图、房间码与座位卡控件、卡组单选条与返回大厅（在 table 流程之前跑，结束时回到大厅）。
  * 进入时页面已清掉残留登录态，停在初始大厅。
  */
 async function run(ctx) {
@@ -16,65 +16,124 @@ async function run(ctx) {
     throw new Error('等待页面元素超时：' + label);
   };
 
-  // 1. 建房后直接进入房间视图：入口区隐藏、房间面板可见，房间码与准备按钮并入顶栏
+  // 1. 建房后直接进入房间视图：入口区隐藏、房间面板可见；房间码在面板左上，准备按钮在自己座位卡内
   await evalJs(`document.getElementById('nameInput').value='大厅玩家';document.getElementById('createBtn').click();`);
   await waitFor(`!!(window.__sbDebug && window.__sbDebug.S.lobby)`, '房间大厅信息');
   await sleep(300);
   const code = await evalJs(`document.getElementById('roomCode').textContent`);
   if (!code || code.length !== 4) throw new Error('房间码没出来：' + code);
+
+  // 让一名 Node 玩家加入对侧座位，才能校验对手座位卡里的状态块
+  const foe = new Player();
+  await foe.connect();
+  foe.send({ t: 'hello', token: '' });
+  await foe.wait((m) => m.t === 'hello', 'hello');
+  foe.send({ t: 'join', code, name: '对手玩家' });
+  await foe.wait((m) => m.t === 'joined', 'joined');
+  await waitFor(`(function(){
+    const S=window.__sbDebug.S;
+    if(!S.lobby) return false;
+    const opp=S.lobby.you==='P1'?'P2':'P1';
+    const el=document.getElementById('seat'+opp);
+    return !!(el && el.querySelector('.s-state'));
+  })()`, '对手座位卡状态块');
+  await sleep(200);
+
   const view = JSON.parse(await evalJs(`(function(){
     const shown=(id)=>{const e=document.getElementById(id); if(!e) return null;
       const r=e.getBoundingClientRect(); return getComputedStyle(e).display!=='none' && r.height>0;};
-    const tb=document.querySelector('.topbar').getBoundingClientRect();
-    const rc=document.getElementById('roomCode').getBoundingClientRect();
-    const rb=document.getElementById('readyBtn').getBoundingClientRect();
-    const tr=document.getElementById('topRoom');
+    const S=window.__sbDebug.S;
+    const you=S.lobby.you;
+    const opp=you==='P1'?'P2':'P1';
+    const panel=document.getElementById('roomPanel');
+    const panelR=panel.getBoundingClientRect();
+    const seatsR=document.querySelector('#roomPanel .seats').getBoundingClientRect();
+    const rc=document.getElementById('roomCode');
+    const rcR=rc.getBoundingClientRect();
+    const label=document.querySelector('#roomPanel .room-code-label');
+    const labelR=label?label.getBoundingClientRect():null;
+    const ownBox=document.getElementById('seat'+you);
+    const oppBox=document.getElementById('seat'+opp);
+    const ownR=ownBox.getBoundingClientRect();
+    const oppR=oppBox.getBoundingClientRect();
+    const rb=document.getElementById('readyBtn');
+    const rbR=rb?rb.getBoundingClientRect():null;
+    const st=oppBox.querySelector('.s-state');
+    const stR=st?st.getBoundingClientRect():null;
+    const mid=(r)=>Math.round((r.top+r.bottom)/2*100)/100;
     return JSON.stringify({
       hero:shown('lobbyHero'), entry:shown('lobbyEntry'), teaser:shown('rulesTeaser'),
-      panel:shown('roomPanel'), codeTop:Math.round(rc.top), vh:innerHeight,
-      topbar:[Math.round(tb.top),Math.round(tb.bottom)],
-      codeInTopbar: !!document.getElementById('roomCode').closest('.topbar'),
-      readyInTopbar: !!document.getElementById('readyBtn').closest('.topbar'),
-      topRoomShown: !!(tr && !tr.classList.contains('hidden')),
-      codeInsideTop: rc.top>=tb.top-1 && rc.bottom<=tb.bottom+1,
-      readyInsideTop: rb.top>=tb.top-1 && rb.bottom<=tb.bottom+1,
-      roomTop: !!document.getElementById('roomTop'),
-      roomLabel: !!document.getElementById('roomLabel'),
-      connDot: !!document.getElementById('connDot')
+      panel:shown('roomPanel'), you:you, opp:opp,
+      codeInPanel: !!rc.closest('#roomPanel'),
+      codeInTopbar: !!rc.closest('.topbar'),
+      labelText: label ? label.textContent.trim() : null,
+      labelLeftOfCode: !!(labelR && labelR.right <= rcR.left + 1),
+      labelCenterDy: labelR ? Math.round(Math.abs(mid(labelR)-mid(rcR))*10)/10 : null,
+      codeTopOffset: Math.round(rcR.top - panelR.top),
+      labelLeftOffset: labelR ? Math.round(labelR.left - panelR.left) : null,
+      codeAboveSeats: rcR.bottom <= seatsR.top + 0.5,
+      topRoomExists: !!document.getElementById('topRoom'),
+      roomHintExists: !!document.getElementById('roomHint'),
+      readyInOwnSeat: !!(rb && rb.closest('.seat')===ownBox),
+      readyInTopbar: !!(rb && rb.closest('.topbar')),
+      readyDisabled: rb ? rb.disabled : null,
+      readyText: rb ? rb.textContent.trim() : null,
+      readyClass: rb ? rb.className : null,
+      stateInOppSeat: !!(st && st.closest('.seat')===oppBox),
+      stateText: st ? st.textContent.trim() : null,
+      stateTag: st ? st.tagName : null,
+      size: (rbR && stR) ? {
+        hReady: Math.round(rbR.height*100)/100, hState: Math.round(stR.height*100)/100,
+        wReady: Math.round(rbR.width*100)/100, wState: Math.round(stR.width*100)/100,
+        dy: Math.round(Math.abs(mid(rbR)-mid(stR))*100)/100,
+        rightReady: Math.round((ownR.right-rbR.right)*100)/100,
+        rightState: Math.round((oppR.right-stR.right)*100)/100
+      } : null
     });
   })()`));
   console.log('房间视图', view);
   if (view.hero || view.entry || view.teaser) throw new Error('进入房间后入口区应隐藏：' + JSON.stringify(view));
   if (!view.panel) throw new Error('进入房间后房间面板应可见');
-  if (!view.codeInTopbar || !view.readyInTopbar || !view.topRoomShown) throw new Error('房间码与准备按钮应并入顶栏：' + JSON.stringify(view));
-  if (!view.codeInsideTop || !view.readyInsideTop) throw new Error('房间码与准备按钮应落在顶栏范围内：' + JSON.stringify(view));
-  if (view.roomTop) throw new Error('房间面板内不应再有旧悬浮栏 #roomTop');
-  if (view.roomLabel || view.connDot) throw new Error('顶栏右侧不应再有房间标签或小绿点：' + JSON.stringify(view));
+  if (view.topRoomExists) throw new Error('顶栏不应再存在 #topRoom');
+  if (view.roomHintExists) throw new Error('提示行 #roomHint 应已删除');
+  if (!view.codeInPanel || view.codeInTopbar) throw new Error('房间码应在房间面板内且不在顶栏：' + JSON.stringify(view));
+  if (view.labelText !== '房间号') throw new Error('房间码左侧应有“房间号”提示，实际 ' + view.labelText);
+  if (!view.labelLeftOfCode) throw new Error('“房间号”提示应在房间码左侧：' + JSON.stringify(view));
+  if (!(view.labelCenterDy <= 1)) throw new Error('“房间号”与房间码应同一水平线，中心差 ' + view.labelCenterDy);
+  if (!(view.labelLeftOffset >= 0 && view.labelLeftOffset <= 60)) throw new Error('房间号应位于面板左侧：' + view.labelLeftOffset);
+  if (!(view.codeTopOffset >= 0 && view.codeTopOffset <= 80)) throw new Error('房间号应位于面板上部：' + view.codeTopOffset);
+  if (!view.codeAboveSeats) throw new Error('房间码应在座位区上方：' + JSON.stringify(view));
+  if (!view.readyInOwnSeat || view.readyInTopbar) throw new Error('准备按钮应只在自己座位卡内：' + JSON.stringify(view));
+  if (view.readyDisabled !== true) throw new Error('未选卡组时准备按钮应为 disabled：' + JSON.stringify(view));
+  if (view.readyText !== '准备') throw new Error('准备按钮文案应为“准备”，实际 ' + view.readyText);
+  if (view.readyClass.indexOf('s-action') < 0) throw new Error('准备按钮应带 .s-action 类：' + view.readyClass);
+  if (!view.stateInOppSeat) throw new Error('对手座位卡内应有状态块 .s-state：' + JSON.stringify(view));
+  if (view.stateText !== '未准备') throw new Error('对手状态块文案应为“未准备”，实际 ' + view.stateText);
+  if (view.stateTag === 'BUTTON') throw new Error('对手状态块不应是按钮：' + view.stateTag);
+  if (!view.size) throw new Error('缺少准备按钮 / 对手状态块尺寸');
+  const sz = view.size;
+  if (Math.abs(sz.hReady - sz.hState) > 1) throw new Error('准备按钮与对手状态块高度差应 ≤1px：' + JSON.stringify(sz));
+  if (Math.abs(sz.wReady - sz.wState) > 2) throw new Error('准备按钮与对手状态块宽度差应 ≤2px：' + JSON.stringify(sz));
+  if (sz.dy > 1) throw new Error('准备按钮与对手状态块垂直中心差应 ≤1px：' + JSON.stringify(sz));
+  if (Math.abs(sz.rightReady - sz.rightState) > 2) throw new Error('准备按钮与对手状态块距各自座位卡右边缘的距离差应 ≤2px：' + JSON.stringify(sz));
   await shot('shot_lobby_room.png');
 
-  // 2. 准备按钮在座位区上方；滚动卡组时顶栏（含房间码与准备）保持可见
-  const readyTop = JSON.parse(await evalJs(`(function(){
-    const b=document.getElementById('readyBtn').getBoundingClientRect();
-    const s=document.querySelector('#roomPanel .seats').getBoundingClientRect();
-    return JSON.stringify({top:Math.round(b.top), bottom:Math.round(b.bottom), seatsTop:Math.round(s.top), vh:innerHeight});
-  })()`));
-  console.log('准备按钮位置', readyTop);
-  if (!(readyTop.bottom <= readyTop.seatsTop)) throw new Error('准备按钮应在座位区上方：' + JSON.stringify(readyTop));
-  if (!(readyTop.top >= 0 && readyTop.bottom <= readyTop.vh)) throw new Error('准备按钮应在视口内：' + JSON.stringify(readyTop));
+  // 2. 房间视图仍可滚动；顶栏不再出现房间码 / 准备按钮
   await evalJs(`(function(){const l=document.getElementById('lobby'); l.scrollTop=l.scrollHeight;})()`);
   await sleep(300);
-  const stuck = JSON.parse(await evalJs(`(function(){
+  const topState = JSON.parse(await evalJs(`(function(){
     const l=document.getElementById('lobby');
-    const b=document.getElementById('readyBtn').getBoundingClientRect();
-    const c=document.getElementById('roomCode').getBoundingClientRect();
-    return JSON.stringify({top:Math.round(b.top), bottom:Math.round(b.bottom), codeTop:Math.round(c.top), vh:innerHeight,
-      scrollTop:Math.round(l.scrollTop), maxScroll:Math.round(l.scrollHeight-l.clientHeight)});
+    const tb=document.querySelector('.topbar');
+    return JSON.stringify({
+      scrollTop:Math.round(l.scrollTop), maxScroll:Math.round(l.scrollHeight-l.clientHeight),
+      topRoomCode: !!tb.querySelector('#roomCode'),
+      topReady: !!tb.querySelector('#readyBtn'),
+      topRoom: !!tb.querySelector('.top-room')
+    });
   })()`));
-  console.log('滚到底顶栏常驻', stuck);
-  if (!(stuck.scrollTop > 0)) throw new Error('房间视图应可滚动，才能验证顶栏常驻：' + JSON.stringify(stuck));
-  if (!(stuck.top >= 0 && stuck.bottom <= stuck.vh && stuck.codeTop >= 0)) {
-    throw new Error('滚到底后顶栏里的准备按钮与房间码应仍可见：' + JSON.stringify(stuck));
-  }
+  console.log('房间视图滚动与顶栏', topState);
+  if (!(topState.maxScroll > 0 && topState.scrollTop > 0)) throw new Error('房间视图应仍可滚动：' + JSON.stringify(topState));
+  if (topState.topRoomCode || topState.topReady || topState.topRoom) throw new Error('顶栏不应再出现房间码 / 准备按钮：' + JSON.stringify(topState));
   await evalJs(`document.getElementById('lobby').scrollTop = 0`);
   await sleep(200);
 
@@ -216,7 +275,36 @@ async function run(ctx) {
   })()`);
   await sleep(200);
 
-  // 7. 点「返回大厅」：房间面板与顶栏房间区隐藏、入口区恢复
+  // 6.1 选好卡组后准备按钮闭环：可用 → 点击变「取消准备」→ 再点恢复「准备」
+  await waitFor(`(function(){const b=document.getElementById('readyBtn');return !!b && !b.disabled;})()`, '准备按钮可用');
+  const readyBefore = JSON.parse(await evalJs(`(function(){
+    const b=document.getElementById('readyBtn');
+    return JSON.stringify({text:b.textContent.trim(), disabled:b.disabled});
+  })()`));
+  console.log('选好卡组后的准备按钮', readyBefore);
+  if (readyBefore.disabled || readyBefore.text !== '准备') throw new Error('选好卡组后准备按钮应可用且文案为“准备”：' + JSON.stringify(readyBefore));
+  await evalJs(`document.getElementById('readyBtn').click()`);
+  await waitFor(`(function(){const b=document.getElementById('readyBtn');return !!b && b.textContent.trim()==='取消准备';})()`, '准备后文案变“取消准备”');
+  const readyOn = JSON.parse(await evalJs(`(function(){
+    const S=window.__sbDebug.S;
+    const b=document.getElementById('readyBtn');
+    const me=S.lobby.players.find((p)=>p.slot===S.lobby.you);
+    return JSON.stringify({text:b.textContent.trim(), ready:!!(me && me.ready)});
+  })()`));
+  console.log('点击准备后', readyOn);
+  if (readyOn.text !== '取消准备' || !readyOn.ready) throw new Error('点击准备后应显示“取消准备”且己方已准备：' + JSON.stringify(readyOn));
+  await evalJs(`document.getElementById('readyBtn').click()`);
+  await waitFor(`(function(){const b=document.getElementById('readyBtn');return !!b && b.textContent.trim()==='准备';})()`, '取消准备后文案恢复“准备”');
+  const readyOff = JSON.parse(await evalJs(`(function(){
+    const S=window.__sbDebug.S;
+    const b=document.getElementById('readyBtn');
+    const me=S.lobby.players.find((p)=>p.slot===S.lobby.you);
+    return JSON.stringify({text:b.textContent.trim(), ready:!!(me && me.ready)});
+  })()`));
+  console.log('再次点击取消准备后', readyOff);
+  if (readyOff.text !== '准备' || readyOff.ready) throw new Error('再次点击后应恢复“准备”且己方未准备：' + JSON.stringify(readyOff));
+
+  // 7. 点「返回大厅」：房间面板隐藏、准备按钮不可见、入口区恢复
   await evalJs(`document.getElementById('leaveBtn').click()`);
   await sleep(500);
   const left = JSON.parse(await evalJs(`(function(){
@@ -225,16 +313,19 @@ async function run(ctx) {
     const S=window.__sbDebug.S;
     return JSON.stringify({
       hero:shown('lobbyHero'), entry:shown('lobbyEntry'), teaser:shown('rulesTeaser'),
-      panel:shown('roomPanel'), topRoom:shown('topRoom'), lobby:!!S.lobby,
-      deckOpen:S.deckOpen, logOpen:S.logOpen
+      panel:shown('roomPanel'), ready:shown('readyBtn'),
+      topRoomExists:!!document.getElementById('topRoom'),
+      lobby:!!S.lobby, deckOpen:S.deckOpen, logOpen:S.logOpen
     });
   })()`));
   console.log('返回大厅', left);
   if (left.panel) throw new Error('返回大厅后房间面板应隐藏');
-  if (left.topRoom) throw new Error('返回大厅后顶栏房间区应隐藏');
+  if (left.ready !== false) throw new Error('返回大厅后准备按钮应不可见：' + JSON.stringify(left));
+  if (left.topRoomExists) throw new Error('返回大厅后 #topRoom 元素应不存在');
   if (!left.hero || !left.entry || !left.teaser) throw new Error('返回大厅后入口区应恢复显示：' + JSON.stringify(left));
   if (left.lobby) throw new Error('返回大厅后 S.lobby 应为空');
   if (left.deckOpen !== null || left.logOpen) throw new Error('离开房间应重置 deckOpen / logOpen：' + JSON.stringify(left));
+  foe.sock.destroy();
 }
 
 module.exports = { run };
