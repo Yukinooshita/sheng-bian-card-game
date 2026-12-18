@@ -7,7 +7,7 @@
   const {
     $, S, E, toast, FLOAT_POS_KEY, floatOpen, moveUnitFloat, placeUnitFloat, closeUnitFloat,
     connect, send, showLobby, renderDecks, openCatalog, openDeckInfo, renderTable, pendingList,
-    renderPick, renderMid, toggleLog, clearSel, onHandClick, openZone, closeOverlay,
+    renderPick, renderMid, toggleLog, setLogFull, toggleLogFull, clearSel, onHandClick, openZone, closeOverlay,
     openSoloSetup, openRules
   } = SB;
 
@@ -36,8 +36,11 @@
     renderDecks();
   });
 
-  $('logHead').onclick = toggleLog;
+  // 战报：点头部收起/展开，点「展开 / 缩小」切换全屏；全屏时点头部缩回
+  $('logHead').onclick = () => { if (S.logFull) setLogFull(false); else toggleLog(); };
   $('logHead').title = '点击收起或展开战报';
+  $('logFullBtn').onclick = (ev) => { ev.stopPropagation(); toggleLogFull(); };
+  $('logFullBtn').title = '全屏查看战报（Esc 缩回）';
 
   $('joinBtn').onclick = () => {
     const code = $('codeInput').value.trim().toUpperCase();
@@ -119,7 +122,13 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    // Esc 优先关悬浮详情窗，其次遮罩弹层，最后才是取消选择
+    // Esc 优先缩回全屏战报，其次关悬浮详情窗、遮罩弹层，最后才是取消选择
+    if (S.logFull) {
+      setLogFull(false);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (floatOpen()) {
       closeUnitFloat();
       e.preventDefault();
@@ -221,7 +230,7 @@
   }
 
   document.addEventListener('keydown', (ev) => {
-    if (!inTable()) return;
+    if (!inTable() || S.logFull) return;
     const tag = (ev.target && ev.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (ev.key === 'Escape') {
@@ -244,6 +253,7 @@
   // 右键 = 取消当前选择（牌桌内），不弹浏览器菜单
   document.addEventListener('contextmenu', (ev) => {
     if (!inTable()) return;
+    if (S.logFull) { ev.preventDefault(); return; }
     if ($('overlay').classList.contains('hidden') === false) return;
     if (S.sel || S.cmd || S.handView != null || S.handPeek != null) {
       ev.preventDefault();

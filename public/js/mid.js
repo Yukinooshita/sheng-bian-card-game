@@ -215,6 +215,9 @@
     list.scrollTop = list.scrollHeight;
     const panel = $('logPanel');
     panel.classList.toggle('collapsed', !S.logOpen);
+    panel.classList.toggle('full', !!S.logFull);
+    const fullBtn = $('logFullBtn');
+    if (fullBtn) fullBtn.textContent = S.logFull ? '缩小' : '展开';
     const badge = $('logBadge');
     if (S.logOpen) {
       S.logSeen = logs.length;
@@ -232,6 +235,25 @@
     renderMid();
   }
 
+  // 战报全屏：铺满整个视口；缩回时恢复底部战报
+  function setLogFull(on) {
+    S.logFull = !!on;
+    if (S.logFull) S.logOpen = true;
+    renderLog();
+    renderMid();
+  }
 
-  Object.assign(SB, { renderMid, renderHintAndBar, renderLog, toggleLog });
+  function toggleLogFull() { setLogFull(!S.logFull); }
+
+  // 离开房间 / 房间关闭 / 回到大厅：只重置状态与样式，不重绘牌桌
+  function closeLogFull() {
+    S.logFull = false;
+    const panel = $('logPanel');
+    if (panel) panel.classList.remove('full');
+    const fullBtn = $('logFullBtn');
+    if (fullBtn) fullBtn.textContent = '展开';
+  }
+
+
+  Object.assign(SB, { renderMid, renderHintAndBar, renderLog, toggleLog, setLogFull, toggleLogFull, closeLogFull });
 })(window.SB = window.SB || {});

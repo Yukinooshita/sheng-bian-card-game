@@ -28,12 +28,12 @@
 
   <!-- ================= 大厅 ================= -->
   <section id="lobby" class="screen">
-    <div class="lobby-hero">
+    <div class="lobby-hero" id="lobbyHero">
       <h1>升变</h1>
       <p class="hero-sub">Ⅰ 到 Ⅴ，把单位叠上去，然后敲碎对方 10 点生命。</p>
     </div>
 
-    <div class="panel">
+    <div class="panel" id="lobbyEntry">
       <div class="panel-title">你的名字</div>
       <input id="nameInput" class="input" maxlength="12" placeholder="例如：阿淮" autocomplete="off">
       <div class="row gap">
@@ -51,7 +51,11 @@
     </div>
 
     <div id="roomPanel" class="panel hidden">
-      <div class="panel-title">房间 <span id="roomCode" class="code-badge"></span></div>
+      <div class="room-top" id="roomTop">
+        <div class="panel-title">房间 <span id="roomCode" class="code-badge"></span></div>
+        <button id="readyBtn" class="btn primary">准备</button>
+      </div>
+      <p class="hint room-hint" id="roomHint"></p>
       <div class="seats">
         <div class="seat" id="seatP1"></div>
         <div class="vs">VS</div>
@@ -63,14 +67,9 @@
         <input id="deckSearch" class="input deck-search" placeholder="搜卡组或指令，例如 MyGO、轻音、隐匿" autocomplete="off">
       </div>
       <div id="deckList" class="deck-list"></div>
-
-      <div class="row gap end">
-        <button id="readyBtn" class="btn primary">准备</button>
-      </div>
-      <p class="hint" id="roomHint"></p>
     </div>
 
-    <div class="rules-teaser">
+    <div class="rules-teaser" id="rulesTeaser">
       <div class="rt-item"><b>3</b><span>每回合行动点</span></div>
       <div class="rt-item"><b>10</b><span>玩家生命</span></div>
       <div class="rt-item"><b>24+3</b><span>单位 + 指令</span></div>
@@ -135,7 +134,7 @@
     <div class="hint-bar" id="hintBar">选择一张手牌开始。</div>
 
     <div class="log-panel" id="logPanel">
-      <div class="log-head" id="logHead">战报 <span id="logBadge" class="log-badge hidden">0</span> <span class="log-toggle">收起 / 展开</span></div>
+      <div class="log-head" id="logHead">战报 <span id="logBadge" class="log-badge hidden">0</span> <span class="log-toggle">收起 / 展开</span><button type="button" id="logFullBtn" class="log-full-btn">展开</button></div>
       <div class="log-list" id="logList"></div>
     </div>
   </section>

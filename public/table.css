@@ -166,6 +166,13 @@
   display: flex; align-items: center; gap: 8px;
 }
 .log-head .log-toggle { margin-left: auto; font-size: 9px; letter-spacing: 0; color: var(--muted); }
+.log-full-btn {
+  margin-left: 8px; padding: 1px 7px; border-radius: 5px;
+  font-size: 9px; letter-spacing: 0; color: var(--muted);
+  background: rgba(255, 255, 255, .06); border: 1px solid var(--line);
+  cursor: pointer; font-family: inherit;
+}
+.log-full-btn:hover { color: var(--text); border-color: var(--gold-dim); }
 .log-badge {
   min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
   background: var(--gold); color: #21170a; font-size: 10px; font-weight: 700;
@@ -178,6 +185,23 @@
 .log-list .lg { padding: 1px 0; }
 .log-list .lg.turn { color: var(--gold); margin-top: 4px; }
 .log-list .lg.dim { color: var(--muted); }
+/* 战报全屏：盖住顶栏与牌桌（含 :has 隐藏规则），背景不透明，列表滚动、字号加大 */
+.log-panel.full {
+  position: fixed; inset: 0; z-index: 80;
+  max-height: none; border: none; border-radius: 0;
+  background: #0b0f14;
+  display: flex !important; flex-direction: column; overflow: hidden;
+}
+.log-panel.full .log-head {
+  font-size: 14px; letter-spacing: 3px; padding: 12px 16px;
+  border-bottom: 1px solid var(--line); background: #080c11;
+}
+.log-panel.full .log-full-btn { margin-left: auto; font-size: 12px; padding: 4px 12px; }
+.log-panel.full .log-toggle { display: none; }
+.log-panel.full .log-list {
+  flex: 1 1 auto; min-height: 0; display: block;
+  padding: 10px 16px 18px; font-size: 14px; line-height: 1.8;
+}
 
 /* ---------------- 卡牌 ---------------- */
 .card {

@@ -5,6 +5,7 @@
  */
 const { spawn } = require('child_process');
 const { EDGE, PORT, DBG, PROFILE, getJson, WS, sleep, makeEval, makeShot } = require('./cdp_lib');
+const lobbyFlow = require('./cdp/lobby');
 const tableFlow = require('./cdp/table');
 const spectatorFlow = require('./cdp/spectator');
 const soloFlow = require('./cdp/solo');
@@ -73,6 +74,7 @@ async function main() {
       ws, evalJs, shot, errors,
       code: '', eval3: null, shot3: null, tgtSolo: null, opOldCid: ''
     };
+    await lobbyFlow.run(ctx);
     await tableFlow.run(ctx);
     await spectatorFlow.run(ctx);
     await soloFlow.run(ctx);

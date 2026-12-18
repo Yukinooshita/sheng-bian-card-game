@@ -28,8 +28,10 @@
     name: localStorage.getItem('sb_name') || '',
     deckFilter: 'all',
     deckQuery: '',
+    deckOpen: null,   // 卡组单选条当前展开的卡组 id（null 表示都收起）
     detailOff: false,
     logOpen: window.innerWidth > 900,
+    logFull: false,   // 战报全屏
     logSeen: 0,
     handSort: 0,      // 0 原序 / 1 按等级 / 2 按费用
     handOrder: [],    // 手牌当前显示顺序（原手牌下标）

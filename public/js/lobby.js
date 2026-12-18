@@ -14,6 +14,25 @@
 
   /* ---------------- 大厅 ---------------- */
 
+  const ENTRY_IDS = ['lobbyHero', 'lobbyEntry', 'rulesTeaser'];
+  let inRoomView = false;
+
+  // 房间视图：隐藏大厅标题 / 入口面板 / 底部规则，只留房间面板；回到大厅恢复入口区
+  function applyLobbyView() {
+    const inRoom = !!S.lobby;
+    ENTRY_IDS.forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.toggle('hidden', inRoom);
+    });
+    const rp = $('roomPanel');
+    if (inRoom) rp.classList.remove('hidden');
+    else rp.classList.add('hidden');
+    const leave = $('leaveBtn');
+    if (leave) leave.classList.toggle('hidden', !inRoom);
+    if (inRoom && !inRoomView) $('lobby').scrollTop = 0;
+    inRoomView = inRoom;
+  }
+
   function showTable() {
     $('lobby').classList.add('hidden');
     $('table').classList.remove('hidden');
@@ -25,17 +44,24 @@
     closeUnitFloat();
     $('table').classList.add('hidden');
     $('lobby').classList.remove('hidden');
-    $('leaveBtn').classList.add('hidden');
     if ($('catalogBtn')) $('catalogBtn').classList.remove('hidden');
+    // 离开房间 / 房间关闭 / 回到大厅：清掉展开的卡组与战报全屏
+    S.deckOpen = null;
+    if (SB.closeLogFull) SB.closeLogFull();
+    applyLobbyView();
   }
 
   function renderLobby() {
     const np = $('nameInput');
     if (!np.value) np.value = S.name;
 
-    const rp = $('roomPanel');
-    if (!S.lobby) { rp.classList.add('hidden'); return; }
-    rp.classList.remove('hidden');
+    applyLobbyView();
+    if (!S.lobby) {
+      S.deckOpen = null;
+      if (SB.closeLogFull) SB.closeLogFull();
+      renderDecks();
+      return;
+    }
     $('roomCode').textContent = S.lobby.code;
 
     const seats = S.lobby.players;
@@ -75,9 +101,8 @@
         ? '对局进行中…' + watchers
         : '双方都点了“准备”后自动开局。' + watchers);
 
-    Array.from($('deckList').children).forEach((node) => {
-      node.classList.toggle('sel', !!(me && node.dataset.deck === me.deckId));
-    });
+    // 重绘卡组单选条，同步选中状态（S.deckOpen 保持不变）
+    renderDecks();
   }
 
   function deckHaystack(d) {
@@ -101,6 +126,46 @@
     return deckHaystack(d).indexOf(q) >= 0;
   }
 
+  // 展开卡片里的全部信息 + 「看卡表」「收起」「选择此卡组」
+  function deckCardBox(d, sel) {
+    const box = E('div', 'deck-card');
+    box.appendChild(E('div', 'd-faction', d.faction));
+    const nameRow = E('div', 'd-name', d.name);
+    if (d.wip) nameRow.appendChild(E('span', 'd-tag', '实验'));
+    box.appendChild(nameRow);
+    box.appendChild(E('div', 'd-desc', d.desc || ''));
+    const units = (d.units || []).reduce((n, [, c]) => n + c, 0);
+    const cmds = (d.commands || []).map((c) => def(c).name).join(' / ');
+    box.appendChild(E('div', 'd-meta', units + ' 张单位 · ' + (d.commands || []).length + ' 张指令'));
+    box.appendChild(E('div', 'd-cmds', '指令：' + cmds));
+    if (d.parts && d.parts.length) {
+      const parts = E('div', 'd-parts');
+      d.parts.forEach((p) => parts.appendChild(E('span', 'd-part', p)));
+      box.appendChild(parts);
+    }
+    const actions = E('div', 'd-actions');
+    const info = E('button', 'btn ghost small', '看卡表');
+    info.onclick = (ev) => { ev.stopPropagation(); openDeckInfo(d.id); };
+    actions.appendChild(info);
+    const close = E('button', 'btn ghost small', '收起');
+    close.onclick = (ev) => {
+      ev.stopPropagation();
+      S.deckOpen = null;
+      renderDecks();
+    };
+    actions.appendChild(close);
+    const pick = E('button', 'btn small deck-pick' + (sel ? '' : ' primary'), sel ? '已选' : '选择此卡组');
+    pick.disabled = sel;
+    pick.onclick = (ev) => {
+      ev.stopPropagation();
+      if (S.watch) { toast('观战中，不能选卡组'); return; }
+      send({ t: 'setDeck', deckId: d.id });
+    };
+    actions.appendChild(pick);
+    box.appendChild(actions);
+    return box;
+  }
+
   function renderDecks() {
     const list = $('deckList');
     list.innerHTML = '';
@@ -121,33 +186,23 @@
         list.appendChild(E('div', 'deck-sep', '实验卡组 · 卡面已录入，机制还在分批接线'));
         sepAdded = true;
       }
-      const box = E('div', 'deck' + (me && me.deckId === d.id ? ' sel' : ''));
-      box.dataset.deck = d.id;
-      box.appendChild(E('div', 'd-faction', d.faction));
-      const nameRow = E('div', 'd-name', d.name);
-      if (d.wip) nameRow.appendChild(E('span', 'd-tag', '实验'));
-      if (me && me.deckId === d.id) nameRow.appendChild(E('span', 'd-sel', '已选'));
-      box.appendChild(nameRow);
-      box.appendChild(E('div', 'd-desc', d.desc || ''));
-      const units = (d.units || []).reduce((n, [, c]) => n + c, 0);
-      const cmds = (d.commands || []).map((c) => def(c).name).join(' / ');
-      box.appendChild(E('div', 'd-meta', units + ' 张单位 · ' + (d.commands || []).length + ' 张指令'));
-      box.appendChild(E('div', 'd-cmds', '指令：' + cmds));
-      if (d.parts && d.parts.length) {
-        const parts = E('div', 'd-parts');
-        d.parts.forEach((p) => parts.appendChild(E('span', 'd-part', p)));
-        box.appendChild(parts);
-      }
-      const actions = E('div', 'd-actions');
-      const info = E('button', 'btn ghost small', '看卡表');
-      info.onclick = (ev) => { ev.stopPropagation(); openDeckInfo(d.id); };
-      actions.appendChild(info);
-      box.appendChild(actions);
-      box.onclick = () => {
-        if (S.watch) { toast('观战中，不能选卡组'); return; }
-        send({ t: 'setDeck', deckId: d.id });
+      const sel = !!(me && me.deckId === d.id);
+      const open = S.deckOpen === d.id;
+      const item = E('div', 'deck-item' + (sel ? ' sel' : '') + (open ? ' open' : ''));
+      item.dataset.deck = d.id;
+      const bar = E('div', 'deck-bar');
+      bar.appendChild(E('span', 'deck-radio'));
+      bar.appendChild(E('span', 'deck-name', d.name));
+      bar.appendChild(E('span', 'deck-caret'));
+      bar.onclick = (ev) => {
+        ev.stopPropagation();
+        // 点行只展开 / 收起详情，不改选中的卡组
+        S.deckOpen = S.deckOpen === d.id ? null : d.id;
+        renderDecks();
       };
-      list.appendChild(box);
+      item.appendChild(bar);
+      if (open) item.appendChild(deckCardBox(d, sel));
+      list.appendChild(item);
     });
   }
 
