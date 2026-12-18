@@ -89,20 +89,24 @@ module.exports = {
   },
 
 
+  // 把一张牌放进阵亡区（非阵亡，只触发“进入阵亡区时”；阵亡走 killUnit）
+  toGrave(pid, cid, reason) {
+    const p = this.me(pid);
+    p.grave.push(cid);
+    this.fireCard(pid, cid, 'onGrave');
+    if (reason) this.log(`${p.name} 的 ${CARDS[cid] ? CARDS[cid].name : cid} 进入阵亡区（${reason}）。`);
+  },
+
+
   // 触发“某张卡”的效果（没有实体单位时用，例如它已经在阵亡区/弃牌区了）
+  // 不再用 _firing 抑制嵌套触发：嵌套触发按调用顺序同步结算（后发先至）。
   fireCard(pid, cid, hook, ctx) {
     const def = CARDS[cid];
     const list = def && ((def.effects && def.effects[hook]) || (hook === 'onDiscard' && def.discardEffects) || (hook === 'onExile' && def.exileEffects));
     if (!list) return;
-    if (this._firing) return; // 防止连锁递归
-    this._firing = true;
-    try {
-      list.forEach((e) => {
-        this.applyEffect(pid, { owner: pid, name: def.name, cardId: cid, level: def.level }, e, ctx || {});
-      });
-    } finally {
-      this._firing = false;
-    }
+    list.forEach((e) => {
+      this.applyEffect(pid, { owner: pid, name: def.name, cardId: cid, level: def.level }, e, ctx || {});
+    });
   },
 
 
@@ -117,6 +121,36 @@ module.exports = {
       return 0;
     }
     return this.discardNow(pid, n, null, reason);
+  },
+
+
+  // 带筛选条件的弃牌：合法牌只有 1 张时自动弃；0 张跳过；多张时真人自己选（不可跳过）
+  discardFiltered(pid, n, reason, filter) {
+    const p = this.me(pid);
+    const legal = [];
+    p.hand.forEach((c, i) => { if (this.matchDiscardFilter(c.cid, filter)) legal.push(i); });
+    if (!legal.length) return 0;
+    n = Math.min(Number(n) || 1, legal.length);
+    if (legal.length <= n) return this.discardNow(pid, n, legal, reason);
+    if (this.isHuman(pid)) {
+      this.pushPending(pid, { kind: 'discard', n, reason: reason || '弃牌', filter: filter || null });
+      return 0;
+    }
+    const idxs = [];
+    const pool = legal.slice();
+    for (let k = 0; k < n; k++) idxs.push(pool.splice(this.rng.int(pool.length), 1)[0]);
+    return this.discardNow(pid, n, idxs, reason);
+  },
+
+
+  matchDiscardFilter(cid, filter) {
+    if (!filter) return true;
+    const d = CARDS[cid];
+    if (!d) return false;
+    if (filter.type && d.type !== filter.type) return false;
+    if (filter.minLevel && !(d.level >= filter.minLevel)) return false;
+    if (filter.maxLevel && !(d.level <= filter.maxLevel)) return false;
+    return true;
   },
 
 

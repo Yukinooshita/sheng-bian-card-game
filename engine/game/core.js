@@ -99,6 +99,7 @@ module.exports = {
       immuneOwnDamageTurn: -1,
       nextDeploySwift: false, // 下一张部署的己方单位获得闪击
       drawToBlocked: 0,
+      permRules: [],        // 永久效果账本：{mode:'levelEq'|'levelAtLeast', level, atk, hp}
       pending: []           // 待玩家做选择：{kind:'discard',n,reason} / {kind:'allyDamage',value,reason} / {kind:'suppress',sourceUid,selfHp,followUp,reason}
     };
   },
@@ -128,6 +129,7 @@ module.exports = {
     if (!def) fail('未知卡：' + cid);
     const dur = def.dur == null ? this.cfg.defaultDurability : def.dur;
     const isDevice = !!(def.kw && def.kw.device);
+    const perm = this.permBonus(owner, cid);
     return {
       uid: 'u' + this.nextUid++,
       cardId: cid,
@@ -136,9 +138,9 @@ module.exports = {
       level: def.level,
       baseAtk: def.atk || 0,
       baseHp: def.hp || 0,
-      atk: def.atk || 0,
-      hp: def.hp || 0,
-      hpMax: def.hp || 0,
+      atk: (def.atk || 0) + perm.atk,
+      hp: (def.hp || 0) + perm.hp,
+      hpMax: (def.hp || 0) + perm.hp,
       atkMod: 0,      // 永久加成（buff 效果累加）
       hpMod: 0,
       dmg: 0,          // 累计受到的伤害；血量 = hpMax - dmg
@@ -168,14 +170,43 @@ module.exports = {
 
   /* ---------------- 光环 / 重新计算数值 ---------------- */
 
+  // 永久账本：按印刷基础等级给己方（所有区域）的单位牌加成
+  permBonus(pid, cid) {
+    const p = this.me(pid);
+    const d = CARDS[cid];
+    const lv = d ? d.level : 0;
+    let atk = 0;
+    let hp = 0;
+    (p.permRules || []).forEach((r) => {
+      const hit = r.mode === 'levelEq' ? lv === r.level : lv >= r.level;
+      if (hit) { atk += r.atk || 0; hp += r.hp || 0; }
+    });
+    return { atk, hp };
+  },
+
+
+  addPermRule(pid, rule) {
+    const p = this.me(pid);
+    p.permRules = p.permRules || [];
+    p.permRules.push({
+      mode: rule.mode === 'levelEq' ? 'levelEq' : 'levelAtLeast',
+      level: Number(rule.level) || 0,
+      atk: Number(rule.atk) || 0,
+      hp: Number(rule.hp) || 0
+    });
+    this.recalcAll();
+  },
+
+
   // 按“基础值 + 永久加成 + 装备”重新算一遍，再叠加所有光环。
   // 每次场上发生变化（部署、升变、阵亡、装备、返回）都要调一次。
   recalcAll() {
     ['P1', 'P2'].forEach((pid) => {
       this.me(pid).field.forEach((u) => {
         if (!u) return;
-        u.atk = u.baseAtk + u.atkMod;
-        u.hpMax = u.baseHp + u.hpMod;
+        const perm = this.permBonus(pid, u.cardId);
+        u.atk = u.baseAtk + u.atkMod + perm.atk;
+        u.hpMax = u.baseHp + u.hpMod + perm.hp;
         u.defBonus = 0;
         u.dieToDiscard = false;
         u.cmdDiscount = false;
@@ -196,8 +227,9 @@ module.exports = {
           u._auraKw = null;
         }
         (u.equip || []).forEach((e) => {
-          u.atk += e.atk || 0;
-          u.hpMax += e.hp || 0;
+          const ep = e.perm ? this.permBonus(pid, e.cid) : { atk: 0, hp: 0 };
+          u.atk += (e.atk || 0) + ep.atk;
+          u.hpMax += (e.hp || 0) + ep.hp;
           if (e.defense) u.equipDefBonus += e.defense;
           if (e.counter) u.equipCounter += e.counter;
         });
@@ -207,8 +239,9 @@ module.exports = {
     ['P1', 'P2'].forEach((pid) => {
       this.me(pid).devices.forEach((d) => {
         if (!d || d.dead) return;
-        d.atk = d.baseAtk + (d.atkMod || 0);
-        d.hpMax = d.baseHp + (d.hpMod || 0);
+        const dp = this.permBonus(pid, d.cardId);
+        d.atk = d.baseAtk + (d.atkMod || 0) + dp.atk;
+        d.hpMax = d.baseHp + (d.hpMod || 0) + dp.hp;
         d.hp = d.hpMax - (d.dmg || 0);
       });
     });
@@ -298,6 +331,12 @@ module.exports = {
       // 己方其它等级 ≥ N 的单位
       case 'allyAtLeast':
         return all.filter((u) => u !== src && u.level >= (a.level || 1));
+      // 己方场上印刷等级 ≥ N 的单位（可选是否含自己；鹿目圆）
+      case 'ownFieldBaseLevelAtLeast':
+        return all.filter((u) => {
+          const d = CARDS[u.cardId];
+          return d && d.level >= (a.level || 1) && (a.includeSelf || u !== src);
+        });
       // 己方其它等级不同的单位：有几张就给几次
       case 'allyLevelDiff': {
         const n = all.filter((u) => u !== src && u.level !== src.level).length;

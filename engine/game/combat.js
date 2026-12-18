@@ -79,26 +79,38 @@ module.exports = {
   },
 
 
-  killUnit(unit, toGrave) {
+  killUnit(unit, toGrave, opts) {
     if (!unit || unit.dead) return;
+    opts = opts || {};
     const p = this.me(unit.owner);
     const idx = p.field.findIndex((u) => u && u.uid === unit.uid);
     if (idx < 0) return;
     p.field[idx] = null;
     unit.dead = true;
+    // 默认 toGrave=true 视为阵亡；直接送进阵亡区的“消灭”类传入 { die:false }
+    const die = opts.die != null ? !!opts.die : !!toGrave;
     // 装备跟着主人一起走
     (unit.equip || []).forEach((e) => this.toDiscard(unit.owner, e.cid, '装备随主人阵亡'));
     unit.equip = [];
-    const goGrave = toGrave && !unit.dieToDiscard;
+    const redirect = die && unit.dieToDiscard;
+    const goGrave = toGrave && !redirect;
+    const twice = this.ownHasKw(unit.owner, 'doubleDeathrattle');
     if (goGrave) {
       p.grave.push(unit.cardId);
-      this.log(`${p.name} 的 ${unit.name} 阵亡，进入阵亡区。`);
-      const twice = this.ownHasKw(unit.owner, 'doubleDeathrattle');
+      this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡' : '进入阵亡区'}，进入阵亡区。`);
+      if (die) {
+        this.fireCard(unit.owner, unit.cardId, 'onDie');
+        if (twice) this.fireCard(unit.owner, unit.cardId, 'onDie');
+      }
       this.fireCard(unit.owner, unit.cardId, 'onGrave');
       if (twice) this.fireCard(unit.owner, unit.cardId, 'onGrave');
     } else {
       p.discard.push(unit.cardId);
-      this.log(`${p.name} 的 ${unit.name} 耐久耗尽，进入弃牌区。`);
+      this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡，进入弃牌区' : '耐久耗尽，进入弃牌区'}。`);
+      if (die) {
+        this.fireCard(unit.owner, unit.cardId, 'onDie');
+        if (twice) this.fireCard(unit.owner, unit.cardId, 'onDie');
+      }
       this.fireCard(unit.owner, unit.cardId, 'onDiscard');
     }
     this.fire(unit, 'onLeaveField', { death: true });
@@ -159,17 +171,28 @@ module.exports = {
     atk.attacksLeft -= 1;
     atk.attacksUsedThisTurn += 1;
     atk.tapped = atk.attacksLeft <= 0;
-    const attackIndex = atk.attacksUsedThisTurn;
-    const actx = { attackIndex };
+    this.resolveAttack(pid, atk, isPlayerTarget ? { kind: 'player' } : { kind: 'unit', unit: def }, {
+      attackIndex: atk.attacksUsedThisTurn
+    });
+    return { ok: true };
+  },
 
-    if (tgt.kind === 'player') {
+
+  // 一次完整攻击的结算（AP 与攻击次数由调用方处理；普通攻击与“立即攻击”共用）
+  resolveAttack(pid, atk, target, opts) {
+    opts = opts || {};
+    const p = this.me(pid);
+    const foe = this.foe(pid);
+    const attackIndex = opts.attackIndex != null ? opts.attackIndex : (atk.attacksUsedThisTurn || 1);
+    if (target.kind === 'player') {
       this.log(`${atk.name} 攻击 ${foe.name}，造成 ${atk.level} 点生命伤害。`);
       this.damagePlayer(foe.id, atk.level, atk);
       this.draw(foe.id, this.cfg.drawWhenAttacked, '被攻击');
-      this.fire(atk, 'onAttack', actx);
+      this.fire(atk, 'onAttack', { attackIndex });
       this.sweepDead();
-      return { ok: true };
+      return;
     }
+    const def = target.unit;
     const woundedBefore = def.hp < def.hpMax;
     const foeUidsBefore = new Set(foe.field.filter(Boolean).map((u) => u.uid));
     let atkVal = atk.atk;
@@ -253,6 +276,40 @@ module.exports = {
     if (!atk.dead) {
       p.field.forEach((u) => { if (u && u.uid !== atk.uid && !u.dead) this.fire(u, 'onAllyAttack', {}); });
     }
+  },
+
+
+  // 立即攻击：不耗 AP、不耗攻击次数、无视限制；每次独立选目标
+  immediateAttackCount(unit) {
+    return 1 + (unit && unit.kw && unit.kw.immediateExtra ? 1 : 0);
+  },
+
+
+  // 立即攻击的合法目标（交互 UI 与自动选择共用）
+  immediateTargets(pid) {
+    const foe = this.foe(pid);
+    const units = foe.field.filter((u) => u && !u.dead && this.targetable(pid, u));
+    const anyFoe = foe.field.some(Boolean);
+    const canPlayer = !anyFoe || !this.cfg.playerAttackRequiresEmptyField;
+    return { units, canPlayer };
+  },
+
+
+  // 结算一次“立即攻击”的已选目标
+  resolveImmediateAttack(pid, unit, target) {
+    if (!unit || unit.dead) return { ok: false, error: '单位已离场' };
+    const foe = this.foe(pid);
+    if (target && target.kind === 'player') {
+      if (foe.field.some(Boolean) && this.cfg.playerAttackRequiresEmptyField) {
+        return { ok: false, error: '敌方场上还有单位，不能攻击玩家' };
+      }
+      this.resolveAttack(pid, unit, { kind: 'player' }, { attackIndex: (unit.attacksUsedThisTurn || 0) + 1 });
+      return { ok: true };
+    }
+    const def = target ? this.foeUnit(pid, String(target.uid)) : null;
+    if (!def) return { ok: false, error: '目标单位不存在' };
+    if (!this.targetable(pid, def)) return { ok: false, error: '该单位处于隐匿状态，无法被攻击' };
+    this.resolveAttack(pid, unit, { kind: 'unit', unit: def }, { attackIndex: (unit.attacksUsedThisTurn || 0) + 1 });
     return { ok: true };
   },
 

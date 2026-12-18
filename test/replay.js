@@ -129,6 +129,127 @@ function playout(seed, steps) {
   ok(/第 1 步/.test(message), '回放失败应指出步号，实际：' + (message || '没有报错'));
 }
 
+/* 7. 含新 pending 动作（沙耶香修复 / 碎裂选目标 / 奇迹与魔法两步）的小圆对局可完整重放 */
+{
+  const dots = DECKS.find((d) => d.id === 'madoka');
+  function answerPending(game, pid) {
+    const p = game.me(pid);
+    const item = (p.pending || [])[0];
+    if (!item) return null;
+    if (item.kind === 'repairPick') return game.action(pid, { type: 'repairPick', skip: true });
+    if (item.kind === 'discardPick') {
+      const need = item.n || 1;
+      const idxs = [];
+      for (let i = 0; i < p.hand.length && idxs.length < need; i++) {
+        if (game.matchDiscardFilter(p.hand[i].cid, item.filter)) idxs.push(i);
+      }
+      return game.action(pid, { type: 'discardPick', cards: idxs });
+    }
+    if (item.kind === 'immediateAttackPick') {
+      const t = game.immediateTargets(pid);
+      if (t.units.length) {
+        return game.action(pid, { type: 'immediateAttackPick', target: { kind: 'unit', uid: t.units[0].uid } });
+      }
+      return game.action(pid, { type: 'immediateAttackPick', target: { kind: 'player' } });
+    }
+    if (item.kind === 'handToGravePick') {
+      return game.action(pid, { type: 'handToGravePick', hand: p.hand.length - 1 });
+    }
+    if (item.kind === 'graveUnitPick') {
+      const idx = p.grave.findIndex((cid) => CARDS[cid] && CARDS[cid].type === 'unit');
+      return game.action(pid, { type: 'graveUnitPick', index: idx });
+    }
+    return null;
+  }
+  function madokaDrive(game, maxSteps) {
+    let guard = 0;
+    while (game.phase === 'play' && guard++ < maxSteps) {
+      const pid = game.active;
+      const me = game.me(pid);
+      if (me.pending && me.pending.length) {
+        const pr = answerPending(game, pid);
+        if (pr && pr.ok) continue;
+        break;
+      }
+      let acted = false;
+      // 1) 部署 Ⅰ 级
+      const slot = me.field.findIndex((u) => !u);
+      const i1 = me.hand.findIndex((c) => CARDS[c.cid].type === 'unit' && CARDS[c.cid].level === 1);
+      if (slot >= 0 && i1 >= 0 && me.ap >= game.cfg.deployCost) {
+        const r = game.action(pid, { type: 'deploy', hand: i1, slot });
+        if (r.ok) acted = true;
+      }
+      if (acted) continue;
+      // 2) 指令
+      for (let i = 0; i < me.hand.length && !acted; i++) {
+        const def = CARDS[me.hand[i].cid];
+        if (def.type !== 'command' || (def.cost || 0) > me.ap) continue;
+        let target;
+        if (def.target === 'allyUnit') {
+          const u = me.field.filter(Boolean)[0];
+          if (!u) continue;
+          target = { kind: 'unit', uid: u.uid };
+        }
+        const r = game.action(pid, { type: 'command', hand: i, target });
+        if (r.ok) acted = true;
+      }
+      if (acted) continue;
+      // 3) 升变（枚举材料组合）
+      const uids = me.field.filter(Boolean).map((u) => u.uid);
+      const combos = [];
+      const pick = (start, cur) => {
+        if (cur.length) combos.push(cur.slice());
+        if (cur.length >= 3) return;
+        for (let k = start; k < uids.length; k++) { cur.push(uids[k]); pick(k + 1, cur); cur.pop(); }
+      };
+      pick(0, []);
+      for (let i = 0; i < me.hand.length && !acted; i++) {
+        const def = CARDS[me.hand[i].cid];
+        if (def.type !== 'unit' || def.level < 2) continue;
+        for (const combo of combos) {
+          const r = game.action(pid, { type: 'upgrade', hand: i, materials: combo });
+          if (r.ok) { acted = true; break; }
+        }
+      }
+      if (acted) continue;
+      // 4) 攻击
+      const attacker = me.field.filter(Boolean).find((u) => (u.attacksLeft || 0) > 0 && !u.sick && !u.stunned && u.suppress < 2);
+      if (attacker && me.ap >= game.cfg.attackCost) {
+        const targets = game.foe(pid).field.filter(Boolean).filter((u) => game.targetable(pid, u));
+        if (targets.length) {
+          const r = game.action(pid, { type: 'attack', uid: attacker.uid, target: { kind: 'unit', uid: targets[0].uid } });
+          if (r.ok) continue;
+        } else {
+          const r = game.action(pid, { type: 'attack', uid: attacker.uid, target: { kind: 'player' } });
+          if (r.ok) continue;
+        }
+      }
+      const end = game.action(pid, { type: 'endTurn' });
+      if (!end.ok) break;
+    }
+    return game;
+  }
+  const seen = new Set();
+  let allReplayOk = true;
+  let sampleActions = 0;
+  [20261218, 424242, 996633].forEach((seed) => {
+    const g = new Game({ p1: '小圆A', p2: '小圆B', deckP1: dots, deckP2: dots, seed, config: { interactive: true } });
+    g.action('P1', { type: 'mulligan', cards: [] });
+    g.action('P2', { type: 'mulligan', cards: [] });
+    madokaDrive(g, 500);
+    const rec = g.record();
+    rec.actions.forEach((x) => seen.add(x.action.type));
+    sampleActions += rec.actions.length;
+    const back = replay(rec);
+    if (back.fingerprint() !== rec.fingerprint || back.record().actions.length !== rec.actions.length) allReplayOk = false;
+  });
+  ok(sampleActions > 0, '小圆对局样本应有动作');
+  ok(seen.has('repairPick'), '样本应覆盖沙耶香修复的 pending 动作');
+  ok(seen.has('immediateAttackPick'), '样本应覆盖碎裂/巴麻美立即攻击的 pending 动作');
+  ok(seen.has('handToGravePick') && seen.has('graveUnitPick'), '样本应覆盖奇迹与魔法两步 pending 动作');
+  ok(allReplayOk, '含新 pending 动作的对局整局重放指纹与动作数应一致');
+}
+
 console.log(`对局回放断言：${pass} 条通过 / ${fails.length} 条失败`);
 if (fails.length) {
   fails.forEach((m) => console.log('  ✗ ' + m));

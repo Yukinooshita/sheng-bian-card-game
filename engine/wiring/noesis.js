@@ -35,7 +35,7 @@ module.exports = {
         { op: 'millSelf', value: 2 },
         { op: 'durMinus', value: 2, target: 'enemyUnitRandom' }
       ],
-      onGrave: [{ op: 'recallNamed', cids: ['x_noesis_8'], from: 'grave', value: 1 }]
+      onDie: [{ op: 'recallNamed', cids: ['x_noesis_8'], from: 'grave', value: 1 }]
     }
   },
   // 人偶：装置；进墓地抽 1，10 伤害换 1 生命，否则失去 1

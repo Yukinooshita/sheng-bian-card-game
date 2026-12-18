@@ -49,7 +49,7 @@ module.exports = function run(t) {
     const r = g.action('P1', { type: 'command', hand: i });
     ok(r.ok, '魔女之夜应当可用');
     ok(g.me('P1').field.filter(Boolean).length === 0 && g.me('P2').field.filter(Boolean).length === 0, '双方场上应清空');
-    ok(g.me('P1').hand.length === hand0 + 2, '自己失去 2 个应抽 2 张，实际手牌 ' + g.me('P1').hand.length);
+    ok(g.me('P1').hand.length === hand0 + 3, '全场被清掉 3 个单位，双方各应抽 3 张，实际手牌 ' + g.me('P1').hand.length);
   }
 
   console.log('— 碎裂 —');
@@ -61,10 +61,11 @@ module.exports = function run(t) {
     const life0 = g.me('P1').life;
     const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: u.uid } });
     ok(r.ok, '碎裂应当可用');
-    ok(u.attacksLeft === 1 && u.doomed, '应获得一次额外攻击并标记阵亡');
+    ok(g.me('P2').life === 9, '敌方空场时立即攻击玩家，应扣 1 血，实际 ' + g.me('P2').life);
+    ok(u.doomed && u.noUpgradeTurn === g.turn, '应标记回合结束阵亡与无法升变');
+    ok(g.me('P1').life === life0 + 1, '应回复等于印刷等级（1）的生命');
     g.action('P1', { type: 'endTurn' });
     ok(g.me('P1').field.filter(Boolean).length === 0, '回合结束应阵亡');
-    ok(g.me('P1').life === life0 + 1, '应回复等于等级（1）的生命');
   }
 
   console.log('— 学院孤岛：第 2 张指令加成 —');
@@ -121,23 +122,26 @@ module.exports = function run(t) {
   console.log('— 进入弃牌区触发（晓美焰） —');
   {
     const g = fresh();
-    const yan = put(g, 'P1', 'u_mad_5', 0); // 晓美焰 Ⅳ 50/50
-    const other = put(g, 'P1', 'u_mad_4', 1); // 巴麻美 Ⅳ
-    const i = giveHand(g, 'P1', 'u_mad_6');  // 鹿目圆 Ⅴ，用两张 Ⅳ 升变
+    const yan = put(g, 'P1', 'u_mad_5', 0); // 晓美焰 Ⅳ 40/40
+    const other = put(g, 'P1', 'u_mad_4', 1); // 巴麻美 Ⅲ
+    const i = giveHand(g, 'P1', 'u_mad_6');  // 鹿目圆 Ⅴ，用一张 Ⅳ 升变
     g.me('P1').ap = 3;
     other.equip = [{ cid: 'u_op_1', atk: 15, hp: 15 }];
     const r = g.action('P1', { type: 'upgrade', hand: i, materials: [yan.uid] });
     ok(r.ok, '一张 Ⅳ 应能升变 Ⅴ');
-    ok(other.atk === 70 && other.hpMax === 50, '晓美焰进弃牌区后，Ⅳ 级单位应 +5/+5（50+15+5），实际 ' + other.atk + '/' + other.hpMax);
+    const mad = g.me('P1').field[0];
+    ok(mad && mad.cardId === 'u_mad_6', '新单位应为鹿目圆');
+    ok(mad.atk === 65 && mad.hpMax === 65, '晓美焰进弃牌区后，新升变的鹿目圆应吃到 +5/+5（65/65），实际 ' + mad.atk + '/' + mad.hpMax);
+    ok(other.atk === 65 && other.hpMax === 45, 'Ⅲ 级巴麻美不应被 +5/+5（仍为 50+15/30+15），实际 ' + other.atk + '/' + other.hpMax);
   }
 
-  console.log('— 鹿目圆光环：Ⅳ 级阵亡进弃牌区 —');
+  console.log('— 鹿目圆光环：Ⅱ 级及以上阵亡进弃牌区 —');
   {
     const g = fresh();
     put(g, 'P1', 'u_mad_6', 0); // 鹿目圆
-    const four = put(g, 'P1', 'u_mad_4', 1);
-    g.killUnit(four, true);
-    ok(g.me('P1').discard.indexOf('u_mad_4') >= 0, 'Ⅳ 级单位阵亡应进弃牌区');
+    const three = put(g, 'P1', 'u_mad_4', 1); // 巴麻美 Ⅲ
+    g.killUnit(three, true);
+    ok(g.me('P1').discard.indexOf('u_mad_4') >= 0, 'Ⅲ 级单位阵亡应进弃牌区');
     ok(g.me('P1').grave.indexOf('u_mad_4') < 0, '不应进阵亡区');
   }
 

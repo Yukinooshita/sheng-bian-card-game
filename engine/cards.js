@@ -78,7 +78,8 @@ const KW_TEXT = {
   unsuppressible: '不可压制',
   equip: '装备',
   directDeployIfSole: '可直接部署',
-  inherent: '固有'
+  inherent: '固有',
+  immediateExtra: '立即攻击额外触发'
 };
 
 /**
@@ -103,7 +104,8 @@ const KW_DESC = {
   unsuppressible: '不会被压制',
   equip: '在场时可作为装备压到符合条件的己方单位下（不占部署槽），让宿主获得相应加成；不装备时它就是普通单位，照常部署 / 升变',
   directDeployIfSole: '己方场上没有其它单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点',
-  inherent: '每回合可以手动发动 1 次（消耗与效果见卡面）'
+  inherent: '每回合可以手动发动 1 次（消耗与效果见卡面）',
+  immediateExtra: '任何效果使其立即攻击时，那次立即攻击额外多进行 1 次（共 2 次），不消耗行动点与攻击次数'
 };
 
 const cards = {
@@ -281,58 +283,72 @@ const cards = {
     id: 'u_mad_1', name: '丘比', type: 'unit', level: 1,
     atk: 0, hp: 20, dur: 3,
     effects: { onGrave: [{ op: 'draw', value: 1 }, { op: 'healPlayer', value: 1 }] },
-    text: '进入阵亡区时：抽 1 张牌，己方玩家回复 1 点生命。'
+    text: '进入阵亡区时：抽 1 张牌，生命 +1。'
   },
   u_mad_2: {
-    id: 'u_mad_2', name: '沙耶香', type: 'unit', level: 2,
+    id: 'u_mad_2', name: '美树沙耶香', type: 'unit', level: 2,
     atk: 20, hp: 30, dur: 3,
-    effects: { onTurnStart: [{ op: 'healFull', target: 'allyMostWounded' }] },
-    text: '回合开始时：修复 1 个己方受伤单位。'
+    effects: { onTurnStart: [{ op: 'repairChoice', fallbackHeal: 1 }] },
+    text: '回合开始时：修复 1 个单位，否则生命 +1。'
   },
   u_mad_3: {
-    id: 'u_mad_3', name: '杏子', type: 'unit', level: 2,
+    id: 'u_mad_3', name: '佐仓杏子', type: 'unit', level: 2,
     atk: 40, hp: 35, dur: 3,
-    effects: { onAscend: [{ op: 'discardRandom', value: 1 }] },
-    text: '升变时：随机弃 1 张手牌。'
+    effects: {
+      onUpgradeMaterial: [{
+        op: 'discardFiltered',
+        value: 1,
+        filter: { type: 'unit', minLevel: 2 },
+        reason: '佐仓杏子：弃 1 张等级不小于Ⅱ的单位'
+      }]
+    },
+    text: '升变时：弃 1 张等级不小于Ⅱ的单位。'
   },
   u_mad_4: {
-    id: 'u_mad_4', name: '巴麻美', type: 'unit', level: 4,
-    atk: 50, hp: 30, dur: 3, kw: { double: true },
-    effects: { onAttack: [{ op: 'damage', value: 5, target: 'attackTarget', whenAttackIndex: 2 }] },
-    text: '可攻击 2 次；第二次攻击时，额外造成 5 伤害。'
+    id: 'u_mad_4', name: '巴麻美', type: 'unit', level: 3,
+    atk: 50, hp: 30, dur: 3, kw: { double: true, immediateExtra: true },
+    text: '可攻击 2 次；任何效果使其立即攻击时，那次立即攻击额外多进行 1 次。'
   },
   u_mad_5: {
     id: 'u_mad_5', name: '晓美焰', type: 'unit', level: 4,
-    atk: 50, hp: 50, dur: 3,
-    effects: { onDiscard: [{ op: 'buff', atk: 5, hp: 5, target: 'allyLevelAtLeast', level: 4 }] },
-    text: '进入弃牌区时：己方 Ⅳ 级及以上单位永久 +5/+5。'
+    atk: 40, hp: 40, dur: 3,
+    effects: {
+      onDiscard: [{
+        op: 'permBuff',
+        mode: 'levelAtLeast',
+        level: 4,
+        atk: 5,
+        hp: 5,
+        then: [{ op: 'draw', value: 4, cond: { ownFieldBaseLevelAtkAtLeast: { level: 5, atk: 120 } } }]
+      }]
+    },
+    text: '进入弃牌区时：己方等级不小于Ⅳ的单位永久 +5/+5；然后若Ⅴ攻击力不小于 120，抽 4 张牌。'
   },
   u_mad_6: {
     id: 'u_mad_6', name: '鹿目圆', type: 'unit', level: 5,
     atk: 60, hp: 60, dur: 3,
-    aura: [{ scope: 'allyAtLeast', level: 4, dieToDiscard: true }],
-    text: '光环：己方 Ⅳ 级及以上单位阵亡后进入弃牌区（不进阵亡区）。'
+    aura: [{ scope: 'ownFieldBaseLevelAtLeast', level: 2, includeSelf: true, dieToDiscard: true }],
+    text: '在场时：己方等级不小于Ⅱ级的单位阵亡时进入弃牌区。'
   },
   c_mad_1: {
     id: 'c_mad_1', name: '魔女之夜', type: 'command', cost: 3,
     effects: [{ op: 'clearFieldDraw' }],
-    text: '双方将场上所有单位加入弃牌区，各自抽等量的牌。'
+    text: '将场上所有单位加入弃牌区，双方抽等量的牌。'
   },
   c_mad_2: {
-    id: 'c_mad_2', name: '奇迹与魔法', type: 'command', cost: 2, target: 'allyUnit',
-    effects: [
-      { op: 'buff', atk: 5, hp: 5, target: 'chosen' },
-      { op: 'discardToGrave', value: 1 }
-    ],
-    text: '1 张手牌加入阵亡区；1 个己方单位永久 +5/+5。'
+    id: 'c_mad_2', name: '奇迹与魔法', type: 'command', cost: 2,
+    effects: [{ op: 'miracleMagic' }],
+    text: '将 1 张手牌加入墓地，从墓地中选 1 张单位，使其同等级单位永久 +10+10。'
   },
   c_mad_3: {
     id: 'c_mad_3', name: '碎裂', type: 'command', cost: 1, target: 'allyUnit',
     effects: [
-      { op: 'doomedAttack', target: 'chosen' },
-      { op: 'healPlayerByLevel', target: 'chosen' }
+      { op: 'immediateAttack', target: 'chosen' },
+      { op: 'markNoUpgrade', target: 'chosen', keepDead: true },
+      { op: 'markDoomed', target: 'chosen', keepDead: true },
+      { op: 'healPlayerByLevel', target: 'chosen', keepDead: true }
     ],
-    text: '1 个己方单位立即多攻击 1 次，但回合结束时阵亡；回复等于其等级的生命。'
+    text: '使己方场上 1 张单位立即攻击 1 次，无法升变，回合结束阵亡。获得相当于其等级的生命。'
   },
 
   /* ================= 海贼王 ================= */
@@ -587,7 +603,7 @@ const decks = [
     commands: ['c_ying_1', 'c_ying_2', 'c_ying_3']
   },
   {
-    id: 'madoka', name: '魔法少女小圆 · 圆环', faction: '圆', desc: '低费铺场、亡语滚雪球，靠鹿目圆把阵亡变成资源。',
+    id: 'madoka', name: '魔法少女小圆 · 圆环', faction: '圆', desc: '阵亡改道与永久成长，靠鹿目圆与晓美焰把阵亡变成资源。',
     units: [['u_mad_1', 12], ['u_mad_2', 3], ['u_mad_3', 3], ['u_mad_4', 3], ['u_mad_5', 2], ['u_mad_6', 1]],
     commands: ['c_mad_1', 'c_mad_2', 'c_mad_3']
   },

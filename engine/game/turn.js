@@ -72,10 +72,15 @@ module.exports = {
       this.log(`${unit.name} 结束除外，回到第 ${slot + 1} 槽${r.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`);
     });
 
+    // 回合开始顺序（2026-12-18 确认）：抽牌 -> 耐久 -1 -> 回合开始时效果
+    if (this.turn >= this.cfg.drawStartFromTurn) {
+      this.draw(pid, this.cfg.drawPerTurn + extraDraw, '回合开始');
+    }
+
     // 耐久结算 + 状态恢复（眩晕单位当回合不掉耐久）
+    // 装置也是场上单位，排在同方槽位单位之后一起结算
     p.field.forEach((u) => {
       if (!u) return;
-      // 眩晕状态在回合结束时按到期回合清除，不在这里递减
       if (!u.stunned) {
         u.dur -= this.cfg.durabilityDecayPerTurn;
         if (u.dur <= 0) {
@@ -89,10 +94,6 @@ module.exports = {
       u.attacksUsedThisTurn = 0;
       u.inherentUsed = false;
     });
-
-    this.recalcAll();
-
-    // 装置：不占槽、不攻击，但每回合掉耐久；掉耐久会触发“损失耐久时”
     if (p.devices.length) {
       p.devices.slice().forEach((d) => {
         if (!d || d.dead) return;
@@ -100,14 +101,16 @@ module.exports = {
       });
     }
 
-    // 回合开始效果
+    this.recalcAll();
+
+    // 回合开始效果（单位按槽序，装置按部署顺序）
     p.field.forEach((u) => {
       if (u) this.fire(u, 'onTurnStart', {});
     });
+    p.devices.slice().forEach((d) => {
+      if (d && !d.dead) this.fire(d, 'onTurnStart', {});
+    });
 
-    if (this.turn >= this.cfg.drawStartFromTurn) {
-      this.draw(pid, this.cfg.drawPerTurn + extraDraw, '回合开始');
-    }
     // 漫无止境的八月：双方回合开始后，场上单位回牌库顶，召回弃牌区顶等量牌，再弃等量牌
     if (this.endlessAugust && this.turn <= this.endlessAugust.until) this.applyEndlessAugust(pid);
     if (p.noDrawTurns > 0) p.noDrawTurns -= 1;

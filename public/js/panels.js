@@ -25,6 +25,14 @@
     return v.me.pending;
   }
 
+  function matchPickFilter(cd, f) {
+    if (!f) return true;
+    if (f.type && cd.type !== f.type) return false;
+    if (f.minLevel && !((cd.level || 0) >= f.minLevel)) return false;
+    if (f.maxLevel && !((cd.level || 0) <= f.maxLevel)) return false;
+    return true;
+  }
+
   function renderPick() {
     const wrap = $('pickPanel');
     if (!wrap) return;
@@ -32,18 +40,33 @@
     const list = pendingList();
     if (!list.length) { wrap.classList.add('hidden'); S.pickSel.clear(); S.pickOrder = []; S.pickKey = ''; return; }
     const item = list[0];
-    const key = item.kind + '|' + (item.n || '') + '|' + (item.value || '') + '|' + (item.reason || '') + '|' + S.view.me.hand.length + '|' + S.view.turn;
+    const key = item.kind + '|' + (item.n || '') + '|' + (item.value || '') + '|' + (item.reason || '') +
+      '|' + (item.remaining || '') + '|' + (item.unitUid || '') + '|' + S.view.me.hand.length + '|' + S.view.turn;
     if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); S.pickOrder = []; }
 
     wrap.classList.remove('hidden');
-    const titles = { discard: '选择要弃掉的牌', allyDamage: '选择承受伤害的单位', suppress: '选择要压制的敌方单位' };
+    const titles = {
+      discard: '选择要弃掉的牌',
+      allyDamage: '选择承受伤害的单位',
+      suppress: '选择要压制的敌方单位',
+      repairPick: '选择要修复的单位',
+      immediateAttackPick: '选择立即攻击目标',
+      handToGravePick: '选择要放入墓地的手牌',
+      graveUnitPick: '从墓地选择单位'
+    };
     $('pickTitle').textContent = titles[item.kind] || '选择';
     $('pickRule').textContent =
       item.kind === 'discard'
-        ? '规则：弃牌由你自己挑' + (S.view.yourTurn ? '' : '（对手的效果，轮到你也能先选）')
+        ? '规则：弃牌由你自己挑' + (item.filter ? '（只能选符合条件的牌）' : '') + (S.view.yourTurn ? '' : '（对手的效果，轮到你也能先选）')
         : item.kind === 'suppress'
           ? '规则：只排除不可压制的单位；也可以跳过本次压制'
-          : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
+          : item.kind === 'repairPick'
+            ? '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1'
+            : item.kind === 'immediateAttackPick'
+              ? '规则：必须完成这次立即攻击，不能跳过或做其它操作'
+              : item.kind === 'handToGravePick' || item.kind === 'graveUnitPick'
+                ? '规则：每一步都不能取消或撤回'
+                : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
     const body = $('pickBody');
     body.innerHTML = '';
 
@@ -52,15 +75,19 @@
       $('pickTip').textContent = (item.reason || '弃牌') + ' · 已选 ' + S.pickSel.size + '/' + item.n;
       hand.forEach((hc, i) => {
         const cd = def(hc.cid);
+        const legal = matchPickFilter(cd, item.filter);
         const pill = E('button', 'pick-pill' + (S.pickSel.has(i) ? ' on' : ''));
+        pill.disabled = !legal;
         pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
         pill.appendChild(E('span', 'pp-name', cd.name));
         if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
         else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          togglePickCard(i, item);
-        };
+        if (legal) {
+          pill.onclick = (ev) => {
+            ev.stopPropagation();
+            togglePickCard(i, item);
+          };
+        }
         body.appendChild(pill);
       });
       const btn = E('button', 'btn primary pick-confirm', S.pickSel.size === item.n ? '确认弃掉这 ' + item.n + ' 张' : '还要再选 ' + (item.n - S.pickSel.size) + ' 张');
@@ -75,6 +102,101 @@
         setTimeout(() => send({ t: 'action', action: { type: 'discardPick', cards } }), 150);
       };
       body.appendChild(btn);
+      return;
+    }
+
+    // 沙耶香：选择任意场上单位修复，或跳过（生命 +1）
+    if (item.kind === 'repairPick') {
+      $('pickTip').textContent = item.reason || '选择要修复的单位';
+      const all = [];
+      (S.view.me.field || []).forEach((u) => { if (u) all.push(u); });
+      (S.view.foe.field || []).forEach((u) => { if (u) all.push(u); });
+      all.forEach((u) => {
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+        pill.appendChild(E('span', 'pp-name', u.name + (u.owner === S.view.me.id ? '' : '（敌）')));
+        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + '（' + u.hpMax + '）'));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'repairPick', uid: u.uid } });
+        };
+        body.appendChild(pill);
+      });
+      if (!all.length) $('pickTip').textContent = '场上没有单位：跳过修复，生命 +1。';
+      const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过（生命 +1）');
+      skipBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        send({ t: 'action', action: { type: 'repairPick', skip: true } });
+      };
+      body.appendChild(skipBtn);
+      return;
+    }
+
+    // 碎裂 / 巴麻美：选择立即攻击的目标（必须完成）
+    if (item.kind === 'immediateAttackPick') {
+      $('pickTip').textContent = (item.reason || '选择立即攻击的目标') +
+        ' · 还需攻击 ' + (item.remaining || 1) + ' 次（必须完成）';
+      const foes = (S.view.foe.field || []).filter(Boolean);
+      if (foes.length) {
+        foes.forEach((u) => {
+          const pill = E('button', 'pick-pill targetable');
+          pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+          pill.appendChild(E('span', 'pp-name', u.name));
+          pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp));
+          pill.onclick = (ev) => {
+            ev.stopPropagation();
+            send({ t: 'action', action: { type: 'immediateAttackPick', target: { kind: 'unit', uid: u.uid } } });
+          };
+          body.appendChild(pill);
+        });
+      } else {
+        const btn = E('button', 'btn primary pick-confirm', '攻击敌方玩家');
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'immediateAttackPick', target: { kind: 'player' } } });
+        };
+        body.appendChild(btn);
+      }
+      return;
+    }
+
+    // 奇迹与魔法第 1 步：选 1 张手牌放入墓地
+    if (item.kind === 'handToGravePick') {
+      $('pickTip').textContent = (item.reason || '选择 1 张手牌放入墓地') + '（不可取消）';
+      const hand = S.view.me.hand || [];
+      hand.forEach((hc, i) => {
+        const cd = def(hc.cid);
+        const pill = E('button', 'pick-pill');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
+        pill.appendChild(E('span', 'pp-name', cd.name));
+        if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
+        else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'handToGravePick', hand: i } });
+        };
+        body.appendChild(pill);
+      });
+      return;
+    }
+
+    // 奇迹与魔法第 2 步：从己方阵亡区选 1 张单位牌加入手牌
+    if (item.kind === 'graveUnitPick') {
+      $('pickTip').textContent = (item.reason || '从己方阵亡区选择 1 张单位加入手牌') + '（不可取消）';
+      const grave = S.view.me.grave || [];
+      grave.forEach((cid, idx) => {
+        const cd = def(cid);
+        if (!cd || cd.type !== 'unit') return;
+        const pill = E('button', 'pick-pill');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level] || ''));
+        pill.appendChild(E('span', 'pp-name', cd.name));
+        pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'graveUnitPick', index: idx } });
+        };
+        body.appendChild(pill);
+      });
       return;
     }
 
@@ -290,5 +412,5 @@
   }
 
 
-  Object.assign(SB, { pendingList, renderPick, kwDescOf, detailSource, detailAction, renderCardDetail });
+  Object.assign(SB, { pendingList, renderPick, matchPickFilter, kwDescOf, detailSource, detailAction, renderCardDetail });
 })(window.SB = window.SB || {});

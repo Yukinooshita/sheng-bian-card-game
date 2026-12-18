@@ -43,13 +43,13 @@ module.exports = function (pid, source, e, ctx, t) {
         const pick = own[this.rng.int(own.length)];
         lv = pick.level;
         this.log(`${pick.name} 被消灭（单刀直入）。`);
-        this.killUnit(pick, true);
+        this.killUnit(pick, true, { die: false });
       }
       const foeList = this.foe(pid).field.filter(Boolean);
       if (foeList.length) {
         const target = foeList[this.rng.int(foeList.length)];
         this.log(`${target.name} 被消灭（单刀直入）。`);
-        this.killUnit(target, true);
+        this.killUnit(target, true, { die: false });
       } else {
         this.damagePlayer(otherOf(pid), lv, source);
       }

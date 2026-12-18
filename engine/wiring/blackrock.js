@@ -10,7 +10,7 @@ module.exports = {
   // 战轮妖精：阵亡时双方各弃 1；弃掉时敌方弃 1
   x_blackrock_1: {
     effects: {
-      onGrave: [{ op: 'discardBoth', value: 1 }],
+      onDie: [{ op: 'discardBoth', value: 1 }],
       onDiscard: [{ op: 'discardOpponent', value: 1 }]
     }
   },

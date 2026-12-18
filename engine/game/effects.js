@@ -24,7 +24,8 @@ const OP_GROUPS = [
   require('../ops/recover'),
   require('../ops/support'),
   require('../ops/archetype'),
-  require('../ops/finale')
+  require('../ops/finale'),
+  require('../ops/madoka')
 ];
 
 module.exports = {
@@ -45,7 +46,7 @@ module.exports = {
     const foe = this.foe(pid);
     switch (target) {
       case 'self': return { units: source && !source.dead && source.uid ? [source] : [] };
-      case 'chosen': return { units: ctx.chosenUnit && !ctx.chosenUnit.dead ? [ctx.chosenUnit] : [] };
+      case 'chosen': return { units: ctx.chosenUnit && (!ctx.chosenUnit.dead || (e && e.keepDead)) ? [ctx.chosenUnit] : [] };
       case 'attackTarget': return { units: ctx.attackTarget && !ctx.attackTarget.dead ? [ctx.attackTarget] : [] };
       case 'allEnemyUnits': return { units: foe.field.filter(Boolean) };
       case 'allAllies': return { units: me.field.filter(Boolean) };
@@ -162,7 +163,52 @@ module.exports = {
     if (c.handEmpty) return this.me(pid).hand.length === 0;
     if (c.ownTurn) return this.active === pid && this.phase === 'play';
     if (c.deathrattleCountAtLeast != null) return (this.me(pid).deathrattleCount || 0) >= c.deathrattleCountAtLeast;
+    // 己方场上存在印刷等级 ≥ level 且当前面板攻击力 ≥ atk 的单位（晓美焰的“若Ⅴ攻击力不小于 120”）
+    if (c.ownFieldBaseLevelAtkAtLeast) {
+      const need = c.ownFieldBaseLevelAtkAtLeast;
+      return all.some((u) => {
+        const d = CARDS[u.cardId];
+        return d && d.level >= (need.level || 5) && u.atk >= (need.atk || 0);
+      });
+    }
     return true;
+  },
+
+
+  // 「……，然后若……」的后半段：等当前顶层动作的全部结算（含引发的效果）完成后再判定
+  queueThen(pid, source, list, ctx) {
+    if (!list || !list.length) return;
+    this._thenQueue = this._thenQueue || [];
+    const c = {};
+    if (ctx) {
+      if (ctx.chosenUnit) c.chosenUid = ctx.chosenUnit.uid;
+      if (ctx.attackTarget) c.attackUid = ctx.attackTarget.uid;
+      ['cmdIndex', 'command', 'impact', 'impactBonus', 'impactMult'].forEach((k) => {
+        if (ctx[k] != null) c[k] = ctx[k];
+      });
+    }
+    this._thenQueue.push({
+      pid,
+      source: source ? { owner: source.owner, name: source.name, cardId: source.cardId, level: source.level } : null,
+      list: JSON.parse(JSON.stringify(list)),
+      ctx: c
+    });
+  },
+
+
+  drainThen() {
+    const q = this._thenQueue;
+    if (!q || !q.length) return;
+    while (q.length) {
+      const task = q.pop();
+      if (!task || !task.list) continue;
+      const ctx = {};
+      if (task.ctx && task.ctx.chosenUid) {
+        const uid = task.ctx.chosenUid;
+        ctx.chosenUnit = ['P1', 'P2'].map((p) => this.me(p).field.find((u) => u && u.uid === uid)).filter(Boolean)[0] || null;
+      }
+      task.list.forEach((e) => this.applyEffect(task.pid, task.source, e, ctx));
+    }
   },
 
 
@@ -172,9 +218,11 @@ module.exports = {
     // 只在第 N 次攻击时触发的效果（例如巴麻美）
     if (e.whenAttackIndex && ctx.attackIndex !== e.whenAttackIndex) return;
     const t = this.resolveTargets(pid, source, e.target, ctx, e);
+    let done = false;
     for (const group of OP_GROUPS) {
-      if (group.call(this, pid, source, e, ctx, t)) return;
+      if (group.call(this, pid, source, e, ctx, t)) { done = true; break; }
     }
-    this.log(`（未实现的效果类型：${e.op}）`);
+    if (!done) { this.log(`（未实现的效果类型：${e.op}）`); return; }
+    if (e.then) this.queueThen(pid, source, e.then, ctx);
   }
 };

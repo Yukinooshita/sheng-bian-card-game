@@ -105,7 +105,7 @@ async function testLoader() {
   assert(mod.config.actionPointsPerTurn === 3, '应加载 config');
   assert(global.SB.engineUrls().length >= 50, '应记录全部已加载的引擎文件地址');
   const urls = global.SB.engineUrls();
-  assert(urls.length === 52, '应记录全部 52 个引擎文件地址，实际 ' + urls.length);
+  assert(urls.length === 54, '应记录全部 54 个引擎文件地址，实际 ' + urls.length);
   assert(new Set(urls).size === urls.length, 'engineUrls() 不应出现重复地址');
   const engineReqs = Object.keys(fetchStats.counts).filter((u) => /\/engine\.js$/.test(u));
   const engineReqTotal = engineReqs.reduce((sum, u) => sum + fetchStats.counts[u], 0);
@@ -125,8 +125,8 @@ async function testLoader() {
   const lastP = progress[progress.length - 1];
   assert(progressOk, '导入进度应满足 done<=total 且百分比只增不减');
   assert(sawMid, '导入过程中应有中间进度，不能直接跳到 100%');
-  assert(lastP.done === 52 && lastP.total === 52 && lastP.pct === 100,
-    '导入结束应报告 100% · 52/52，实际 ' + JSON.stringify(lastP));
+  assert(lastP.done === 54 && lastP.total === 54 && lastP.pct === 100,
+    '导入结束应报告 100% · 54/54，实际 ' + JSON.stringify(lastP));
   const again = await global.SB.loadEngine();
   assert(again === mod, '重复 loadEngine 应返回缓存');
 
@@ -163,13 +163,13 @@ async function testLoaderRetry() {
   const mod = await global.SB.loadEngine((p) => retryProgress.push(p));
   assert(typeof mod.engine.Game === 'function', '失败后重试应能成功加载引擎');
   const urls = global.SB.engineUrls();
-  assert(urls.length === 52, '重试成功后 engineUrls() 应恰好 52 条，实际 ' + urls.length);
+  assert(urls.length === 54, '重试成功后 engineUrls() 应恰好 54 条，实际 ' + urls.length);
   assert(new Set(urls).size === urls.length, '重试成功后 engineUrls() 不应有重复地址');
   assert(retryProgress[0] && retryProgress[0].done === 0 && retryProgress[0].pct === 0,
     '重试时进度应从 0 重新开始，实际 ' + JSON.stringify(retryProgress[0]));
   const lastP = retryProgress[retryProgress.length - 1];
-  assert(lastP.done === 52 && lastP.total === 52 && lastP.pct === 100,
-    '重试成功应报告 100% · 52/52，实际 ' + JSON.stringify(lastP));
+  assert(lastP.done === 54 && lastP.total === 54 && lastP.pct === 100,
+    '重试成功应报告 100% · 54/54，实际 ' + JSON.stringify(lastP));
 }
 
 async function testLocal(mod) {

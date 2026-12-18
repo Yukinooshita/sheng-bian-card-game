@@ -89,7 +89,7 @@ module.exports = function (pid, source, e, ctx, t) {
         if (!p.hand.length) break;
         const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
-        p.grave.push(card.cid);
+        this.toGrave(pid, card.cid);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
       }
       break;

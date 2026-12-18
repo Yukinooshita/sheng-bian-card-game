@@ -1,0 +1,158 @@
+'use strict';
+/**
+ * engine/game/picks.js — 需要玩家逐步选择的效果（pending）处理器
+ *
+ * 包含：沙耶香修复/跳过、碎裂立即攻击目标、奇迹与魔法两步选牌，
+ * 以及被暂停的指令后续效果恢复与指令收尾。
+ * 这些方法会被 engine.js 装配到 Game.prototype 上。
+ */
+const DB = require('../cards');
+const CARDS = DB.cards;
+const { fail } = require('../shared');
+
+module.exports = {
+
+  /* 沙耶香：选择修复任意场上单位，或跳过（生命 +1） */
+  doRepairPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'repairPick');
+    if (!item) fail('现在没有要修复的单位');
+    let chosen = null;
+    if (a.skip !== true) {
+      const uid = String(a.uid || '');
+      chosen = this.owUnit(pid, uid) || this.foe(pid).field.find((u) => u && !u.dead && u.uid === uid) || null;
+      if (!chosen) fail('需要选择一个场上单位');
+    }
+    p.pending = p.pending.filter((x) => x !== item);
+    if (chosen) {
+      this.repairUnit(chosen);
+      this.log(`${p.name} 选择修复 ${chosen.name}（美树沙耶香）。`);
+    } else {
+      p.life += 1;
+      this.log(`${p.name} 跳过修复，生命 +1（美树沙耶香），现有 ${p.life}。`);
+    }
+    return { ok: true };
+  },
+
+
+  /* 碎裂 / 巴麻美：选择立即攻击目标（必须完成） */
+  doImmediateAttackPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'immediateAttackPick');
+    if (!item) fail('现在没有要选择的立即攻击目标');
+    const unit = this.owUnit(pid, String(item.unitUid));
+    if (!unit || unit.dead) {
+      p.pending = p.pending.filter((x) => x !== item);
+      return this.resumeCommandFromItem(pid, item);
+    }
+    const tgt = a.target || {};
+    const res = tgt.kind === 'player'
+      ? this.resolveImmediateAttack(pid, unit, { kind: 'player' })
+      : this.resolveImmediateAttack(pid, unit, { kind: 'unit', uid: tgt.uid });
+    if (!res.ok) fail(res.error);
+    item.remaining = (item.remaining || 1) - 1;
+    if (item.remaining > 0 && this.owUnit(pid, String(item.unitUid))) return { ok: true };
+    p.pending = p.pending.filter((x) => x !== item);
+    return this.resumeCommandFromItem(pid, item);
+  },
+
+
+  /* 奇迹与魔法第 1 步：选 1 张手牌放入墓地 */
+  doHandToGravePick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'handToGravePick');
+    if (!item) fail('现在没有要放进墓地的手牌');
+    const i = Number(a.hand);
+    if (!(i >= 0 && i < p.hand.length)) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    const card = p.hand.splice(i, 1)[0];
+    this.toGrave(pid, card.cid);
+    this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
+    const hasUnit = p.grave.some((cid) => CARDS[cid] && CARDS[cid].type === 'unit');
+    if (!hasUnit) {
+      this.log('己方墓地没有单位牌，奇迹与魔法后半跳过。');
+      return this.finishCommandCard(pid, item.cmd);
+    }
+    this.pushPending(pid, {
+      kind: 'graveUnitPick',
+      reason: '奇迹与魔法：从己方阵亡区选择 1 张单位加入手牌',
+      cmd: item.cmd
+    });
+    return { ok: true };
+  },
+
+
+  /* 奇迹与魔法第 2 步：从己方阵亡区选 1 张单位牌加入手牌 */
+  doGraveUnitPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'graveUnitPick');
+    if (!item) fail('现在没有要选择的墓地单位');
+    const idx = Number(a.index);
+    const cid = p.grave[idx];
+    if (!(idx >= 0 && idx < p.grave.length) || !cid) fail('选择不合法');
+    const d = CARDS[cid];
+    if (!d || d.type !== 'unit') fail('只能选择单位牌');
+    p.pending = p.pending.filter((x) => x !== item);
+    p.grave.splice(idx, 1);
+    p.hand.push({ cid, uses: 0 });
+    this.addPermRule(pid, { mode: 'levelEq', level: d.level, atk: 10, hp: 10 });
+    this.log(`${p.name} 从墓地选择 ${d.name} 加入手牌；己方等级 ${d.level} 的单位永久 +10/+10（奇迹与魔法）。`);
+    return this.finishCommandCard(pid, item.cmd);
+  },
+
+
+  /* 指令收尾：使用次数累计、进弃牌区或第 3 次除外 */
+  finishCommandCard(pid, cmd) {
+    if (!cmd) return { ok: true };
+    const p = this.me(pid);
+    const def = CARDS[cmd.cid];
+    const used = (p.commandUses[cmd.cid] = (p.commandUses[cmd.cid] || 0) + 1);
+    if (used >= this.cfg.commandUsesBeforeExile || (def && def.once)) {
+      p.exile.push(cmd.cid);
+      this.fireCard(pid, cmd.cid, 'onExile');
+      this.log(`${def.name} ${def.once ? '一次性，使用后除外' : '第 ' + used + ' 次使用，除外'}。`);
+    } else {
+      p.discard.push(cmd.cid);
+    }
+    return { ok: true };
+  },
+
+
+  /* 暂停的指令从 pending 恢复：执行剩余效果后收尾 */
+  resumeCommandFromItem(pid, item) {
+    if (!item || !item.cmd) return { ok: true };
+    const cmd = item.cmd;
+    let src = item.chosenUid ? this.owUnit(pid, String(item.chosenUid)) : null;
+    if (!src && item.chosenCardId) {
+      const d = CARDS[item.chosenCardId];
+      src = {
+        uid: '', owner: pid, cardId: item.chosenCardId,
+        name: item.chosenName || (d ? d.name : ''),
+        level: item.chosenLevel || (d ? d.level : 1),
+        dead: false, _pseudo: true
+      };
+    }
+    const ctx = { chosenUnit: src, cmdIndex: cmd.cmdIndex || 1, command: true, skipTarget: !!cmd.skipTarget };
+    const rest = item.rest || [];
+    for (let i = 0; i < rest.length; i++) {
+      this.applyEffect(pid, src, rest[i], ctx);
+      if (this._pause) {
+        const pauser = this._pause;
+        this._pause = null;
+        const next = Object.assign({
+          reason: pauser.reason || '选择',
+          cmd,
+          rest: rest.slice(i + 1),
+          chosenUid: item.chosenUid || null,
+          chosenLevel: item.chosenLevel || (src ? src.level : 0),
+          chosenCardId: item.chosenCardId || (src ? src.cardId : null),
+          chosenName: item.chosenName || ''
+        }, pauser);
+        this.pushPending(pid, next);
+        return { ok: true };
+      }
+    }
+    this.sweepDead();
+    return this.finishCommandCard(pid, cmd);
+  }
+};

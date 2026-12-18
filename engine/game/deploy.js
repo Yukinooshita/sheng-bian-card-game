@@ -100,7 +100,10 @@ module.exports = {
     });
     if (new Set(mats.map((u) => u.uid)).size !== mats.length) fail('材料重复');
     if (mats.some((u) => u.stunned)) fail('眩晕单位无法升变');
-    if (mats.some((u) => u.pressure >= 2)) fail('逼制 2 层，无法升变');
+    if (mats.some((u) => u.pressure >= 2)) fail('遏制 2 层，无法升变');
+    if (mats.some((u) => u.noUpgradeTurn === this.turn)) {
+      fail('该单位本回合无法参与升变');
+    }
 
     const rec = this.matchRecipe(def.level, mats);
     if (!rec) fail('材料等级不满足升变配方');
@@ -122,6 +125,7 @@ module.exports = {
         u.dead = true;
         u.equip.forEach((e) => inherited.push(e)); // 装备跟着新单位走
         this.toDiscard(pid, u.cardId, '升变材料');
+        this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
       }
     });
     p.hand.splice(i, 1);
@@ -168,7 +172,7 @@ module.exports = {
     (src.equip || []).forEach((e) => this.toDiscard(pid, e.cid, '装备随主人离场'));
     src.equip = [];
     host.equip.push({
-      cid: src.cardId, atk: def.atk || 0, hp: def.hp || 0,
+      cid: src.cardId, atk: def.atk || 0, hp: def.hp || 0, perm: true,
       defense: (def.kw && def.kw.equipDefense) || 0
     });
     this.recalcAll();

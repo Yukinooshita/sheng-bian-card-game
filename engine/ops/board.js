@@ -73,7 +73,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     case 'discardOpponent': this.discardRandom(otherOf(pid), e.value, '指令'); break;
     case 'destroy': {
-      t.units.forEach((u) => this.killUnit(u, true));
+      t.units.forEach((u) => this.killUnit(u, true, { die: false }));
       break;
     }
     // 除外：下个回合开始时回到原槽位（结城友奈）

@@ -98,6 +98,14 @@
 
   /* 效果要求弃牌时：手牌本身支持多选，最多 item.n 张 */
   function togglePickCard(i, item) {
+    if (item && item.filter) {
+      const hc = S.view && S.view.me && S.view.me.hand && S.view.me.hand[i];
+      const cd = hc ? def(hc.cid) : null;
+      if (!cd || (SB.matchPickFilter && !SB.matchPickFilter(cd, item.filter))) {
+        toast('这张牌不符合条件', true);
+        return;
+      }
+    }
     S.detailOff = false;
     if (S.pickSel.has(i)) {
       S.pickSel.delete(i);

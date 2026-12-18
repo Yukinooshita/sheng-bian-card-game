@@ -28,7 +28,7 @@ module.exports = {
   x_blacksouls2_5: {
     effects: {
       onDeploy: [{ op: 'buffPerDevice', atk: 15, hp: 15, target: 'self' }],
-      onGrave: [{ op: 'deployToken', cid: 'x_blacksouls2_9' }]
+      onDie: [{ op: 'deployToken', cid: 'x_blacksouls2_9' }]
     }
   },
   // 古兰吉涅尔：己方装置耐久耗尽时召回；结束回合时己方其它单位攻击 -5

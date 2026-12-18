@@ -28,10 +28,10 @@ module.exports = {
     ] }
   },
   // 蓝原延珠：阵亡时放逐场上或手牌中的 1 张单位
-  x_blackbullet_3: { effects: { onGrave: [{ op: 'exileAnyUnit' }] } },
+  x_blackbullet_3: { effects: { onDie: [{ op: 'exileAnyUnit' }] } },
   // 斯普朗特：阵亡时己方全体 +20/+10（1 回合）
   x_blackbullet_4: {
-    effects: { onGrave: [{ op: 'buffTemp', atk: 20, hp: 10, turns: 1, target: 'allAllies' }] }
+    effects: { onDie: [{ op: 'buffTemp', atk: 20, hp: 10, turns: 1, target: 'allAllies' }] }
   },
   // 蛭子影胤：消灭己方 1 张，召回蛭子小比奈
   x_blackbullet_5: {
@@ -45,7 +45,7 @@ module.exports = {
     kw: { handBuffOnAllyDeath: 20, handBuffHp: 10, handSwiftAt3: true }
   },
   // 蛭子小比奈：阵亡时 +1 AP
-  x_blackbullet_7: { effects: { onGrave: [{ op: 'gainAp', value: 1 }] } },
+  x_blackbullet_7: { effects: { onDie: [{ op: 'gainAp', value: 1 }] } },
   // 突围：放逐敌方 1 张，若没有则己方全体 +20/+10
   x_blackbullet_c1: { effects: [{ op: 'exileAnyOrBuff', atk: 20, hp: 10 }] },
   // 腐蚀：30 伤害，若消灭则敌方 -2 生命、弃 2

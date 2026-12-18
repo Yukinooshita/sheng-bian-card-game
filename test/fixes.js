@@ -243,7 +243,7 @@ function giveHand(g, pid, cid) {
   ok(pAfter.ap === 2 && uAfter.dur === dur0 + 1 && uAfter.inherentUsed === true, '成功发动消耗 1 点、耐久 +1 并记次数');
 }
 
-/* 10. 杏子：2 级、只在升变时弃牌、交互模式可正常选完不卡死 */
+/* 10. 杏子：2 级、只在因升变进入弃牌区时弃牌、交互模式可正常选完不卡死 */
 {
   ok(DB.cards.u_mad_3.level === 2, '杏子应为 2 级，实际 ' + DB.cards.u_mad_3.level);
 
@@ -256,34 +256,43 @@ function giveHand(g, pid, cid) {
   giveHand(g, 'P1', 'u_yan_1');
   const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
   ok(r.ok, '限制解除期间可以直接部署杏子：' + (r.error || ''));
-  ok(p.hand.length === 1, '直接部署杏子不应弃牌，实际手牌 ' + p.hand.length);
+  ok(p.hand.length === 1, '直接部署杏子不应触发升变时弃牌，实际手牌 ' + p.hand.length);
 }
 {
   const g = fresh();
   const p = g.me('P1');
   p.hand = [];
-  const mat = put(g, 'P1', 'u_yan_1', 0);
-  const i = giveHand(g, 'P1', 'u_mad_3');
-  giveHand(g, 'P1', 'u_yan_1');
-  giveHand(g, 'P1', 'u_yan_1');
-  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
-  ok(r.ok, '杏子 2 级应由 Ⅰ 级升变上场：' + (r.error || ''));
-  ok(p.field[0] && p.field[0].cardId === 'u_mad_3', '杏子应落在材料槽');
-  ok(p.hand.length === 1, '升变杏子应随机弃 1 张手牌，实际剩 ' + p.hand.length);
+  const mat = put(g, 'P1', 'u_mad_3', 0); // 杏子作为升变材料
+  const up = giveHand(g, 'P1', 'u_mad_4'); // 巴麻美 Ⅲ：升变目标
+  giveHand(g, 'P1', 'u_mad_2');            // Ⅱ 级单位：唯一合法弃牌
+  giveHand(g, 'P1', 'u_mad_1');            // Ⅰ 级单位：不合法
+  giveHand(g, 'P1', 'c_mad_2');            // 指令卡：不合法
+  const r = g.action('P1', { type: 'upgrade', hand: up, materials: [mat.uid] });
+  ok(r.ok, '用杏子升变巴麻美应成功：' + (r.error || ''));
+  ok(p.field[0] && p.field[0].cardId === 'u_mad_4', '巴麻美应落在材料槽');
+  ok(p.discard.indexOf('u_mad_2') >= 0, '应自动弃掉唯一合法的Ⅱ级单位牌');
+  ok(p.hand.length === 2, '不合法的Ⅰ级与指令应留在手里，实际剩 ' + p.hand.length);
 }
 {
   const g = fresh({ interactive: true });
   const p = g.me('P1');
   p.hand = [];
-  const mat = put(g, 'P1', 'u_yan_1', 0);
-  const i = giveHand(g, 'P1', 'u_mad_3');
+  const mat = put(g, 'P1', 'u_mad_3', 0);
+  const up = giveHand(g, 'P1', 'u_mad_4');
+  giveHand(g, 'P1', 'u_mad_2');
+  giveHand(g, 'P1', 'u_mad_5');
   giveHand(g, 'P1', 'u_yan_1');
-  const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
-  ok(r.ok, '交互模式升变杏子应成功：' + (r.error || ''));
-  ok(p.pending.length === 1 && p.pending[0].kind === 'discard', '升变杏子后应挂起弃牌选择');
+  const r = g.action('P1', { type: 'upgrade', hand: up, materials: [mat.uid] });
+  ok(r.ok, '交互模式用杏子升变应成功：' + (r.error || ''));
+  ok(p.pending.length === 1 && p.pending[0].kind === 'discard' && p.pending[0].filter,
+    '升变杏子后应挂起带筛选的弃牌选择');
+  // 升变扣掉手牌里的巴麻美后，剩余手牌为：0=美树沙耶香(Ⅱ) 1=晓美焰(Ⅳ) 2=焰苗(Ⅰ)
+  const bad = g.action('P1', { type: 'discardPick', cards: [2] });
+  ok(!bad.ok, 'Ⅰ 级单位不符合筛选条件，应被拒绝');
   const pick = g.action('P1', { type: 'discardPick', cards: [0] });
-  ok(pick.ok, '弃牌选择应能正常结算：' + (pick.error || ''));
-  ok(p.pending.length === 0 && p.hand.length === 0, '选完弃牌后待选清空、手牌弃掉');
+  ok(pick.ok, '选择合法牌应能正常结算：' + (pick.error || ''));
+  const p2 = g.me('P1'); // 失败动作触发整局回滚后 players 会被替换，重新取引用
+  ok(p2.pending.length === 0 && p2.hand.length === 2, '选完弃牌后待选清空、手牌剩 2 张');
 }
 
 /* 11. 迅速 / 闪击：部署当回合都能打单位，只有闪击能打玩家 */

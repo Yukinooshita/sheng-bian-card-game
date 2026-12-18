@@ -26,11 +26,17 @@ module.exports = {
         result = this.doMulligan(pid, a);
       } else if (this.phase !== 'play') {
         return { ok: false, error: '对局尚未开始' };
-      } else if (a.type === 'discardPick' || a.type === 'allyDamagePick' || a.type === 'suppressPick') {
+      } else if (a.type === 'discardPick' || a.type === 'allyDamagePick' || a.type === 'suppressPick'
+        || a.type === 'repairPick' || a.type === 'immediateAttackPick'
+        || a.type === 'handToGravePick' || a.type === 'graveUnitPick') {
         // 自己回合、对手回合都可以先把这个选择做完
         result = a.type === 'discardPick' ? this.doDiscardPick(pid, a)
           : a.type === 'allyDamagePick' ? this.doAllyDamagePick(pid, a)
-          : this.doSuppressPick(pid, a);
+          : a.type === 'suppressPick' ? this.doSuppressPick(pid, a)
+          : a.type === 'repairPick' ? this.doRepairPick(pid, a)
+          : a.type === 'immediateAttackPick' ? this.doImmediateAttackPick(pid, a)
+          : a.type === 'handToGravePick' ? this.doHandToGravePick(pid, a)
+          : this.doGraveUnitPick(pid, a);
       } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
       } else if (pid !== this.active) {
@@ -49,6 +55,7 @@ module.exports = {
           default: return { ok: false, error: '未知操作' };
         }
       }
+      if (result && result.ok) this.drainThen();
     } catch (err) {
       // 任何意外都整局回滚，避免“扣了行动点但效果没发生”
       this.restore(snap);
@@ -73,6 +80,9 @@ module.exports = {
     const need = Math.min(item.n, p.hand.length);
     if (list.length !== need) fail(`请选择 ${need} 张牌`);
     if (list.some((i) => !(i >= 0 && i < p.hand.length))) fail('选择不合法');
+    if (item.filter && list.some((i) => !this.matchDiscardFilter(p.hand[i] && p.hand[i].cid, item.filter))) {
+      fail('选择的牌不符合条件');
+    }
     p.pending = p.pending.filter((x) => x !== item);
     this.discardNow(pid, need, list, item.reason);
     return { ok: true };
@@ -251,9 +261,35 @@ module.exports = {
     this.log(`${p.name} 使用指令 ${def.name}（第 ${cmdIndex} 张）。`);
     if (skipTarget) this.log(`${p.name} 跳过 ${def.name} 的选目标效果。`);
     const twice = this.ownHasKw(pid, 'doubleZeroCommand') && (def.cost || 0) === 0;
-    for (let k = 0; k < (twice ? 2 : 1); k++) {
-      effects.forEach((e) => this.applyEffect(pid, chosenUnit, e, { chosenUnit, cmdIndex, command: true }));
+    const cmdMeta = { cid: inst.cid, name: def.name, cmdIndex, skipTarget };
+    let paused = false;
+    const loops = twice ? 2 : 1;
+    outer:
+    for (let k = 0; k < loops; k++) {
+      for (let ei = 0; ei < effects.length; ei++) {
+        this.applyEffect(pid, chosenUnit, effects[ei], { chosenUnit, cmdIndex, command: true });
+        if (this._pause) {
+          const pauser = this._pause;
+          this._pause = null;
+          const lvl = chosenUnit
+            ? (CARDS[chosenUnit.cardId] ? CARDS[chosenUnit.cardId].level : chosenUnit.level)
+            : 0;
+          const item = Object.assign({
+            reason: pauser.reason || '选择',
+            cmd: cmdMeta,
+            rest: effects.slice(ei + 1),
+            chosenUid: chosenUnit ? chosenUnit.uid : null,
+            chosenLevel: lvl,
+            chosenCardId: chosenUnit ? chosenUnit.cardId : null,
+            chosenName: chosenUnit ? chosenUnit.name : ''
+          }, pauser);
+          this.pushPending(pid, item);
+          paused = true;
+          break outer;
+        }
+      }
     }
+    if (paused) return { ok: true };
     this.sweepDead();
 
     inst.uses += 1;

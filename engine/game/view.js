@@ -24,6 +24,8 @@ module.exports = {
       stunned: u.stunned, suppress: u.suppress, pressure: u.pressure,
       attacksLeft: u.attacksLeft, maxAttacks: u.maxAttacks,
       inherentUsed: !!u.inherentUsed,
+      doomed: !!u.doomed,
+      noUpgrade: u.noUpgradeTurn === this.turn,
       equipCount: (u.equip || []).length,
       equips: (u.equip || []).map((e) => ({
         cid: e.cid,

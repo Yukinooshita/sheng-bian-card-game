@@ -81,7 +81,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!list.length) { this.log('没有可以消灭的己方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
       this.log(`${pick.name} 被消灭（作为代价）。`);
-      this.killUnit(pick, true);
+      this.killUnit(pick, true, { die: false });
       break;
     }
     // 触发场上所有己方单位的亡计（回忆）
@@ -117,7 +117,7 @@ module.exports = function (pid, source, e, ctx, t) {
         for (let k = 0; k < (e.value || 1); k++) {
           const cid = p.discard.pop();
           if (!cid) break;
-          p.grave.push(cid);
+          this.toGrave(q, cid);
           this.log(`${p.name} 将弃牌区顶的 ${CARDS[cid] ? CARDS[cid].name : cid} 放入阵亡区。`);
         }
       });

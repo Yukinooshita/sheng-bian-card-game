@@ -99,7 +99,7 @@ module.exports = function (pid, source, e, ctx, t) {
         if (!fp.hand.length) break;
         const i = this.rng.int(fp.hand.length);
         const card = fp.hand.splice(i, 1)[0];
-        fp.grave.push(card.cid);
+        this.toGrave(fp.id, card.cid);
         this.log(`${fp.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
       }
       break;
@@ -139,7 +139,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'destroySuppressed': {
       ['P1', 'P2'].forEach((q) => {
         this.me(q).field.filter(Boolean).forEach((u) => {
-          if ((u.suppress || 0) > 0) this.killUnit(u, true);
+          if ((u.suppress || 0) > 0) this.killUnit(u, true, { die: false });
         });
       });
       break;

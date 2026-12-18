@@ -32,8 +32,7 @@ module.exports = function (pid, source, e, ctx, t) {
           if (!qp.hand.length) break;
           const i = this.rng.int(qp.hand.length);
           const card = qp.hand.splice(i, 1)[0];
-          qp.grave.push(card.cid);
-          this.fireCard(q, card.cid, 'onGrave');
+          this.toGrave(q, card.cid);
         }
         this.log(`${qp.name} 将 ${n} 张手牌放入阵亡区。`);
         this.draw(q, n, '效果');
@@ -81,7 +80,7 @@ module.exports = function (pid, source, e, ctx, t) {
         if (gi < 0) continue;
         p.grave.splice(gi, 1);
         const d = CARDS[cid];
-        target.equip.push({ cid, atk: d.atk || 0, hp: d.hp || 0, level: d.level });
+        target.equip.push({ cid, atk: d.atk || 0, hp: d.hp || 0, level: d.level, perm: true });
         n += 1;
         this.log(`${d.name} 作为装备挂到 ${target.name} 上（攻 +${d.atk || 0}）。`);
       }

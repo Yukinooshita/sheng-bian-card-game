@@ -28,7 +28,7 @@ module.exports = {
   x_higurashi_3: {
     effects: {
       onDeploy: [{ op: 'addCard', cid: 'x_higurashi_ct1', to: 'discard', side: 'foe' }],
-      onGrave: [{ op: 'addCard', cid: 'x_higurashi_6', to: 'discard' }]
+      onDie: [{ op: 'addCard', cid: 'x_higurashi_6', to: 'discard' }]
     }
   },
   // 前原圭一：己方洗牌库或失去生命时永久 +5/+5；弃掉时生命 +1
@@ -52,7 +52,7 @@ module.exports = {
   x_higurashi_6: {
     effects: {
       onDeploy: [{ op: 'purgeNamed', cid: 'x_higurashi_ct1', side: 'foe' }],
-      onGrave: [{ op: 'shuffleCardIn', cid: 'x_higurashi_3' }]
+      onDie: [{ op: 'shuffleCardIn', cid: 'x_higurashi_3' }]
     }
   },
   // 一切都会结束：生命 +2，双方各拿 2 张御灶神，弃 2 张

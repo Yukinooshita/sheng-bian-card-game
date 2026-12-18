@@ -74,6 +74,7 @@ Object.assign(
   require('./game/status'),
   require('./game/effects'),
   require('./game/commands'),
+  require('./game/picks'),
   require('./game/view'),
   require('./game/record')
 );

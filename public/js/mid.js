@@ -155,7 +155,15 @@
         ? ('先选 ' + pend.n + ' 张要弃掉的牌（' + (pend.reason || '弃牌') + '）：直接点手牌多选，选够后点确认。')
         : pend.kind === 'suppress'
           ? ('选择要压制的敌方单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或点“跳过效果”不选。')
-          : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
+          : pend.kind === 'repairPick'
+            ? ('选择要修复的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或跳过获得生命 +1。')
+            : pend.kind === 'immediateAttackPick'
+              ? ('选择立即攻击目标（' + (pend.reason || '效果') + '）：必须完成这次攻击后才能进行其它操作。')
+              : pend.kind === 'handToGravePick'
+                ? ('选择 1 张手牌放入墓地（' + (pend.reason || '效果') + '）：这一步不能取消。')
+                : pend.kind === 'graveUnitPick'
+                  ? ('从己方阵亡区选择 1 张单位加入手牌（' + (pend.reason || '效果') + '）：这一步不能取消。')
+                  : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
       $('hintBar').textContent = hint;
       return;
     }

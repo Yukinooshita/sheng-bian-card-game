@@ -27,23 +27,44 @@ module.exports = function (pid, source, e, ctx, t) {
       this.soleAllUntil = this.turn + 1;
       break;
     }
-    // 双方场上所有单位进弃牌区，各自抽等于“自己失去数量”的牌（魔女之夜）
+    // 魔女之夜：双方场上所有单位 + 装置进弃牌区（装备随宿主），全部进完后按槽序
+    // 收集触发并按后发先至（栈）逐个结算；然后双方各抽“全场被清掉的单位总数”
     case 'clearFieldDraw': {
-      ['P1', 'P2'].forEach((q) => {
+      const sides = [pid, otherOf(pid)];
+      const items = [];
+      sides.forEach((q) => {
         const qp = this.me(q);
-        const n = qp.field.filter(Boolean).length;
-        qp.field.forEach((u) => {
-          if (u) {
-            qp.discard.push(u.cardId);
-            u.dead = true;
-            this.fireCard(q, u.cardId, 'onDiscard');
-          }
+        qp.field.forEach((u, slot) => {
+          if (!u) return;
+          qp.field[slot] = null;
+          u.dead = true;
+          items.push({ owner: q, cid: u.cardId, kind: 'unit' });
+          (u.equip || []).forEach((eq) => items.push({ owner: q, cid: eq.cid, kind: 'equip' }));
+          u.equip = [];
         });
-        qp.field = new Array(Math.max(this.cfg.fieldSlots, qp.field.length)).fill(null);
-        this.log(`${qp.name} 场上 ${n} 个单位进入弃牌区。`);
-        if (n) this.draw(q, n, '魔女之夜');
+        // 装置视为位于槽 1..n 之后的额外部署槽队列
+        qp.devices.slice().forEach((d) => {
+          if (!d) return;
+          d.dead = true;
+          items.push({ owner: q, cid: d.cardId, kind: 'device' });
+        });
+        qp.devices = [];
       });
+      const total = items.filter((x) => x.kind !== 'equip').length;
+      items.forEach((x) => { this.me(x.owner).discard.push(x.cid); });
+      sides.forEach((q) => { this.log(`${this.me(q).name} 场上单位被魔女之夜送入弃牌区。`); });
       this.recalcAll();
+      // 后发先至：按收集顺序的逆序结算“进入弃牌区时”
+      for (let i = items.length - 1; i >= 0; i--) {
+        const x = items[i];
+        this.fireCard(x.owner, x.cid, 'onDiscard', { reason: '魔女之夜' });
+      }
+      if (total > 0) {
+        this.draw(sides[0], total, '魔女之夜');
+        this.draw(sides[1], total, '魔女之夜');
+      } else {
+        this.log('场上没有单位，魔女之夜不抽牌。');
+      }
       break;
     }
     // 立即攻击一次，回合结束阵亡（碎裂）
@@ -104,7 +125,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!list.length) { this.log('敌方没有符合条件的单位。'); break; }
       const one = list[this.rng.int(list.length)];
       this.log(`${one.name} 被消灭。`);
-      this.killUnit(one, true);
+      this.killUnit(one, true, { die: false });
       break;
     }
     // 眩晕敌方全体
@@ -129,10 +150,13 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 按目标等级给玩家回血（碎裂）
+    // 按目标等级给玩家回血（碎裂）；等级按印刷基础等级
     case 'healPlayerByLevel': {
       const p = this.me(pid);
-      const total = t.units.reduce((n, u) => n + (u.level || 0), 0) * (e.value || 1);
+      const total = t.units.reduce((n, u) => {
+        const lv = CARDS[u.cardId] ? CARDS[u.cardId].level : (u.level || 0);
+        return n + lv;
+      }, 0) * (e.value || 1);
       if (total > 0) {
         p.life += total;
         this.log(`${p.name} 回复 ${total} 点生命，现有 ${p.life}。`);
