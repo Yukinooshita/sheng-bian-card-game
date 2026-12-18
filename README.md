@@ -11,7 +11,7 @@
 
 - **不需要 `npm install`**：只用 Node 自带模块（HTTP + 自己写的 WebSocket）
 - **不需要上架**：双击 `启动游戏.bat` 就是一台服务器，网址发给朋友就开局
-- **服务端权威**：部署、升变、攻击、伤害全部在服务器判定，改前端改不出作弊
+- **服务端权威**：部署、升变、攻击、伤害全部在 `engine/` 判定；本地/局域网由 `server.js` 调用，静态页公共中继由房主浏览器调用同一套引擎（适合朋友间娱乐，见下方静态网页版说明）
 - **27 套卡组全部可用**：炎 / 森 / 影 / 小圆 / 海贼王 / 孤独摇滚 / 结城友奈 / 学院孤岛 / 少女乐队的呐喊 / 迷途之子 / Another / 黑岩射手 / 寒蝉鸣泣之时 / 轻音少女 / GQuX / BLACK SOULS 2，再加未闻花名、凉宫春日的忧郁、漆黑的子弹、NOeSIS、少女终末旅行、摇曳百合、夏洛特、中二病也要谈恋爱、Little Busters、少女歌剧和初始卡组
 - **机制全部接线**：部署时 / 亡计 / 进入墓地 / 离开场上 / 受伤 / 击杀 / 弃牌 / 除外 / 修复 / 幻象 / 装置 / 限制解除等触发都已经接上，27 套都能按卡面效果打，不再有"实验"标签
 - **单机练习**：大厅点"自己打自己 · 单机"，选两边的卡组，就能在一台设备上轮流操作甲乙两方，用来试卡组
@@ -77,13 +77,16 @@ node server.js 8080      # 或 npm start
 
 详细步骤（含防火墙、端口占用、部署到云服务器）见 **`使用说明.md`**。
 
-### 手机离线单机版（静态网页）
+### 静态网页版（GitHub Pages）：公共中继联机 + 离线单机
 
 不需要电脑开服务器：push 到 `main` 后由 GitHub Actions 自动把 `public/` 和 `engine/` 发布到 GitHub Pages（`.github/workflows/pages.yml`，只复制文件、不打包），地址固定为 `https://<用户名>.github.io/sheng-bian-card-game/`（首次使用需在仓库 Settings → Pages 把 Source 设为 GitHub Actions）。
 
-- 页面打开后浏览器会自动发现没有联机服务器，切换到**离线单机模式**：只保留「自己打自己 · 单机」，规则引擎直接在手机浏览器里运行。
-- 首次联网打开时 Service Worker 会缓存页面、脚本与全部 `engine/*.js`；之后飞行模式、没有 WiFi 也能打开继续打，刷新后同一标签页还能恢复上一局。
+- 页面打开后浏览器发现没有同源联机服务器，会自动进入**在线联机模式**：大厅照常支持创建房间 / 加入 / 观战 / 自己打自己 · 单机，房间码仍是 4 位。
+- **房主浏览器当裁判**：房主的浏览器里直接运行同一套 `engine/` 规则，客人/观战者通过公共 MQTT over WSS 中继（默认 `wss://broker.emqx.io:8084/mqtt`，可在网址后加 `?relay=wss://你的broker` 换地址）与房主收发与本地 `server.js` 同格式的消息。
+- **重连与恢复**：客人/观战刷新或断网后凭本地 token 自动回到原座位并补发状态；房主同一标签页刷新会从 `sessionStorage` 恢复房间并用记录重放对局，再向所有人重推大厅/牌桌；房主关闭标签页或点「返回大厅」即房间关闭，客人会收到提示并回到大厅。
+- 公共中继不可用（或离线）时自动退回**离线单机模式**：只保留「自己打自己 · 单机」，规则引擎直接在浏览器里运行；首次联网打开时 Service Worker 会缓存页面、脚本与全部 `engine/*.js`，之后飞行模式、没有 WiFi 也能打开继续打，刷新后同一标签页还能恢复上一局。
 - 之后每次更新只要 `git push`：联网打开时会在后台更新缓存，最迟下一次打开生效（首次打开仍直接取最新），不需要重新生成任何文件。
+- 限制：房主必须保持页面打开；由房主浏览器判定，适合朋友间娱乐，不防房主作弊；消息经公共 broker 明文转发，不要用于正式比赛或敏感内容；不换房主。
 - 微信内置浏览器对本地缓存支持较差，建议用系统浏览器打开（iOS 可「添加到主屏幕」）。
 
 ---
@@ -192,6 +195,7 @@ node server.js 8080      # 或 npm start
 │  ├─ manifest.webmanifest / icon.svg   添加到主屏幕用
 │  ├─ app.js             入口：事件绑定、快捷键、启动、离线缓存预热
 │  └─ js/                交互模块（共用 window.SB）：core / unit-float / engine-loader /
+│                        mqtt / room(-util) / relay(-ctx/host/guest/solo) /
 │                        local / net / lobby / table / panels / mid / actions / overlays
 ├─ test/
 │  ├─ rules.js           基础规则 41 条断言
@@ -210,6 +214,7 @@ node server.js 8080      # 或 npm start
 │  ├─ net.js             真联机端到端 + 观战
 │  ├─ solo.js            单机端到端：双卡组 / 视角翻面 / 重开 / 重连
 │  ├─ local.js           离线单机：浏览器加载引擎 + 本地传输层协议（不启服务器）
+│  ├─ relay.js           静态页公共中继联机：内存假 MQTT broker + 沙箱浏览器端到端
 │  ├─ cdp.js             无头 Edge 截图验收入口（需本机 Edge）
 │  ├─ cdp_lib.js         CDP / WebSocket 验收公共库
 │  ├─ cdp/               验收场景：table / spectator / solo / float / pick_cmd
@@ -328,15 +333,16 @@ node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
 node test/net.js               # 建房→加入→开局→部署→拒绝非法攻击→重连→观战
 node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
 node test/local.js             # 离线单机：浏览器加载引擎 + 本地传输层协议（不启服务器）
+node test/relay.js             # 静态页公共中继联机：假 MQTT broker + 沙箱浏览器端到端
 ```
 
 `node test/sim.js 40 20261215` 可以按固定序号复现一批对局：同一串 `(种子, 动作)` 走出来的指纹一定一样，报 bug 时把这个种子贴上来就行。
 
 Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cdp.js`（会输出 13 张截图）。
 
-CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo / local（`.github/workflows/test.yml`）。
+CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo / local / relay（`.github/workflows/test.yml`）。
 
-当前状态：`103 项架构检查 + 16 + 19 + 41 + 150 + 215 + 42 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`111 项架构检查 + 16 + 19 + 41 + 150 + 215 + 42 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 

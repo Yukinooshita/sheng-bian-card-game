@@ -9,6 +9,8 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const loaderSrc = fs.readFileSync(path.join(ROOT, 'public/js/engine-loader.js'), 'utf8');
+const roomUtilSrc = fs.readFileSync(path.join(ROOT, 'public/js/room-util.js'), 'utf8');
+const roomSrc = fs.readFileSync(path.join(ROOT, 'public/js/room.js'), 'utf8');
 const localSrc = fs.readFileSync(path.join(ROOT, 'public/js/local.js'), 'utf8');
 const swSrc = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
 const PREFIX = 'https://example.test/sheng-bian-card-game/';
@@ -85,6 +87,8 @@ function bootLocal(mod, msgs, token, opts) {
     bootDone: () => boot.push(['done']),
     boot
   };
+  new Function(roomUtilSrc)();
+  new Function(roomSrc)();
   new Function(localSrc)();
   return global.SB;
 }

@@ -53,3 +53,6 @@ jobs:
 
       - name: 浏览器离线单机（引擎加载器 + 本地传输层）
         run: node test/local.js
+
+      - name: 静态页公共中继联机（假 MQTT broker + 沙箱浏览器）
+        run: node test/relay.js

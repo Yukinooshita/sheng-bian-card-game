@@ -8,69 +8,34 @@
  */
 (function (SB) {
   const { S, toast } = SB;
-  const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const RoomCore = SB.RoomCore;
   const STORE_KEY = 'sb_local_game';
 
   let mod = null;      // { engine, cards, config }
   let loading = null;
-  let room = null;     // { code, solo, status, seats, game }
-
-  function sanitizeName(name) {
-    const s = String(name || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 12);
-    return s || '无名玩家';
-  }
-
-  function newToken() {
-    let s = '';
-    for (let i = 0; i < 18; i++) s += Math.floor(Math.random() * 16).toString(16);
-    return s;
-  }
-
-  function newCode() {
-    let code = '';
-    for (let i = 0; i < 4; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-    return code;
-  }
-
-  // 与 server.js 的 soloPid 一致：换牌阶段先甲后乙，对局中跟随当前行动方
-  function soloPid(g) {
-    if (!g) return 'P1';
-    if (g.phase === 'mulligan') return g.players.P1.mullDone ? 'P2' : 'P1';
-    return g.active;
-  }
-
-  function lobbyInfo(r) {
-    return {
-      t: 'lobby',
-      code: r.code,
-      you: 'P1',
-      solo: true,
-      watch: false,
-      spectCount: 0,
-      spectNames: [],
-      status: r.status,
-      players: ['P1', 'P2'].map((slot) => {
-        const s = r.seats[slot];
-        return { slot, name: s.name, deckId: s.deckId, ready: s.ready, online: !!s.online };
-      })
-    };
-  }
+  let core = null;     // 浏览器内房间状态机（见 room.js）
 
   function emit(msg) {
     if (SB.handle) SB.handle(msg);
   }
 
-  function broadcastState() {
-    const g = room && room.game;
-    if (!g) return;
-    const pid = soloPid(g);
-    emit({ t: 'state', view: g.view(pid), you: pid, solo: true });
+  function ensureCore() {
+    if (core) return core;
+    core = RoomCore.create({
+      engine: mod.engine,
+      send: function (token, msg) { emit(msg); },
+      onChange: saveRecord
+    });
+    return core;
   }
 
   function saveRecord() {
-    if (!room || !room.game) return;
+    if (!core) return;
+    const room = core.getRoom();
+    const game = core.getGame();
+    if (!room || !game) return;
     try {
-      sessionStorage.setItem(STORE_KEY, JSON.stringify({ code: room.code, record: room.game.record() }));
+      sessionStorage.setItem(STORE_KEY, JSON.stringify({ code: room.code, record: game.record() }));
     } catch (e) { /* 存不下就算了，不影响对局 */ }
   }
 
@@ -78,78 +43,31 @@
     try { sessionStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
   }
 
-  function startGame() {
-    if (!room) return;
-    const a = room.seats.P1;
-    const b = room.seats.P2;
-    const deckA = mod.engine.DECKS.find((d) => d.id === a.deckId);
-    const deckB = mod.engine.DECKS.find((d) => d.id === b.deckId);
-    if (!deckA || !deckB) {
-      emit({ t: 'err', msg: '单机模式要先选好两边的卡组' });
-      return;
-    }
-    room.game = new mod.engine.Game({
-      p1: a.name,
-      p2: b.name,
-      deckP1: deckA,
-      deckP2: deckB,
-      config: { interactive: true }
-    });
-    room.status = 'playing';
-    a.ready = false;
-    b.ready = false;
-    saveRecord();
-    emit(lobbyInfo(room));
-    broadcastState();
-  }
-
   function createSolo(msg) {
-    const deckA = mod.engine.DECKS.find((d) => d.id === (msg.deckA || msg.deckId));
-    const deckB = mod.engine.DECKS.find((d) => d.id === (msg.deckB || msg.deckA || msg.deckId));
-    if (!deckA || !deckB) {
-      emit({ t: 'err', msg: '单机模式要先选好两边的卡组' });
-      return;
-    }
-    const name = sanitizeName(msg.name);
-    room = {
-      code: newCode(),
-      solo: true,
-      status: 'lobby',
-      seats: {
-        P1: { name: name + '·甲', deckId: deckA.id, ready: true, online: true },
-        P2: { name: name + '·乙', deckId: deckB.id, ready: true, online: false }
-      },
-      game: null
-    };
-    emit({ t: 'joined', code: room.code, you: 'P1', solo: true });
-    startGame();
+    ensureCore().createSolo({
+      token: S.token,
+      name: msg.name,
+      deckA: msg.deckA || msg.deckId,
+      deckB: msg.deckB || msg.deckA || msg.deckId
+    });
   }
 
   function doAction(msg) {
+    if (!core) return;
+    const room = core.getRoom();
     if (!room || !room.game) return;
-    const g = room.game;
-    const action = msg.action || {};
-    if (g.phase === 'over' && action.type !== 'rematch') {
-      emit({ t: 'err', msg: '对局已结束' });
-      return;
-    }
-    const r = g.action(soloPid(g), action);
-    if (!r.ok) emit({ t: 'err', msg: r.error || '操作无效' });
-    broadcastState();
-    if (g.phase === 'over') {
-      room.status = 'over';
-      emit(lobbyInfo(room));
-    }
-    saveRecord();
+    core.action(room.seats.P1.token, msg.action || {});
   }
 
   function rematch() {
+    if (!core) return;
+    const room = core.getRoom();
     if (!room || !room.game) return;
-    startGame();
+    core.rematch(room.seats.P1.token);
   }
 
   function restoreRecord() {
-    if (room) return;
+    if (!core || core.getRoom()) return;
     let raw = null;
     try { raw = sessionStorage.getItem(STORE_KEY); } catch (e) { return; }
     if (!raw) return;
@@ -163,29 +81,23 @@
       clearRecord();
       return;
     }
-    room = {
-      code: saved.code || newCode(),
-      solo: true,
-      status: game.phase === 'over' ? 'over' : 'playing',
-      seats: {
-        P1: { name: rec.p1, deckId: rec.deckP1, ready: false, online: true },
-        P2: { name: rec.p2, deckId: rec.deckP2, ready: false, online: false }
-      },
-      game
-    };
-    emit({ t: 'joined', code: room.code, you: 'P1', solo: true, resumed: true });
-    emit(lobbyInfo(room));
-    broadcastState();
+    core.restoreSolo({
+      token: S.token,
+      code: saved.code || RoomCore.newCode(),
+      game,
+      rec
+    });
   }
 
   function localSend(obj) {
     if (!obj) return;
     if (!mod) { toast('离线引擎还在加载，请稍候再试', true); return; }
+    ensureCore();
     const t = obj.t;
     if (t === 'createSolo') { createSolo(obj); return; }
     if (t === 'action') { doAction(obj); return; }
     if (t === 'rematch') { rematch(); return; }
-    if (t === 'leave') { room = null; clearRecord(); return; }
+    if (t === 'leave') { core.clear(); clearRecord(); return; }
     if (t === 'ping') { emit({ t: 'pong' }); return; }
     if (t === 'create' || t === 'join' || t === 'setDeck' || t === 'ready') {
       emit({ t: 'err', msg: '离线单机版只支持「自己打自己 · 单机」' });
@@ -231,9 +143,10 @@
         return;
       }
       let token = S.token || '';
-      if (!token || token.length < 8) token = newToken();
+      if (!token || token.length < 8) token = RoomCore.newToken();
       S.token = token;
       try { localStorage.setItem('sb_token', token); } catch (e) { /* ignore */ }
+      ensureCore();
       emit({
         t: 'hello',
         token,

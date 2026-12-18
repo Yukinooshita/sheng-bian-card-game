@@ -8,6 +8,7 @@
 
   // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
   const showTable = function () { return SB.showTable.apply(this, arguments); };
+  const showLobby = function () { return SB.showLobby.apply(this, arguments); };
   const renderLobby = function () { return SB.renderLobby.apply(this, arguments); };
   const renderDecks = function () { return SB.renderDecks.apply(this, arguments); };
   const renderTable = function () { return SB.renderTable.apply(this, arguments); };
@@ -15,6 +16,7 @@
   /* ---------------- 连接 ---------------- */
 
   let localSwitched = false;
+  let relayStarting = false;
 
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
@@ -35,19 +37,43 @@
     if (SB.localConnect) SB.localConnect();
   }
 
+  // 同源没有联机服务器（例如 GitHub Pages 静态托管）时先尝试公共中继联机，连不上再退回离线单机
+  function fallbackNoServer() {
+    if (location.search.indexOf('local=1') >= 0 || !SB.relayConnect) { switchLocal(); return; }
+    if (S.relay || relayStarting) return;
+    relayStarting = true;
+    const ws = S.ws;
+    S.ws = null;
+    if (ws) {
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+      try { ws.close(); } catch (e) { /* ignore */ }
+    }
+    Promise.resolve().then(() => SB.relayConnect()).then((ok) => {
+      if (ok) return;
+      S.relay = false;
+      relayStarting = false;
+      switchLocal();
+    }).catch(() => {
+      S.relay = false;
+      relayStarting = false;
+      switchLocal();
+    });
+  }
+
   function connect() {
     if (S.local) {
       if (SB.localConnect) SB.localConnect();
       return;
     }
+    if (S.relay) return;
     if (S.ws && (S.ws.readyState === 0 || S.ws.readyState === 1)) return;
     if (location.search.indexOf('local=1') >= 0) { switchLocal(); return; }
     let ws;
-    try { ws = new WebSocket(wsUrl()); } catch (e) { switchLocal(); return; }
+    try { ws = new WebSocket(wsUrl()); } catch (e) { fallbackNoServer(); return; }
     S.ws = ws;
     let opened = false;
     const timer = setTimeout(() => {
-      if (!opened && S.ws === ws) switchLocal();
+      if (!opened && S.ws === ws) fallbackNoServer();
     }, 4000);
 
     ws.onopen = () => {
@@ -64,12 +90,12 @@
     };
     ws.onclose = () => {
       clearTimeout(timer);
-      if (!opened) { switchLocal(); return; }
+      if (!opened) { fallbackNoServer(); return; }
       setConn(false);
       scheduleRetry();
     };
     ws.onerror = () => {
-      if (!opened) switchLocal();
+      if (!opened) fallbackNoServer();
       else setConn(false);
     };
   }
@@ -89,6 +115,10 @@
   function send(obj) {
     if (S.local) {
       if (SB.localSend) SB.localSend(obj);
+      return;
+    }
+    if (S.relay) {
+      if (SB.relaySend) SB.relaySend(obj);
       return;
     }
     if (!S.ws || S.ws.readyState !== 1) { toast('连接断开，正在重连…', true); return; }
@@ -140,6 +170,31 @@
         showTable();
         renderTable();
         break;
+
+      case 'closed': {
+        S.view = null;
+        S.lobby = null;
+        S.solo = false;
+        S.watch = false;
+        S.code = '';
+        S.you = null;
+        if (S.mulliganSel) S.mulliganSel.clear();
+        S.detailOff = false;
+        S.detailKey = '';
+        S.prev = null;
+        S.handOrder = [];
+        S.endArmed = 0;
+        try { localStorage.removeItem('sb_room'); } catch (e) { /* ignore */ }
+        $('roomLabel').textContent = '';
+        $('roomPanel').classList.add('hidden');
+        if (SB.closeOverlay) SB.closeOverlay();
+        if (SB.closeUnitFloat) SB.closeUnitFloat();
+        if (SB.clearSel) SB.clearSel();
+        showLobby();
+        renderLobby();
+        toast(msg.msg || '房间已关闭', true);
+        break;
+      }
 
       case 'err':
         toast(msg.msg || '操作失败', true);

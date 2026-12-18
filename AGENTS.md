@@ -19,7 +19,7 @@
 
 1. **零依赖**。不允许出现 `import` 第三方包、不允许 `npm install`、不允许改 `package.json` 的 `dependencies`。只用 Node 标准库。原因：这个文件夹要能整包拷给任何人直接跑。
 2. **零构建**。前端是原生 HTML/CSS/JS，直接由 `server.js` 静态托管。不允许引入 React/Vue/Vite/TypeScript/打包步骤/`tsconfig`。
-3. **服务端权威**。任何"能不能打/算多少伤害/谁赢了"的判断必须发生在 `engine/`（由 `server.js` 调用）。前端 `public/app.js` 与 `public/js/*` 里的合法性预判只用于即时反馈，**不能作为唯一判据**，也不要把它当成可以绕过的地方。
+3. **服务端权威**。任何"能不能打/算多少伤害/谁赢了"的判断必须发生在 `engine/`：本地/局域网由 `server.js` 调用；GitHub Pages 静态页没有服务器时，由房主浏览器经 `public/js/room.js` 调用同一套 `engine/`（公共 MQTT 中继只转发消息，适合朋友间娱乐）。前端 `public/app.js` 与 `public/js/*` 里的合法性预判只用于即时反馈，**不能作为唯一判据**，也不要把它当成可以绕过的地方。
 
 ## 3. 目录职责（改东西先找对文件）
 
@@ -37,9 +37,9 @@
 | `engine/ops/*.js` | 137 个效果 op，按主题分 12 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
 | `public/index.html` `style.css` `table.css` `overlay.css` | 页面骨架与样式（基础/牌桌/弹层三段，按此顺序加载） | 改界面样式、排版、提示文案 |
-| `public/app.js` + `public/js/*.js` | 大厅与牌桌前端：`app.js` 是入口（事件绑定、快捷键、启动、离线缓存预热），`public/js/` 按职责拆模块（core / unit-float / engine-loader / local / net / lobby / table / panels / mid / actions / overlays），共用 `window.SB` 命名空间；`engine-loader.js` 在浏览器里按 require 递归加载 `engine/*.js`，`local.js` 在没有服务器时顶替 WebSocket 跑单机 | 改界面、交互、提示文案、离线单机 |
+| `public/app.js` + `public/js/*.js` | 大厅与牌桌前端：`app.js` 是入口（事件绑定、快捷键、启动、离线缓存预热），`public/js/` 按职责拆模块（core / unit-float / engine-loader / mqtt / room(-util) / relay(-ctx/host/guest/solo) / local / net / lobby / table / panels / mid / actions / overlays），共用 `window.SB` 命名空间；`engine-loader.js` 在浏览器里按 require 递归加载 `engine/*.js`；`local.js` 在没有服务器时顶替 WebSocket 跑离线单机；`mqtt.js` + `room.js` + `relay*.js` 在静态页走公共 MQTT 中继（房主浏览器当裁判），中继不可用或 `?local=1` 退回离线单机 | 改界面、交互、提示文案、离线单机、静态页中继联机 |
 | `public/sw.js` `manifest.webmanifest` | Service Worker 离线缓存（联网取最新、断网回退缓存）与添加到主屏幕 | 改离线缓存策略 |
-| `.github/workflows/pages.yml` | push main 时把 `public/` 与 `engine/` 组装到 `_site/` 发布 GitHub Pages（不打包、不生成代码） | 改静态部署 |
+| `.github/workflows/pages.yml` | push main 时把 `public/` 与 `engine/` 组装到 `_site/` 发布 GitHub Pages（不打包、不生成代码；静态页自动走公共中继联机，连不上中继退回离线单机） | 改静态部署 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
 | `test/rules_new.js` + `test/rules_new/part*.js` | 150 条新卡组/新机制断言（入口 + 两个分段模块） | 新机制改动必须同步补 |
 | `test/mechanics.js` + `test/mechanics/batch*.js` | 215 条卡组机制断言（入口 + 四批模块，覆盖 27 套卡组） | 改 `effects_extra.js` 或 `engine/wiring/*` 必须同步补 |
@@ -54,6 +54,7 @@
 | `test/net.js` | 真联机端到端：建房→加入→开局→部署→拒绝非法攻击→重连→观战 | 动了 `server.js` 必须跑 |
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
 | `test/local.js` | 离线单机：模拟浏览器加载 `engine/*.js` + 本地传输层跑通单机流程（不启服务器） | 动了 `engine-loader.js` / `local.js` / `net.js` 回退逻辑必须跑 |
+| `test/relay.js` | 37 条公共中继联机断言：内存假 MQTT broker + vm 沙箱加载真实前端脚本，覆盖建房/加入/观战/开局/部署/拒绝/房间已满/断线重连/刷新恢复/房主恢复/seq 补发/离线期间房主离开/房间关闭/中继单机与恢复 | 动了 `public/js/mqtt.js`、`room*.js`、`relay*.js`、`net.js` 中继回退或 `local.js` 单机复用必须跑 |
 | `test/cdp.js` + `test/cdp_lib.js` + `test/cdp/*.js` | 无头 Edge 截图验收：入口、公共库（CDP/WS）与 5 个场景模块（table / spectator / solo / float / pick_cmd）；需要本机 Edge，会杀进程删临时 profile | 动了前端想看图 |
 | `test/export_cards.js` | 从 `cards.js` 生成 `卡表.md` | 改了卡池就跑 |
 | `tools/check.js` | 零依赖自检：编码 / BOM / CRLF、JS 语法、HTML 标签与本地引用、CSS 配平、硬编码密钥；`--staged` 额外查暂存区 | 加检查规则时 |
@@ -87,6 +88,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe test\net.js                          # 联机 + 观战
 .\runtime\node.exe test\solo.js                        # 单机（自己打自己）
 .\runtime\node.exe test\local.js                       # 离线单机（浏览器加载引擎 + 本地传输层）
+.\runtime\node.exe test\relay.js                       # 静态页公共中继联机（假 MQTT broker + 沙箱浏览器）
 ```
 
 装了系统 Node 的机器上，把 `.\runtime\node.exe` 换成 `node` 即可（CI 就是这样跑的）。
@@ -99,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 - 改了 `engine/effects_extra.js` 或 `engine/wiring/*`（给卡组接机制 / 转正某套）→ 跑 `test/mechanics.js`，新接的卡要有断言；转正的卡组同时更新 README / AGENTS 里的卡组计数。
 - 改了 `cards.js` → 跑 `node test/export_cards.js` 重新生成 `卡表.md`，再跑 `test/mechanics.js`、`test/commands_smoke.js` 与 `test/sim.js 40` 确认没崩溃。
 - 改了 `server.js` → 必须跑 `test/net.js`（它会真起服务器、真连 WebSocket）；单机/视角相关再跑 `test/solo.js`。
-- 改了前端 → 至少跑一次 `test/net.js` 确认页面还能被托管；动了单机/视角再跑 `test/solo.js`；有条件跑 `test/cdp.js` 出图。
+- 改了前端 → 至少跑一次 `test/net.js` 确认页面还能被托管；动了单机/视角再跑 `test/solo.js`；动了静态页中继联机（`mqtt.js` / `room*.js` / `relay*.js` / `net.js` 回退 / `local.js` 单机复用）必须跑 `test/relay.js` 与 `test/local.js`；有条件跑 `test/cdp.js` 出图。
 - 提交前跑 `node tools/check.js`（`npm run check`）：它拦 BOM/CRLF、语法错、坏引用、硬编码密钥；先 `git add` 再 `node tools/check.js --staged` 可同时查暂存区有没有带上测试产物。
 - **不要在测试里放宽断言来"让它变绿"**。测试挂了要么改代码，要么改断言并在提交信息里说明为什么原断言是错的。
 - 不要为了让测试通过而引入 `try/catch` 吞异常。
@@ -115,7 +117,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
   git -c http.sslVerify=false push
   ```
 
-- CI（`.github/workflows/test.yml`）会在 push / PR 上跑 `check` / `arch` / `deterministic` / `replay` / `rules` / `rules_new` / `mechanics` / `fixes` / `commands_smoke` / `sim 40` / `net` / `solo` / `local`。**CI 红了就是改坏了，不要绕过。**
+- CI（`.github/workflows/test.yml`）会在 push / PR 上跑 `check` / `arch` / `deterministic` / `replay` / `rules` / `rules_new` / `mechanics` / `fixes` / `commands_smoke` / `sim 40` / `net` / `solo` / `local` / `relay`。**CI 红了就是改坏了，不要绕过。**
 
 ## 7. 代码风格（跟着现有代码走）
 
