@@ -50,3 +50,6 @@ jobs:
 
       - name: 单机（自己打自己）
         run: node test/solo.js
+
+      - name: 浏览器离线单机（引擎加载器 + 本地传输层）
+        run: node test/local.js

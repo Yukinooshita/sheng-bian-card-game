@@ -37,7 +37,9 @@
 | `engine/ops/*.js` | 137 个效果 op，按主题分 12 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
 | `public/index.html` `style.css` `table.css` `overlay.css` | 页面骨架与样式（基础/牌桌/弹层三段，按此顺序加载） | 改界面样式、排版、提示文案 |
-| `public/app.js` + `public/js/*.js` | 大厅与牌桌前端：`app.js` 是入口（事件绑定、快捷键、启动），`public/js/` 按职责拆模块（core / unit-float / net / lobby / table / panels / mid / actions / overlays），共用 `window.SB` 命名空间 | 改界面、交互、提示文案 |
+| `public/app.js` + `public/js/*.js` | 大厅与牌桌前端：`app.js` 是入口（事件绑定、快捷键、启动、离线缓存预热），`public/js/` 按职责拆模块（core / unit-float / engine-loader / local / net / lobby / table / panels / mid / actions / overlays），共用 `window.SB` 命名空间；`engine-loader.js` 在浏览器里按 require 递归加载 `engine/*.js`，`local.js` 在没有服务器时顶替 WebSocket 跑单机 | 改界面、交互、提示文案、离线单机 |
+| `public/sw.js` `manifest.webmanifest` | Service Worker 离线缓存（联网取最新、断网回退缓存）与添加到主屏幕 | 改离线缓存策略 |
+| `.github/workflows/pages.yml` | push main 时把 `public/` 与 `engine/` 组装到 `_site/` 发布 GitHub Pages（不打包、不生成代码） | 改静态部署 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
 | `test/rules_new.js` + `test/rules_new/part*.js` | 150 条新卡组/新机制断言（入口 + 两个分段模块） | 新机制改动必须同步补 |
 | `test/mechanics.js` + `test/mechanics/batch*.js` | 215 条卡组机制断言（入口 + 四批模块，覆盖 27 套卡组） | 改 `effects_extra.js` 或 `engine/wiring/*` 必须同步补 |
@@ -51,6 +53,7 @@
 | `test/replay.js` | 记录与回放断言：整局重放、悔棋前缀、篡改检测 | 动了 `action()` 或记录格式时跑 |
 | `test/net.js` | 真联机端到端：建房→加入→开局→部署→拒绝非法攻击→重连→观战 | 动了 `server.js` 必须跑 |
 | `test/solo.js` | 单机端到端：双卡组开局→甲乙轮流换牌→视角翻面→双方可操作→重开→重连 | 动了单机/视角逻辑必须跑 |
+| `test/local.js` | 离线单机：模拟浏览器加载 `engine/*.js` + 本地传输层跑通单机流程（不启服务器） | 动了 `engine-loader.js` / `local.js` / `net.js` 回退逻辑必须跑 |
 | `test/cdp.js` + `test/cdp_lib.js` + `test/cdp/*.js` | 无头 Edge 截图验收：入口、公共库（CDP/WS）与 5 个场景模块（table / spectator / solo / float / pick_cmd）；需要本机 Edge，会杀进程删临时 profile | 动了前端想看图 |
 | `test/export_cards.js` | 从 `cards.js` 生成 `卡表.md` | 改了卡池就跑 |
 | `tools/check.js` | 零依赖自检：编码 / BOM / CRLF、JS 语法、HTML 标签与本地引用、CSS 配平、硬编码密钥；`--staged` 额外查暂存区 | 加检查规则时 |
@@ -83,6 +86,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe test\sim.js 40                       # 40 局机器人对局
 .\runtime\node.exe test\net.js                          # 联机 + 观战
 .\runtime\node.exe test\solo.js                        # 单机（自己打自己）
+.\runtime\node.exe test\local.js                       # 离线单机（浏览器加载引擎 + 本地传输层）
 ```
 
 装了系统 Node 的机器上，把 `.\runtime\node.exe` 换成 `node` 即可（CI 就是这样跑的）。
@@ -111,7 +115,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
   git -c http.sslVerify=false push
   ```
 
-- CI（`.github/workflows/test.yml`）会在 push / PR 上跑 `check` / `arch` / `deterministic` / `replay` / `rules` / `rules_new` / `mechanics` / `fixes` / `commands_smoke` / `sim 40` / `net` / `solo`。**CI 红了就是改坏了，不要绕过。**
+- CI（`.github/workflows/test.yml`）会在 push / PR 上跑 `check` / `arch` / `deterministic` / `replay` / `rules` / `rules_new` / `mechanics` / `fixes` / `commands_smoke` / `sim 40` / `net` / `solo` / `local`。**CI 红了就是改坏了，不要绕过。**
 
 ## 7. 代码风格（跟着现有代码走）
 

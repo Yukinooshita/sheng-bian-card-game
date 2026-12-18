@@ -14,18 +14,45 @@
 
   /* ---------------- 连接 ---------------- */
 
+  let localSwitched = false;
+
   function wsUrl() {
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     return proto + location.host;
   }
 
+  // 连不上服务器（例如静态托管）时，自动切到浏览器内的离线单机模式
+  function switchLocal() {
+    if (S.local || localSwitched) return;
+    localSwitched = true;
+    const ws = S.ws;
+    S.ws = null;
+    if (ws) {
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+      try { ws.close(); } catch (e) { /* ignore */ }
+    }
+    setConn(false);
+    if (SB.localConnect) SB.localConnect();
+  }
+
   function connect() {
+    if (S.local) {
+      if (SB.localConnect) SB.localConnect();
+      return;
+    }
     if (S.ws && (S.ws.readyState === 0 || S.ws.readyState === 1)) return;
+    if (location.search.indexOf('local=1') >= 0) { switchLocal(); return; }
     let ws;
-    try { ws = new WebSocket(wsUrl()); } catch (e) { scheduleRetry(); return; }
+    try { ws = new WebSocket(wsUrl()); } catch (e) { switchLocal(); return; }
     S.ws = ws;
+    let opened = false;
+    const timer = setTimeout(() => {
+      if (!opened && S.ws === ws) switchLocal();
+    }, 4000);
 
     ws.onopen = () => {
+      opened = true;
+      clearTimeout(timer);
       setConn(true);
       S.retry = 0;
       ws.send(JSON.stringify({ t: 'hello', token: S.token }));
@@ -35,11 +62,20 @@
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       handle(msg);
     };
-    ws.onclose = () => { setConn(false); scheduleRetry(); };
-    ws.onerror = () => { setConn(false); };
+    ws.onclose = () => {
+      clearTimeout(timer);
+      if (!opened) { switchLocal(); return; }
+      setConn(false);
+      scheduleRetry();
+    };
+    ws.onerror = () => {
+      if (!opened) switchLocal();
+      else setConn(false);
+    };
   }
 
   function scheduleRetry() {
+    if (S.local) return;
     S.retry = Math.min(S.retry + 1, 6);
     setTimeout(connect, 1000 * S.retry);
   }
@@ -51,6 +87,10 @@
   }
 
   function send(obj) {
+    if (S.local) {
+      if (SB.localSend) SB.localSend(obj);
+      return;
+    }
     if (!S.ws || S.ws.readyState !== 1) { toast('连接断开，正在重连…', true); return; }
     S.ws.send(JSON.stringify(obj));
   }

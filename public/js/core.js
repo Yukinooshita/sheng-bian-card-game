@@ -16,6 +16,7 @@
     you: null,
     watch: false,
     solo: false,      // 单机：自己打自己
+    local: false,     // 没有服务器，规则直接在浏览器里跑（离线单机版）
     code: '',
     lobby: null,
     sel: null,        // {type:'hand', i} | {type:'attack', uid} | {type:'equipUnit', uid}

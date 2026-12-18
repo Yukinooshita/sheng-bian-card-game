@@ -77,6 +77,15 @@ node server.js 8080      # 或 npm start
 
 详细步骤（含防火墙、端口占用、部署到云服务器）见 **`使用说明.md`**。
 
+### 手机离线单机版（静态网页）
+
+不需要电脑开服务器：push 到 `main` 后由 GitHub Actions 自动把 `public/` 和 `engine/` 发布到 GitHub Pages（`.github/workflows/pages.yml`，只复制文件、不打包），地址固定为 `https://<用户名>.github.io/sheng-bian-card-game/`（首次使用需在仓库 Settings → Pages 把 Source 设为 GitHub Actions）。
+
+- 页面打开后浏览器会自动发现没有联机服务器，切换到**离线单机模式**：只保留「自己打自己 · 单机」，规则引擎直接在手机浏览器里运行。
+- 首次联网打开时 Service Worker 会缓存页面、脚本与全部 `engine/*.js`；之后飞行模式、没有 WiFi 也能打开继续打，刷新后同一标签页还能恢复上一局。
+- 之后每次更新只要 `git push`：联网打开自动拿到最新版，不需要重新生成任何文件。
+- 微信内置浏览器对本地缓存支持较差，建议用系统浏览器打开（iOS 可「添加到主屏幕」）。
+
 ---
 
 ## 规则速览
@@ -179,9 +188,11 @@ node server.js 8080      # 或 npm start
 │  ├─ style.css          基础变量 / 顶栏 / 大厅 / 卡组一览
 │  ├─ table.css          牌桌 / 卡牌 / 装置
 │  ├─ overlay.css        弃牌选择 / 卡牌详情 / 弹层 / 悬浮窗 / 手机适配
-│  ├─ app.js             入口：事件绑定、快捷键、启动
-│  └─ js/                交互模块（共用 window.SB）：core / unit-float / net / lobby /
-│                        table / panels / mid / actions / overlays
+│  ├─ sw.js              Service Worker：联网取最新、断网回退缓存（离线单机版）
+│  ├─ manifest.webmanifest / icon.svg   添加到主屏幕用
+│  ├─ app.js             入口：事件绑定、快捷键、启动、离线缓存预热
+│  └─ js/                交互模块（共用 window.SB）：core / unit-float / engine-loader /
+│                        local / net / lobby / table / panels / mid / actions / overlays
 ├─ test/
 │  ├─ rules.js           基础规则 41 条断言
 │  ├─ rules_new.js       新卡组/新机制断言入口（rules_new/part1~2）
@@ -198,6 +209,7 @@ node server.js 8080      # 或 npm start
 │  ├─ sim.js             机器人自动对局（27 套轮转）
 │  ├─ net.js             真联机端到端 + 观战
 │  ├─ solo.js            单机端到端：双卡组 / 视角翻面 / 重开 / 重连
+│  ├─ local.js           离线单机：浏览器加载引擎 + 本地传输层协议（不启服务器）
 │  ├─ cdp.js             无头 Edge 截图验收入口（需本机 Edge）
 │  ├─ cdp_lib.js         CDP / WebSocket 验收公共库
 │  ├─ cdp/               验收场景：table / spectator / solo / float / pick_cmd
@@ -302,7 +314,7 @@ engine/
 ## 测试
 
 ```bash
-npm test                       # = 下面十一条
+npm test                       # = 下面十二条
 node tools/check.js            # 工程自检：编码/BOM/CRLF、语法、坏引用、硬编码密钥
 node test/arch.js              # 架构守卫：op 都有实现 / 前后端与测试模块行数上限 / 没有 Math.random
 node test/deterministic.js     # 16 条：同种子同指纹、失败回滚不消耗随机数
@@ -315,15 +327,16 @@ node test/commands_smoke.js    # 87 张指令卡逐张使用不报错
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
 node test/net.js               # 建房→加入→开局→部署→拒绝非法攻击→重连→观战
 node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
+node test/local.js             # 离线单机：浏览器加载引擎 + 本地传输层协议（不启服务器）
 ```
 
 `node test/sim.js 40 20261215` 可以按固定序号复现一批对局：同一串 `(种子, 动作)` 走出来的指纹一定一样，报 bug 时把这个种子贴上来就行。
 
 Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cdp.js`（会输出 13 张截图）。
 
-CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo（`.github/workflows/test.yml`）。
+CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo / local（`.github/workflows/test.yml`）。
 
-当前状态：`101 项架构检查 + 16 + 19 + 41 + 150 + 215 + 42 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`103 项架构检查 + 16 + 19 + 41 + 150 + 215 + 42 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 

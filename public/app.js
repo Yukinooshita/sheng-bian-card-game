@@ -260,12 +260,36 @@
     }
   });
 
+  /* ---------------- 离线缓存（Service Worker） ---------------- */
+
+  let swTried = false;
+
+  function ensureSw() {
+    if (swTried || !('serviceWorker' in navigator)) return;
+    swTried = true;
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // 把页面用到的静态资源和已加载的引擎文件交给 Service Worker 缓存，首次联网打开后即可离线
+  function warmOfflineCache() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.ready.then((reg) => {
+      const urls = [];
+      const add = (u) => { if (u && u.indexOf(location.origin) === 0 && urls.indexOf(u) < 0) urls.push(u); };
+      document.querySelectorAll('link[rel="stylesheet"][href], link[rel="manifest"][href], script[src]').forEach((el) => add(el.href || el.src));
+      add(location.origin + location.pathname);
+      if (SB.engineUrls) SB.engineUrls().forEach(add);
+      if (reg.active) reg.active.postMessage({ type: 'cache', urls });
+    }).catch(() => {});
+  }
+
   /* ---------------- 启动 ---------------- */
 
   // 给自动化测试用的调试入口（只暴露已经收到的视角数据，没有额外权限）
   window.__sbDebug = { S, renderTable, renderPick };
 
   if (S.name) $('nameInput').value = S.name;
+  if (location.protocol === 'https:') ensureSw();
   connect();
-  Object.assign(SB, { inTable, requestEndTurn });
+  Object.assign(SB, { inTable, requestEndTurn, ensureSw, warmOfflineCache });
 })(window.SB = window.SB || {});
