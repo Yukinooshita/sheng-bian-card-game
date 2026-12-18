@@ -67,13 +67,23 @@ function setupBrowser(pageUrl, failOnce) {
   global.SB = {};
 }
 
-function bootLocal(mod, msgs, token) {
+function bootLocal(mod, msgs, token, opts) {
+  const boot = [];
   global.SB = {
     $: () => null,
     S: { token: token || '' },
     toast: () => {},
     handle: (m) => msgs.push(m),
-    loadEngine: async () => mod
+    loadEngine: async (onProgress) => {
+      if (opts && opts.fail) throw new Error(opts.fail);
+      if (onProgress) onProgress({ done: 5, total: 10, pct: 50 });
+      return mod;
+    },
+    bootShow: (text) => boot.push(['show', text]),
+    bootProgress: (p) => boot.push(['progress', p.pct, p.done, p.total]),
+    bootFail: (msg) => boot.push(['fail', msg]),
+    bootDone: () => boot.push(['done']),
+    boot
   };
   new Function(localSrc)();
   return global.SB;
@@ -83,7 +93,8 @@ async function testLoader() {
   // 布局一：仓库根发布，页面在 public/index.html，引擎在 ../engine/
   setupBrowser(PREFIX + 'public/index.html');
   new Function(loaderSrc)();
-  const mod = await global.SB.loadEngine();
+  const progress = [];
+  const mod = await global.SB.loadEngine((p) => progress.push(p));
   assert(typeof mod.engine.Game === 'function', '加载器应拿到 Game 构造函数');
   assert(mod.engine.DECKS.length === 27, '应加载 27 套卡组，实际 ' + mod.engine.DECKS.length);
   assert(mod.cards.KW_DESC && Object.keys(mod.cards.KW_DESC).length > 0, '应拿到关键词释义 KW_DESC');
@@ -97,6 +108,21 @@ async function testLoader() {
   assert(engineReqTotal === 1,
     '布局一单次 loadEngine 请求 engine.js 的总次数（含 404 探测）应恰好为 1（先命中 ../engine/ 且复用源码），实际 ' + engineReqTotal);
   assert(fetchStats.maxInFlight >= 4, '依赖应并行抓取，最大并发在途数应 >= 4，实际 ' + fetchStats.maxInFlight);
+  assert(progress.length > 1 && progress[0].done === 0 && progress[0].total === 1,
+    '导入开始应先报告 0/1 进度，实际 ' + JSON.stringify(progress[0]));
+  let prevPct = -1;
+  let progressOk = true;
+  let sawMid = false;
+  progress.forEach((p) => {
+    if (p.pct < prevPct || p.pct < 0 || p.pct > 100 || p.done > p.total) progressOk = false;
+    if (p.done > 0 && p.done < p.total && p.pct < 100) sawMid = true;
+    prevPct = p.pct;
+  });
+  const lastP = progress[progress.length - 1];
+  assert(progressOk, '导入进度应满足 done<=total 且百分比只增不减');
+  assert(sawMid, '导入过程中应有中间进度，不能直接跳到 100%');
+  assert(lastP.done === 52 && lastP.total === 52 && lastP.pct === 100,
+    '导入结束应报告 100% · 52/52，实际 ' + JSON.stringify(lastP));
   const again = await global.SB.loadEngine();
   assert(again === mod, '重复 loadEngine 应返回缓存');
 
@@ -122,16 +148,24 @@ async function testLoader() {
 async function testLoaderRetry() {
   setupBrowser(PREFIX + 'public/index.html', { 'engine/cards.js': 1 });
   new Function(loaderSrc)();
+  const failedProgress = [];
   let err = null;
-  try { await global.SB.loadEngine(); } catch (e) { err = e; }
+  try { await global.SB.loadEngine((p) => failedProgress.push(p)); } catch (e) { err = e; }
   assert(err && err.message.indexOf('cards.js') >= 0 && err.message.indexOf('503') >= 0,
     '首次加载遇 503 应抛出带文件名与状态码的错误');
   assert(global.SB.engineUrls().length === 0, '加载失败后 engineUrls() 应为空，不留脏记录');
-  const mod = await global.SB.loadEngine();
+  assert(!failedProgress.some((p) => p.pct === 100), '导入失败时不应报告 100% 完成');
+  const retryProgress = [];
+  const mod = await global.SB.loadEngine((p) => retryProgress.push(p));
   assert(typeof mod.engine.Game === 'function', '失败后重试应能成功加载引擎');
   const urls = global.SB.engineUrls();
   assert(urls.length === 52, '重试成功后 engineUrls() 应恰好 52 条，实际 ' + urls.length);
   assert(new Set(urls).size === urls.length, '重试成功后 engineUrls() 不应有重复地址');
+  assert(retryProgress[0] && retryProgress[0].done === 0 && retryProgress[0].pct === 0,
+    '重试时进度应从 0 重新开始，实际 ' + JSON.stringify(retryProgress[0]));
+  const lastP = retryProgress[retryProgress.length - 1];
+  assert(lastP.done === 52 && lastP.total === 52 && lastP.pct === 100,
+    '重试成功应报告 100% · 52/52，实际 ' + JSON.stringify(lastP));
 }
 
 async function testLocal(mod) {
@@ -139,6 +173,11 @@ async function testLocal(mod) {
   const msgs = [];
   let sb = bootLocal(mod, msgs);
   await sb.localConnect();
+
+  assert(sb.boot[0] && sb.boot[0][0] === 'show' && sb.boot[0][1] === '正在导入离线引擎…',
+    '进入离线导入时应显示全屏遮罩与主文案，实际 ' + JSON.stringify(sb.boot[0]));
+  assert(sb.boot.some((c) => c[0] === 'progress' && c[1] === 50 && c[2] === 5 && c[3] === 10),
+    '引擎加载进度应透传给遮罩进度条（50% · 5/10）');
 
   const hello = msgs.find((m) => m.t === 'hello');
   assert(hello && Object.keys(hello.cards).length > 100, '本地 hello 应下发卡池');
@@ -209,6 +248,19 @@ async function testLocal(mod) {
   assert(global.sessionStorage.getItem('sb_local_game') === null, '离开后应清掉本地存档');
   sb.localSend({ t: 'create', name: 'x' });
   assert(msgs2.some((m) => m.t === 'err' && m.msg.indexOf('离线') >= 0), '离线模式应拒绝创建房间');
+}
+
+// 导入失败：遮罩提示失败原因，不进入离线模式、不下发 hello
+async function testLocalFail() {
+  setupBrowser(PREFIX + 'index.html');
+  const msgs = [];
+  const sb = bootLocal(null, msgs, '', { fail: '加载引擎文件失败：cards.js（503）' });
+  await sb.localConnect();
+  const fail = sb.boot.find((c) => c[0] === 'fail');
+  assert(fail && fail[1].indexOf('离线引擎导入失败') >= 0 && fail[1].indexOf('cards.js') >= 0,
+    '引擎导入失败时遮罩应显示失败原因，实际 ' + JSON.stringify(fail));
+  assert(sb.S.local === false, '导入失败后不应停留在离线模式');
+  assert(!msgs.some((m) => m.t === 'hello'), '导入失败时不应下发 hello');
 }
 
 /* ---------------- sw.js 沙箱测试：mock self / caches / fetch / Response ---------------- */
@@ -349,8 +401,9 @@ async function main() {
   const mod = await testLoader();
   await testLoaderRetry();
   await testLocal(mod);
+  await testLocalFail();
   await testSw();
-  console.log('✅ 离线单机测试通过（' + pass + ' 条断言）：浏览器并行加载引擎 / Service Worker 缓存策略 / 本地传输层单机流程 / 刷新恢复 / 在线操作被拒');
+  console.log('✅ 离线单机测试通过（' + pass + ' 条断言）：浏览器并行加载引擎 / 导入进度上报 / 遮罩提示与失败 / Service Worker 缓存策略 / 本地传输层单机流程 / 刷新恢复 / 在线操作被拒');
 }
 
 main().catch((e) => {

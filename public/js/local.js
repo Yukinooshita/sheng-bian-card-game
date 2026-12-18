@@ -217,14 +217,17 @@
     if (loading) return loading;
     S.local = true;
     setDot('', '正在加载离线引擎…');
+    if (SB.bootShow) SB.bootShow('正在导入离线引擎…');
     loading = (async () => {
       try {
-        mod = await SB.loadEngine();
+        mod = await SB.loadEngine((p) => { if (SB.bootProgress) SB.bootProgress(p); });
       } catch (e) {
         S.local = false;
         loading = null;
         setDot('offline', '离线引擎加载失败');
-        toast('离线引擎加载失败：' + (e && e.message ? e.message : e), true);
+        const reason = e && e.message ? e.message : String(e);
+        if (SB.bootFail) SB.bootFail('离线引擎导入失败：' + reason);
+        toast('离线引擎加载失败：' + reason, true);
         return;
       }
       let token = S.token || '';

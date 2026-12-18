@@ -63,6 +63,42 @@
     toastTimer = setTimeout(() => { t.className = 'toast'; }, isErr ? 2600 : 1800);
   }
 
+  /* ---------------- 启动 / 离线引擎导入遮罩 ---------------- */
+
+  function bootShow(text) {
+    const box = $('bootOverlay');
+    if (!box) return;
+    box.classList.remove('hidden');
+    box.classList.remove('failed');
+    const st = $('bootStatus');
+    if (st) st.textContent = text;
+    const fill = $('bootFill');
+    if (fill) fill.style.width = '0%';
+    const cnt = $('bootCount');
+    if (cnt) cnt.textContent = '0% · 0/0';
+  }
+
+  function bootProgress(p) {
+    const fill = $('bootFill');
+    if (fill) fill.style.width = p.pct + '%';
+    const cnt = $('bootCount');
+    if (cnt) cnt.textContent = p.pct + '% · ' + p.done + '/' + p.total;
+  }
+
+  function bootFail(msg) {
+    const box = $('bootOverlay');
+    if (!box) return;
+    box.classList.remove('hidden');
+    box.classList.add('failed');
+    const st = $('bootStatus');
+    if (st) st.textContent = msg;
+  }
+
+  function bootDone() {
+    const box = $('bootOverlay');
+    if (box) box.classList.add('hidden');
+  }
+
   function def(cid) { return S.cards[cid] || { id: cid, name: cid, type: 'unit', level: 1, atk: 0, hp: 0, text: '' }; }
   function factionOf(cid) {
     if (String(cid).indexOf('_yan') >= 0) return 'yan';
@@ -138,5 +174,6 @@
   }
 
 
-  Object.assign(SB, { $, ROMAN, S, E, toastTimer, toast, def, factionOf, playerKws, kwChips, buildCard });
+  Object.assign(SB, { $, ROMAN, S, E, toastTimer, toast, def, factionOf, playerKws, kwChips, buildCard,
+    bootShow, bootProgress, bootFail, bootDone });
 })(window.SB = window.SB || {});

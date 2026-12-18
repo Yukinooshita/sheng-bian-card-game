@@ -112,10 +112,30 @@
     throw new Error('找不到 engine/engine.js（静态站点需要把 engine/ 一起部署）');
   }
 
-  async function loadEngine() {
+  async function loadEngine(onProgress) {
     if (cached) return cached;
     // 本次未缓存调用先清空记录；失败抛出前保持 base 未设置、loadedUrls 为空，重试不会留下脏状态
     loadedUrls.length = 0;
+
+    const sources = new Map();
+    const seen = new Set();
+    const jobs = [];
+    const attemptUrls = [];
+    let lastPct = 0;
+
+    // 已抓到的文件数 / 已发现的文件总数：总数随依赖发现增长，百分比只增不减，全部完成前最多 99%
+    function report() {
+      if (typeof onProgress !== 'function') return;
+      const done = sources.size;
+      const total = seen.size;
+      const raw = total > 0 ? Math.floor(done * 100 / total) : 0;
+      const pct = total > 0 && done >= total ? 100 : Math.min(99, Math.max(lastPct, raw));
+      lastPct = pct;
+      onProgress({ done, total, pct });
+    }
+
+    // 探测引擎目录前先报 0/1，至少有一个 engine.js 要导入
+    if (typeof onProgress === 'function') onProgress({ done: 0, total: 1, pct: 0 });
 
     let attemptBase = base;
     let seedSrc = null;
@@ -124,11 +144,6 @@
       attemptBase = picked.url;
       seedSrc = picked.src;
     }
-
-    const sources = new Map();
-    const seen = new Set();
-    const jobs = [];
-    const attemptUrls = [];
 
     function fetchOne(rel) {
       return fetch(attemptBase + rel, { cache: 'no-cache' }).then((res) => {
@@ -149,6 +164,8 @@
           if (req.charAt(0) !== '.') throw new Error('引擎里引用了浏览器不支持的模块：' + req);
           schedule(resolveRel(rel, req), null);
         });
+        // 扫描完依赖后再上报，分母已包含这一份源码新牵出的文件
+        report();
       });
       // 统一转成永不拒绝的结果对象，某个文件失败也不会留下未处理的 Promise 拒绝
       jobs.push(work.then(
@@ -158,6 +175,7 @@
     }
 
     schedule('engine.js', seedSrc);
+    report();
     let failure = null;
     while (jobs.length) {
       const batch = jobs.splice(0, jobs.length);

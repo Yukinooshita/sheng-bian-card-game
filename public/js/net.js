@@ -98,6 +98,8 @@
   function handle(msg) {
     switch (msg.t) {
       case 'hello':
+        // 卡池与卡组已就绪：在线连接或离线引擎导入一完成就撤掉开屏遮罩
+        if (SB.bootDone) SB.bootDone();
         S.cards = msg.cards || {};
         S.kwText = msg.kwText || {};
         S.kwDesc = msg.kwDesc || {};
