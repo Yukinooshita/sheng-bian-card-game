@@ -21,8 +21,10 @@
       <span class="brand-tag">原型 v0.9.0</span>
     </div>
     <div class="top-right">
-      <span id="connDot" class="dot" title="连接状态"></span>
-      <span id="roomLabel" class="room-label"></span>
+      <div class="top-room hidden" id="topRoom">
+        <span id="roomCode" class="code-badge" title="点击复制房间码"></span>
+        <button id="readyBtn" class="btn primary small">准备</button>
+      </div>
     </div>
   </header>
 
@@ -51,10 +53,6 @@
     </div>
 
     <div id="roomPanel" class="panel hidden">
-      <div class="room-top" id="roomTop">
-        <div class="panel-title">房间 <span id="roomCode" class="code-badge"></span></div>
-        <button id="readyBtn" class="btn primary">准备</button>
-      </div>
       <p class="hint room-hint" id="roomHint"></p>
       <div class="seats">
         <div class="seat" id="seatP1"></div>
@@ -133,8 +131,8 @@
     </div>
     <div class="hint-bar" id="hintBar">选择一张手牌开始。</div>
 
-    <div class="log-panel" id="logPanel">
-      <div class="log-head" id="logHead">战报 <span id="logBadge" class="log-badge hidden">0</span> <span class="log-toggle">收起 / 展开</span><button type="button" id="logFullBtn" class="log-full-btn">展开</button></div>
+    <div class="log-panel hidden" id="logPanel">
+      <div class="log-head">战报</div>
       <div class="log-list" id="logList"></div>
     </div>
   </section>

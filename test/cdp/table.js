@@ -63,10 +63,8 @@ async function run(ctx) {
   p.send({ t: 'setDeck', deckId: 'madoka' });
   await sleep(400);
 
-  // 3. 浏览器选卡组（单选条：点行展开，卡内「选择此卡组」才选中）并准备
-  await evalJs(`document.querySelector('.deck-item[data-deck="gakkou"] .deck-bar').click();`);
-  await sleep(250);
-  await evalJs(`document.querySelector('.deck-item[data-deck="gakkou"] .deck-pick').click();`);
+  // 3. 浏览器选卡组（点单选条左侧圆环选中）并准备
+  await evalJs(`document.querySelector('.deck-item[data-deck="gakkou"] .deck-radio').click();`);
   await waitFor(`(function(){const S=window.__sbDebug.S;const me=S.lobby&&S.lobby.players.find((p)=>p.slot===S.lobby.you);return !!(me&&me.deckId==='gakkou')&&!document.getElementById('readyBtn').disabled;})()`, '选好卡组');
   await evalJs(`document.getElementById('readyBtn').click();`);
   await sleep(300);
@@ -357,45 +355,58 @@ async function run(ctx) {
   await evalJs(`document.querySelector('#overlayCard .btn.small').click();`);
   await sleep(300);
 
-  // 5.7 战报全屏：默认不覆盖视口；点「展开」铺满视口、盖住牌桌、屏蔽数字键
-  const logNormal = JSON.parse(await evalJs(`(function(){
+  // 5.7 战报：默认完全收起（不再有底部小窗）；中栏按钮是唯一开关，展开后全屏覆盖、屏蔽数字键
+  const logClosed = JSON.parse(await evalJs(`(function(){
     const p=document.getElementById('logPanel');
-    const r=p.getBoundingClientRect();
-    return JSON.stringify({full:p.classList.contains('full'), w:Math.round(r.width), h:Math.round(r.height), vw:innerWidth, vh:innerHeight});
+    const btn=document.getElementById('logToggleBtn');
+    return JSON.stringify({
+      hidden:p.classList.contains('hidden'),
+      display:getComputedStyle(p).display,
+      btn: btn ? btn.textContent : '',
+      badge: !!(btn && btn.querySelector('.log-badge')),
+      btnCount: document.querySelectorAll('.log-toggle-btn').length,
+      fullBtn: !!document.getElementById('logFullBtn'),
+      toggleHint: !!document.querySelector('#logPanel .log-toggle')
+    });
   })()`));
-  console.log('战报常态', logNormal);
-  if (logNormal.full) throw new Error('战报默认不应全屏');
-  if (logNormal.w >= logNormal.vw || logNormal.h >= logNormal.vh) throw new Error('战报默认不应覆盖整个视口：' + JSON.stringify(logNormal));
-  await evalJs(`document.getElementById('logFullBtn').click()`);
+  console.log('战报默认', logClosed);
+  if (!logClosed.hidden || logClosed.display !== 'none') throw new Error('战报默认应完全收起，不再有底部小窗：' + JSON.stringify(logClosed));
+  if (logClosed.btn.indexOf('战报') !== 0) throw new Error('中栏战报按钮默认应显示“战报”，实际 ' + logClosed.btn);
+  if (logClosed.btnCount !== 1) throw new Error('战报开关应只有中栏一个，实际 ' + logClosed.btnCount);
+  if (logClosed.fullBtn || logClosed.toggleHint) throw new Error('战报头部不应再有展开/收起入口');
+  await evalJs(`document.getElementById('logToggleBtn').click()`);
   await sleep(250);
   const logFull = JSON.parse(await evalJs(`(function(){
     const p=document.getElementById('logPanel');
     const r=p.getBoundingClientRect();
     const cs=getComputedStyle(p);
     const hit=document.elementFromPoint(Math.floor(innerWidth/2), Math.floor(innerHeight/2));
-    const toggle=document.querySelector('#logHead .log-toggle');
+    const btn=document.getElementById('logToggleBtn');
+    const br=btn.getBoundingClientRect();
+    const hitBtn=document.elementFromPoint(Math.round(br.left+br.width/2), Math.round(br.top+br.height/2));
     return JSON.stringify({
-      full:p.classList.contains('full'),
+      hidden:p.classList.contains('hidden'),
       rect:[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)],
       vw:innerWidth, vh:innerHeight,
       pos:cs.position,
       hitInside: !!(hit && p.contains(hit)),
-      btn:document.getElementById('logFullBtn').textContent,
-      toggleDisplay: toggle ? getComputedStyle(toggle).display : 'missing',
+      btn:btn.textContent,
+      btnFixed:getComputedStyle(btn).position==='fixed',
+      btnOnTop: !!(hitBtn && (hitBtn===btn || btn.contains(hitBtn))),
       bg:cs.backgroundColor,
       yourTurn: !!(window.__sbDebug.S.view && window.__sbDebug.S.view.yourTurn)
     });
   })()`));
-  console.log('战报全屏', logFull);
-  if (!logFull.full) throw new Error('点“展开”后战报应进入全屏');
+  console.log('战报展开', logFull);
+  if (logFull.hidden) throw new Error('点中栏“战报”按钮应展开战报');
   if (logFull.rect[0] !== 0 || logFull.rect[1] !== 0 || logFull.rect[2] !== logFull.vw || logFull.rect[3] !== logFull.vh) {
-    throw new Error('全屏战报应铺满视口：' + JSON.stringify(logFull.rect) + ' / ' + logFull.vw + 'x' + logFull.vh);
+    throw new Error('展开后的战报应铺满视口：' + JSON.stringify(logFull.rect) + ' / ' + logFull.vw + 'x' + logFull.vh);
   }
-  if (logFull.pos !== 'fixed') throw new Error('全屏战报应为 fixed 定位，实际 ' + logFull.pos);
-  if (!logFull.hitInside) throw new Error('全屏战报应挡住牌桌（视口中心应落在战报内）');
-  if (logFull.btn !== '缩小') throw new Error('全屏时按钮应显示“缩小”，实际 ' + logFull.btn);
-  if (logFull.toggleDisplay !== 'none') throw new Error('全屏时头部不应再显示“收起 / 展开”');
-  if (logFull.bg === 'rgba(0, 0, 0, 0)' || logFull.bg === 'transparent') throw new Error('全屏战报背景应不透明，实际 ' + logFull.bg);
+  if (logFull.pos !== 'fixed') throw new Error('展开后的战报应为 fixed 定位，实际 ' + logFull.pos);
+  if (!logFull.hitInside) throw new Error('展开后的战报应挡住牌桌（视口中心应落在战报内）');
+  if (logFull.btn !== '收起战报') throw new Error('展开后中栏按钮应显示“收起战报”，实际 ' + logFull.btn);
+  if (!logFull.btnFixed || !logFull.btnOnTop) throw new Error('展开后收起按钮应固定在战报上方可点：' + JSON.stringify(logFull));
+  if (logFull.bg === 'rgba(0, 0, 0, 0)' || logFull.bg === 'transparent') throw new Error('展开后的战报背景应不透明，实际 ' + logFull.bg);
   if (!logFull.yourTurn) throw new Error('测试前应轮到自己，才能验证快捷键被屏蔽');
   const keyBlocked = JSON.parse(await evalJs(`(function(){
     const d=window.__sbDebug;
@@ -404,39 +415,51 @@ async function run(ctx) {
   })()`));
   await sleep(150);
   console.log('全屏数字键', keyBlocked);
-  if (keyBlocked.sel || keyBlocked.handView != null || keyBlocked.handPeek != null) throw new Error('全屏战报时数字键不应选中手牌：' + JSON.stringify(keyBlocked));
+  if (keyBlocked.sel || keyBlocked.handView != null || keyBlocked.handPeek != null) throw new Error('战报展开时数字键不应选中手牌：' + JSON.stringify(keyBlocked));
 
-  // 5.8 全屏时点头部缩回；再次展开后按 Esc 缩回
-  await evalJs(`document.getElementById('logHead').click()`);
+  // 5.8 点头部不收起；用中栏同一个按钮收起；再次展开后按 Esc 收起
+  await evalJs(`document.querySelector('#logPanel .log-head').click()`);
+  await sleep(150);
+  const headStays = await evalJs(`!document.getElementById('logPanel').classList.contains('hidden')`);
+  if (!headStays) throw new Error('点战报头部不应收起战报（唯一切换入口是中栏按钮）');
+  await evalJs(`document.getElementById('logToggleBtn').click()`);
   await sleep(200);
-  const headBack = JSON.parse(await evalJs(`(function(){
-    const p=document.getElementById('logPanel'); const r=p.getBoundingClientRect();
-    return JSON.stringify({full:p.classList.contains('full'), w:Math.round(r.width), vw:innerWidth, btn:document.getElementById('logFullBtn').textContent});
+  const logBack = JSON.parse(await evalJs(`(function(){
+    const p=document.getElementById('logPanel');
+    const btn=document.getElementById('logToggleBtn');
+    const mr=btn.getBoundingClientRect();
+    const mid=document.getElementById('midActions').getBoundingClientRect();
+    return JSON.stringify({
+      hidden:p.classList.contains('hidden'),
+      btn:btn.textContent,
+      btnFixed:getComputedStyle(btn).position==='fixed',
+      inMid: mr.left>=mid.left-1 && mr.right<=mid.right+1 && mr.top>=mid.top-1 && mr.bottom<=mid.bottom+1
+    });
   })()`));
-  console.log('点头部缩回', headBack);
-  if (headBack.full) throw new Error('全屏时点头部应缩回原底部战报');
-  if (!(headBack.w < headBack.vw)) throw new Error('缩回后战报宽度应小于视口');
-  if (headBack.btn !== '展开') throw new Error('缩回后按钮应显示“展开”，实际 ' + headBack.btn);
-  await evalJs(`document.getElementById('logFullBtn').click()`);
+  console.log('再点收起', logBack);
+  if (!logBack.hidden) throw new Error('再点同一中栏按钮应收起战报');
+  if (logBack.btn !== '战报') throw new Error('收起后中栏按钮应显示“战报”，实际 ' + logBack.btn);
+  if (logBack.btnFixed || !logBack.inMid) throw new Error('收起后战报按钮应回到中栏：' + JSON.stringify(logBack));
+  await evalJs(`document.getElementById('logToggleBtn').click()`);
   await sleep(200);
   await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await sleep(200);
   const escBack = JSON.parse(await evalJs(`(function(){
-    const p=document.getElementById('logPanel'); const r=p.getBoundingClientRect();
-    return JSON.stringify({full:p.classList.contains('full'), w:Math.round(r.width), vw:innerWidth, btn:document.getElementById('logFullBtn').textContent});
+    const p=document.getElementById('logPanel');
+    const btn=document.getElementById('logToggleBtn');
+    return JSON.stringify({hidden:p.classList.contains('hidden'), btn:btn.textContent});
   })()`));
-  console.log('Esc 缩回', escBack);
-  if (escBack.full) throw new Error('全屏时按 Esc 应缩回原底部战报');
-  if (!(escBack.w < escBack.vw)) throw new Error('Esc 缩回后战报宽度应小于视口');
-  if (escBack.btn !== '展开') throw new Error('Esc 缩回后按钮应显示“展开”，实际 ' + escBack.btn);
-  // 对照组：缩回后数字键恢复选中手牌，再 Esc 取消
+  console.log('Esc 收起', escBack);
+  if (!escBack.hidden) throw new Error('战报展开时按 Esc 应收起');
+  if (escBack.btn !== '战报') throw new Error('Esc 收起后按钮应显示“战报”，实际 ' + escBack.btn);
+  // 对照组：收起后数字键恢复选中手牌，再 Esc 取消
   const keyBack = JSON.parse(await evalJs(`(function(){
     const d=window.__sbDebug;
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'1',bubbles:true}));
     return JSON.stringify({sel:!!d.S.sel});
   })()`));
-  console.log('缩回后数字键', keyBack);
-  if (!keyBack.sel) throw new Error('缩回后数字键应恢复选中手牌（证明前面是被全屏屏蔽）');
+  console.log('收起后数字键', keyBack);
+  if (!keyBack.sel) throw new Error('收起后数字键应恢复选中手牌（证明前面是被战报屏蔽）');
   await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await sleep(200);
 

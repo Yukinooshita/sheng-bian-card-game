@@ -7,7 +7,7 @@
   const {
     $, S, E, toast, FLOAT_POS_KEY, floatOpen, moveUnitFloat, placeUnitFloat, closeUnitFloat,
     connect, send, showLobby, renderDecks, openCatalog, openDeckInfo, renderTable, pendingList,
-    renderPick, renderMid, toggleLog, setLogFull, toggleLogFull, clearSel, onHandClick, openZone, closeOverlay,
+    renderPick, renderMid, toggleLog, clearSel, onHandClick, openZone, closeOverlay,
     openSoloSetup, openRules
   } = SB;
 
@@ -35,12 +35,6 @@
     Array.from(dfWrap.children).forEach((b) => b.classList.toggle('on', b === btn));
     renderDecks();
   });
-
-  // 战报：点头部收起/展开，点「展开 / 缩小」切换全屏；全屏时点头部缩回
-  $('logHead').onclick = () => { if (S.logFull) setLogFull(false); else toggleLog(); };
-  $('logHead').title = '点击收起或展开战报';
-  $('logFullBtn').onclick = (ev) => { ev.stopPropagation(); toggleLogFull(); };
-  $('logFullBtn').title = '全屏查看战报（Esc 缩回）';
 
   $('joinBtn').onclick = () => {
     const code = $('codeInput').value.trim().toUpperCase();
@@ -122,9 +116,9 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    // Esc 优先缩回全屏战报，其次关悬浮详情窗、遮罩弹层，最后才是取消选择
-    if (S.logFull) {
-      setLogFull(false);
+    // Esc 优先收起战报，其次关悬浮详情窗、遮罩弹层，最后才是取消选择
+    if (S.logOpen) {
+      toggleLog();
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -166,17 +160,17 @@
   catalogBtn.id = 'catalogBtn';
   catalogBtn.title = '不进房间也能翻所有卡组';
   catalogBtn.onclick = openCatalog;
-  topRight.insertBefore(catalogBtn, $('connDot'));
+  topRight.appendChild(catalogBtn);
 
   const ruleBtn = E('button', 'btn ghost small', '规则');
   ruleBtn.onclick = openRules;
-  topRight.insertBefore(ruleBtn, $('connDot'));
+  topRight.appendChild(ruleBtn);
 
   const deckBtn = E('button', 'btn ghost small hidden', '卡组说明');
   deckBtn.id = 'deckInfoBtn';
   deckBtn.title = '查看本卡组的全部卡牌与说明';
   deckBtn.onclick = () => openDeckInfo();
-  topRight.insertBefore(deckBtn, $('connDot'));
+  topRight.appendChild(deckBtn);
 
   const leaveBtn = E('button', 'btn ghost small hidden', '返回大厅');
   leaveBtn.id = 'leaveBtn';
@@ -197,13 +191,12 @@
     S.handSort = 0;
     S.endArmed = 0;
     localStorage.removeItem('sb_room');
-    $('roomLabel').textContent = '';
     $('roomPanel').classList.add('hidden');
     closeOverlay();
     showLobby();
     toast('已离开房间');
   };
-  topRight.insertBefore(leaveBtn, $('connDot'));
+  topRight.appendChild(leaveBtn);
 
   /* ---------------- 快捷键 / 取消操作 ---------------- */
 
@@ -230,7 +223,7 @@
   }
 
   document.addEventListener('keydown', (ev) => {
-    if (!inTable() || S.logFull) return;
+    if (!inTable() || S.logOpen) return;
     const tag = (ev.target && ev.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (ev.key === 'Escape') {
@@ -253,7 +246,7 @@
   // 右键 = 取消当前选择（牌桌内），不弹浏览器菜单
   document.addEventListener('contextmenu', (ev) => {
     if (!inTable()) return;
-    if (S.logFull) { ev.preventDefault(); return; }
+    if (S.logOpen) { ev.preventDefault(); return; }
     if ($('overlay').classList.contains('hidden') === false) return;
     if (S.sel || S.cmd || S.handView != null || S.handPeek != null) {
       ev.preventDefault();

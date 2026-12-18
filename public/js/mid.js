@@ -31,10 +31,7 @@
 
     if (v.spectator) {
       bar.appendChild(E('span', 'turn-chip spec', '观战中'));
-      return;
-    }
-
-    if (v.phase === 'mulligan') {
+    } else if (v.phase === 'mulligan') {
       const btn = E('button', 'btn primary small', '确认换牌');
       btn.disabled = !!v.me.mullDone;
       btn.onclick = () => {
@@ -42,91 +39,96 @@
         S.mulliganSel.clear();
       };
       bar.appendChild(btn);
-      return;
-    }
-
-    if (v.phase === 'over') {
+    } else if (v.phase === 'over') {
       const btn = E('button', 'btn primary small', '再来一局');
       btn.onclick = () => send({ t: 'rematch' });
       bar.appendChild(btn);
-      return;
+    } else {
+      if (v.yourTurn) {
+        if (S.sel && S.sel.type === 'hand' && levelOfHand() >= 2) {
+          const rec = matchRecipe(levelOfHand(), selectedMats());
+          if (rec) {
+            const b = E('button', 'btn primary small', '确认升变');
+            b.onclick = () => doUpgrade();
+            bar.appendChild(b);
+          }
+        }
+        if (handDeployMode()) {
+          const empty = v.me.field.findIndex((u) => !u);
+          const target = empty >= 0 ? empty : v.me.field.length;
+          const b = E('button', 'btn primary small', '放到空槽');
+          b.title = '把选中的单位放到第 ' + (target + 1) + ' 个空槽';
+          b.onclick = () => tryDeploy(target);
+          bar.appendChild(b);
+        }
+        if (S.sel && S.sel.type === 'cmd' && !S.cmd && v.me.hand && v.me.hand[S.sel.i]) {
+          const cd = def(v.me.hand[S.sel.i].cid);
+          const ci = S.sel.i;
+          const b = E('button', 'btn primary small', '打出【' + cd.name + '】');
+          // 这里会重绘中栏，按钮随即离开 DOM；必须拦住冒泡，否则会被“点空白取消”当成空白点击
+          b.onclick = (ev) => { ev.stopPropagation(); playCommand(ci); };
+          bar.appendChild(b);
+        }
+        if (S.cmd) {
+          const cd = cmdCard();
+          if (cd && canSkipCommandTarget(cd)) {
+            const b = E('button', 'btn primary small', '跳过此效果');
+            b.title = '不选目标，继续结算后面的效果';
+            b.onclick = (ev) => {
+              ev.stopPropagation();
+              if (!S.cmd) return;
+              const i = S.cmd.i;
+              clearSel();
+              send({ t: 'action', action: { type: 'command', hand: i, skipTarget: true } });
+            };
+            bar.appendChild(b);
+          }
+        }
+        if (S.sel && S.sel.type === 'attack') {
+          const u = v.me.field.find((x) => x && x.uid === S.sel.uid);
+          if (u) {
+            const b = E('button', 'btn ghost small', '查看 ' + def(u.cardId).name);
+            b.title = '看它的数值、状态和卡面说明';
+            b.onclick = () => openUnitInfo(u);
+            bar.appendChild(b);
+          }
+        }
+        const sortNames = ['原序', '按等级', '按费用'];
+        const sortBtn = E('button', 'btn ghost small', '排序：' + sortNames[S.handSort]);
+        sortBtn.title = '切换手牌显示顺序（不影响出牌）';
+        sortBtn.onclick = () => {
+          S.handSort = (S.handSort + 1) % 3;
+          // 顺序一变，按下标记的“点开查看”就对不上了，直接收起
+          S.handPeek = null;
+          S.handView = null;
+          renderTable();
+          toast('手牌顺序：' + sortNames[S.handSort]);
+        };
+        bar.appendChild(sortBtn);
+
+        const armed = S.endArmed === v.turn && v.me.ap > 0;
+        const end = E('button', 'btn small' + (armed ? ' armed' : ''), armed ? ('确认结束（剩 ' + v.me.ap + ' AP）') : '结束回合');
+        end.id = 'endTurnBtn';
+        end.title = '快捷键 Enter；还有行动点时会先确认一次';
+        end.onclick = requestEndTurn;
+        bar.appendChild(end);
+      }
+      if (S.sel || S.cmd) {
+        const cancel = E('button', 'btn ghost small', S.cmd ? '取消出牌' : '取消');
+        cancel.onclick = () => { clearSel(); renderTable(); };
+        bar.appendChild(cancel);
+      }
     }
 
-    if (v.yourTurn) {
-      if (S.sel && S.sel.type === 'hand' && levelOfHand() >= 2) {
-        const rec = matchRecipe(levelOfHand(), selectedMats());
-        if (rec) {
-          const b = E('button', 'btn primary small', '确认升变');
-          b.onclick = () => doUpgrade();
-          bar.appendChild(b);
-        }
-      }
-      if (handDeployMode()) {
-        const empty = v.me.field.findIndex((u) => !u);
-        const target = empty >= 0 ? empty : v.me.field.length;
-        const b = E('button', 'btn primary small', '放到空槽');
-        b.title = '把选中的单位放到第 ' + (target + 1) + ' 个空槽';
-        b.onclick = () => tryDeploy(target);
-        bar.appendChild(b);
-      }
-      if (S.sel && S.sel.type === 'cmd' && !S.cmd && v.me.hand && v.me.hand[S.sel.i]) {
-        const cd = def(v.me.hand[S.sel.i].cid);
-        const ci = S.sel.i;
-        const b = E('button', 'btn primary small', '打出【' + cd.name + '】');
-        // 这里会重绘中栏，按钮随即离开 DOM；必须拦住冒泡，否则会被“点空白取消”当成空白点击
-        b.onclick = (ev) => { ev.stopPropagation(); playCommand(ci); };
-        bar.appendChild(b);
-      }
-      if (S.cmd) {
-        const cd = cmdCard();
-        if (cd && canSkipCommandTarget(cd)) {
-          const b = E('button', 'btn primary small', '跳过此效果');
-          b.title = '不选目标，继续结算后面的效果';
-          b.onclick = (ev) => {
-            ev.stopPropagation();
-            if (!S.cmd) return;
-            const i = S.cmd.i;
-            clearSel();
-            send({ t: 'action', action: { type: 'command', hand: i, skipTarget: true } });
-          };
-          bar.appendChild(b);
-        }
-      }
-      if (S.sel && S.sel.type === 'attack') {
-        const u = v.me.field.find((x) => x && x.uid === S.sel.uid);
-        if (u) {
-          const b = E('button', 'btn ghost small', '查看 ' + def(u.cardId).name);
-          b.title = '看它的数值、状态和卡面说明';
-          b.onclick = () => openUnitInfo(u);
-          bar.appendChild(b);
-        }
-      }
-      const sortNames = ['原序', '按等级', '按费用'];
-      const sortBtn = E('button', 'btn ghost small', '排序：' + sortNames[S.handSort]);
-      sortBtn.title = '切换手牌显示顺序（不影响出牌）';
-      sortBtn.onclick = () => {
-        S.handSort = (S.handSort + 1) % 3;
-        // 顺序一变，按下标记的“点开查看”就对不上了，直接收起
-        S.handPeek = null;
-        S.handView = null;
-        renderTable();
-        toast('手牌顺序：' + sortNames[S.handSort]);
-      };
-      bar.appendChild(sortBtn);
-
-      const armed = S.endArmed === v.turn && v.me.ap > 0;
-      const end = E('button', 'btn small' + (armed ? ' armed' : ''), armed ? ('确认结束（剩 ' + v.me.ap + ' AP）') : '结束回合');
-      end.id = 'endTurnBtn';
-      end.title = '快捷键 Enter；还有行动点时会先确认一次';
-      end.onclick = requestEndTurn;
-      bar.appendChild(end);
+    // 战报唯一入口：展开时按钮固定在右上角，收起时回到中栏
+    const logBtn = E('button', 'btn ghost small log-toggle-btn' + (S.logOpen ? ' log-open' : ''), S.logOpen ? '收起战报' : '战报');
+    logBtn.id = 'logToggleBtn';
+    logBtn.title = S.logOpen ? '收起战报（Esc）' : '展开战报';
+    if (!S.logOpen) {
+      const logs = v.log || [];
+      const n = Math.max(0, logs.length - S.logSeen);
+      if (n) logBtn.appendChild(E('span', 'log-badge', String(n)));
     }
-    if (S.sel || S.cmd) {
-      const cancel = E('button', 'btn ghost small', S.cmd ? '取消出牌' : '取消');
-      cancel.onclick = () => { clearSel(); renderTable(); };
-      bar.appendChild(cancel);
-    }
-    const logBtn = E('button', 'btn ghost small', S.logOpen ? '收起战报' : '战报');
     logBtn.onclick = toggleLog;
     bar.appendChild(logBtn);
   }
@@ -213,20 +215,8 @@
       list.appendChild(d);
     });
     list.scrollTop = list.scrollHeight;
-    const panel = $('logPanel');
-    panel.classList.toggle('collapsed', !S.logOpen);
-    panel.classList.toggle('full', !!S.logFull);
-    const fullBtn = $('logFullBtn');
-    if (fullBtn) fullBtn.textContent = S.logFull ? '缩小' : '展开';
-    const badge = $('logBadge');
-    if (S.logOpen) {
-      S.logSeen = logs.length;
-      badge.classList.add('hidden');
-    } else {
-      const n = Math.max(0, logs.length - S.logSeen);
-      badge.textContent = n ? String(n) : '';
-      badge.classList.toggle('hidden', !n);
-    }
+    $('logPanel').classList.toggle('hidden', !S.logOpen);
+    if (S.logOpen) S.logSeen = logs.length;
   }
 
   function toggleLog() {
@@ -235,25 +225,13 @@
     renderMid();
   }
 
-  // 战报全屏：铺满整个视口；缩回时恢复底部战报
-  function setLogFull(on) {
-    S.logFull = !!on;
-    if (S.logFull) S.logOpen = true;
-    renderLog();
-    renderMid();
-  }
-
-  function toggleLogFull() { setLogFull(!S.logFull); }
-
-  // 离开房间 / 房间关闭 / 回到大厅：只重置状态与样式，不重绘牌桌
-  function closeLogFull() {
-    S.logFull = false;
+  // 离开房间 / 房间关闭 / 回到大厅：收起战报
+  function closeLog() {
+    S.logOpen = false;
     const panel = $('logPanel');
-    if (panel) panel.classList.remove('full');
-    const fullBtn = $('logFullBtn');
-    if (fullBtn) fullBtn.textContent = '展开';
+    if (panel) panel.classList.add('hidden');
   }
 
 
-  Object.assign(SB, { renderMid, renderHintAndBar, renderLog, toggleLog, setLogFull, toggleLogFull, closeLogFull });
+  Object.assign(SB, { renderMid, renderHintAndBar, renderLog, toggleLog, closeLog });
 })(window.SB = window.SB || {});

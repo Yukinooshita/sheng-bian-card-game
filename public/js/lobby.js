@@ -27,6 +27,8 @@
     const rp = $('roomPanel');
     if (inRoom) rp.classList.remove('hidden');
     else rp.classList.add('hidden');
+    const topRoom = $('topRoom');
+    if (topRoom) topRoom.classList.toggle('hidden', !inRoom);
     const leave = $('leaveBtn');
     if (leave) leave.classList.toggle('hidden', !inRoom);
     if (inRoom && !inRoomView) $('lobby').scrollTop = 0;
@@ -38,6 +40,7 @@
     $('table').classList.remove('hidden');
     $('leaveBtn').classList.remove('hidden');
     if ($('catalogBtn')) $('catalogBtn').classList.add('hidden');
+    if ($('topRoom')) $('topRoom').classList.add('hidden');
   }
 
   function showLobby() {
@@ -45,9 +48,9 @@
     $('table').classList.add('hidden');
     $('lobby').classList.remove('hidden');
     if ($('catalogBtn')) $('catalogBtn').classList.remove('hidden');
-    // 离开房间 / 房间关闭 / 回到大厅：清掉展开的卡组与战报全屏
+    // 离开房间 / 房间关闭 / 回到大厅：清掉展开的卡组与战报
     S.deckOpen = null;
-    if (SB.closeLogFull) SB.closeLogFull();
+    if (SB.closeLog) SB.closeLog();
     applyLobbyView();
   }
 
@@ -58,7 +61,7 @@
     applyLobbyView();
     if (!S.lobby) {
       S.deckOpen = null;
-      if (SB.closeLogFull) SB.closeLogFull();
+      if (SB.closeLog) SB.closeLog();
       renderDecks();
       return;
     }
@@ -126,44 +129,46 @@
     return deckHaystack(d).indexOf(q) >= 0;
   }
 
-  // 展开卡片里的全部信息 + 「看卡表」「收起」「选择此卡组」
-  function deckCardBox(d, sel) {
-    const box = E('div', 'deck-card');
-    box.appendChild(E('div', 'd-faction', d.faction));
-    const nameRow = E('div', 'd-name', d.name);
-    if (d.wip) nameRow.appendChild(E('span', 'd-tag', '实验'));
-    box.appendChild(nameRow);
-    box.appendChild(E('div', 'd-desc', d.desc || ''));
-    const units = (d.units || []).reduce((n, [, c]) => n + c, 0);
-    const cmds = (d.commands || []).map((c) => def(c).name).join(' / ');
-    box.appendChild(E('div', 'd-meta', units + ' 张单位 · ' + (d.commands || []).length + ' 张指令'));
-    box.appendChild(E('div', 'd-cmds', '指令：' + cmds));
-    if (d.parts && d.parts.length) {
-      const parts = E('div', 'd-parts');
-      d.parts.forEach((p) => parts.appendChild(E('span', 'd-part', p)));
+  // 向下展开的完整卡表：简介、机制标签、全部单位/指令与关键词释义
+  function fillDeckInfo(box, deck, compact) {
+    if (deck.desc) box.appendChild(E('p', compact ? 'd-desc' : null, deck.desc));
+    if (deck.parts && deck.parts.length) {
+      const parts = E('div', compact ? 'd-parts' : 'd-parts deck-parts');
+      deck.parts.forEach((p) => parts.appendChild(E('span', 'd-part', p)));
       box.appendChild(parts);
+      if (!compact) box.appendChild(E('p', 'deck-parts-note', '以上机制已经生效；卡面里其它触发效果仍在逐套接线。'));
     }
-    const actions = E('div', 'd-actions');
-    const info = E('button', 'btn ghost small', '看卡表');
-    info.onclick = (ev) => { ev.stopPropagation(); openDeckInfo(d.id); };
-    actions.appendChild(info);
-    const close = E('button', 'btn ghost small', '收起');
-    close.onclick = (ev) => {
-      ev.stopPropagation();
-      S.deckOpen = null;
-      renderDecks();
-    };
-    actions.appendChild(close);
-    const pick = E('button', 'btn small deck-pick' + (sel ? '' : ' primary'), sel ? '已选' : '选择此卡组');
-    pick.disabled = sel;
-    pick.onclick = (ev) => {
-      ev.stopPropagation();
-      if (S.watch) { toast('观战中，不能选卡组'); return; }
-      send({ t: 'setDeck', deckId: d.id });
-    };
-    actions.appendChild(pick);
-    box.appendChild(actions);
-    return box;
+    if (deck.wip) {
+      box.appendChild(E('p', 'deck-warn', '这套是「卡面录入版」：名称、数值、耐久和迅捷/隐匿/凋亡/连击/反击这些静态关键词已经生效；部署时、亡计、装置、除外时等触发效果还没接线，暂时只能当白板打。'));
+    }
+
+    const units = (deck.units || []).slice().sort((a, b) => ((def(a[0]).level || 9) - (def(b[0]).level || 9)));
+    const unitCount = units.reduce((s, x) => s + x[1], 0);
+    box.appendChild(E('h3', 'deck-h', '单位 · ' + unitCount + ' 张'));
+    const wrapU = E('div', 'deck-rows');
+    units.forEach(([cid, n]) => wrapU.appendChild(deckRow(def(cid), n)));
+    box.appendChild(wrapU);
+
+    box.appendChild(E('h3', 'deck-h', '指令 · ' + (deck.commands || []).length + ' 张'));
+    const wrapC = E('div', 'deck-rows');
+    (deck.commands || []).forEach((cid) => wrapC.appendChild(deckRow(def(cid), 1)));
+    box.appendChild(wrapC);
+
+    const used = [];
+    const noteKw = (cid) => Object.keys(def(cid).kw || {}).forEach((k) => { if (used.indexOf(k) < 0) used.push(k); });
+    units.forEach(([cid]) => noteKw(cid));
+    (deck.commands || []).forEach(noteKw);
+    if (used.length) {
+      box.appendChild(E('h3', 'deck-h', '关键词'));
+      const kwBox = E('div', 'deck-kws');
+      used.forEach((k) => {
+        const row = E('div', 'cd-kw-row');
+        row.appendChild(E('span', 'cd-kw-name', S.kwText[k] || k));
+        row.appendChild(E('span', 'cd-kw-desc', kwDescOf(k) || '（还没写释义）'));
+        kwBox.appendChild(row);
+      });
+      box.appendChild(kwBox);
+    }
   }
 
   function renderDecks() {
@@ -191,17 +196,30 @@
       const item = E('div', 'deck-item' + (sel ? ' sel' : '') + (open ? ' open' : ''));
       item.dataset.deck = d.id;
       const bar = E('div', 'deck-bar');
-      bar.appendChild(E('span', 'deck-radio'));
-      bar.appendChild(E('span', 'deck-name', d.name));
-      bar.appendChild(E('span', 'deck-caret'));
-      bar.onclick = (ev) => {
+      const radio = E('span', 'deck-radio');
+      radio.title = sel ? '已选中' : '选择此卡组';
+      radio.onclick = (ev) => {
         ev.stopPropagation();
-        // 点行只展开 / 收起详情，不改选中的卡组
+        if (S.watch) { toast('观战中，不能选卡组'); return; }
+        if (me && me.deckId === d.id) return;
+        send({ t: 'setDeck', deckId: d.id });
+      };
+      bar.appendChild(radio);
+      bar.appendChild(E('span', 'deck-name', d.name));
+      const caret = E('span', 'deck-caret');
+      caret.title = open ? '收起卡表' : '展开卡表';
+      caret.onclick = (ev) => {
+        ev.stopPropagation();
         S.deckOpen = S.deckOpen === d.id ? null : d.id;
         renderDecks();
       };
+      bar.appendChild(caret);
       item.appendChild(bar);
-      if (open) item.appendChild(deckCardBox(d, sel));
+      if (open) {
+        const box = E('div', 'deck-card');
+        fillDeckInfo(box, d, true);
+        item.appendChild(box);
+      }
       list.appendChild(item);
     });
   }
@@ -280,44 +298,7 @@
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, deck.name));
-    if (deck.desc) box.appendChild(E('p', null, deck.desc));
-    if (deck.parts && deck.parts.length) {
-      const parts = E('div', 'd-parts deck-parts');
-      deck.parts.forEach((p) => parts.appendChild(E('span', 'd-part', p)));
-      box.appendChild(parts);
-      box.appendChild(E('p', 'deck-parts-note', '以上机制已经生效；卡面里其它触发效果仍在逐套接线。'));
-    }
-    if (deck.wip) {
-      box.appendChild(E('p', 'deck-warn', '这套是「卡面录入版」：名称、数值、耐久和迅捷/隐匿/凋亡/连击/反击这些静态关键词已经生效；部署时、亡计、装置、除外时等触发效果还没接线，暂时只能当白板打。'));
-    }
-
-    const units = (deck.units || []).slice().sort((a, b) => ((def(a[0]).level || 9) - (def(b[0]).level || 9)));
-    const unitCount = units.reduce((s, x) => s + x[1], 0);
-    box.appendChild(E('h3', 'deck-h', '单位 · ' + unitCount + ' 张'));
-    const wrapU = E('div', 'deck-rows');
-    units.forEach(([cid, n]) => wrapU.appendChild(deckRow(def(cid), n)));
-    box.appendChild(wrapU);
-
-    box.appendChild(E('h3', 'deck-h', '指令 · ' + (deck.commands || []).length + ' 张'));
-    const wrapC = E('div', 'deck-rows');
-    (deck.commands || []).forEach((cid) => wrapC.appendChild(deckRow(def(cid), 1)));
-    box.appendChild(wrapC);
-
-    const used = [];
-    const noteKw = (cid) => Object.keys(def(cid).kw || {}).forEach((k) => { if (used.indexOf(k) < 0) used.push(k); });
-    units.forEach(([cid]) => noteKw(cid));
-    (deck.commands || []).forEach(noteKw);
-    if (used.length) {
-      box.appendChild(E('h3', 'deck-h', '关键词'));
-      const kwBox = E('div', 'deck-kws');
-      used.forEach((k) => {
-        const row = E('div', 'cd-kw-row');
-        row.appendChild(E('span', 'cd-kw-name', S.kwText[k] || k));
-        row.appendChild(E('span', 'cd-kw-desc', kwDescOf(k) || '（还没写释义）'));
-        kwBox.appendChild(row);
-      });
-      box.appendChild(kwBox);
-    }
+    fillDeckInfo(box, deck, false);
 
     const row = E('div', 'row');
     if (fromCatalog) {

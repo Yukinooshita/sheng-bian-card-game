@@ -108,6 +108,7 @@
 
   function setConn(on) {
     const d = $('connDot');
+    if (!d) return;
     d.className = 'dot ' + (on ? 'online' : 'offline');
     d.title = on ? '已连接' : '连接断开，正在重连…';
   }
@@ -145,7 +146,6 @@
         S.you = msg.you;
         S.solo = !!msg.solo;
         S.watch = !!msg.watch || msg.you === 'SPEC';
-        $('roomLabel').textContent = S.solo ? '单机练习' : ('房间 ' + msg.code + (S.watch ? '（观战）' : ''));
         if (!S.solo) localStorage.setItem('sb_room', msg.code);
         $('roomPanel').classList.remove('hidden');
         if (msg.resumed) toast('已回到房间 ' + msg.code);
@@ -157,7 +157,6 @@
         S.you = msg.you;
         S.watch = !!msg.watch || msg.you === 'SPEC';
         if (msg.solo) S.solo = true;
-        $('roomLabel').textContent = S.solo ? '单机练习' : ('房间 ' + msg.code + (S.watch ? '（观战）' : ''));
         renderLobby();
         break;
 
@@ -166,7 +165,6 @@
         S.you = msg.you;
         S.solo = !!msg.solo;
         S.watch = msg.you === 'SPEC' || !!(msg.view && msg.view.spectator);
-        if (S.solo) $('roomLabel').textContent = '单机练习 · 你是 ' + (msg.you === 'P1' ? '甲' : '乙');
         showTable();
         renderTable();
         break;
@@ -185,7 +183,6 @@
         S.handOrder = [];
         S.endArmed = 0;
         try { localStorage.removeItem('sb_room'); } catch (e) { /* ignore */ }
-        $('roomLabel').textContent = '';
         $('roomPanel').classList.add('hidden');
         if (SB.closeOverlay) SB.closeOverlay();
         if (SB.closeUnitFloat) SB.closeUnitFloat();

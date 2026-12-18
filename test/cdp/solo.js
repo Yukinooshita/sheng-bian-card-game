@@ -72,7 +72,8 @@ async function run(ctx) {
   }
   const soloInfo = JSON.parse(await eval3(`(function(){
     return JSON.stringify({
-      label: document.getElementById('roomLabel').textContent,
+      solo: !!(window.__sbDebug && window.__sbDebug.S && window.__sbDebug.S.solo),
+      label: !!document.getElementById('roomLabel'),
       me: document.getElementById('myName').textContent,
       foe: document.getElementById('foeName').textContent,
       hand: document.querySelectorAll('#myHand .card').length,
@@ -80,7 +81,8 @@ async function run(ctx) {
     });
   })()`));
   console.log('单机开局', soloInfo);
-  if (soloInfo.label.indexOf('单机') < 0) throw new Error('单机模式标题不对：' + soloInfo.label);
+  if (!soloInfo.solo) throw new Error('单机模式状态不对：' + JSON.stringify(soloInfo));
+  if (soloInfo.label) throw new Error('顶栏不应再显示房间标签');
   if (soloInfo.me.indexOf('甲') < 0) throw new Error('第一视角应是甲，实际 ' + soloInfo.me);
   if (soloInfo.hand < 4) throw new Error('单机没有手牌');
   await shot3('shot_solo_mulligan.png');
