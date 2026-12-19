@@ -24,6 +24,16 @@ module.exports = {
 
 
   beginTurn() {
+    this._inTurnStart = true;
+    try {
+      this._beginTurnBody();
+    } finally {
+      this._inTurnStart = false;
+    }
+  },
+
+
+  _beginTurnBody() {
     const pid = this.active;
     const p = this.me(pid);
     this.turn += 1;

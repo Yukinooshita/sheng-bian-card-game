@@ -93,4 +93,130 @@ module.exports = function run(t) {
     const fresh2 = g.makeUnit('x_blackrock_4', 'P1');
     ok(fresh2.level === 4 && !fresh2._equipLv, '离场后新单位等级应按卡面重新计算（不继承旧装备等级）');
   }
+
+  console.log('— 黑岩：击杀同归于尽 / 抽牌封锁（力量、由宇）/ 升变限制 —');
+  {
+    // 黑岩射手与反击单位同归于尽仍触发 onKill：敌方弃 2
+    const g = fresh();
+    const atk = put(g, 'P1', 'x_blackrock_4', 0);
+    const foe = put(g, 'P2', 'u_sen_4', 0); // 反击 5
+    atk.dmg = 70; atk.hp = 5;
+    foe.dmg = 15; foe.hp = 5;
+    g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g.me('P1').ap = 9;
+    const r = g.action('P1', { type: 'attack', uid: atk.uid, target: { kind: 'unit', uid: foe.uid } });
+    ok(r.ok && atk.dead === true && foe.dead === true, '攻击后双方应同归于尽');
+    ok(g.me('P2').hand.length === 1, '同归于尽也应触发 onKill 弃 2，实际 ' + g.me('P2').hand.length);
+  }
+  {
+    // 非本单位攻击 / 其它效果造成的阵亡不触发黑岩射手 onKill
+    const g = fresh();
+    put(g, 'P1', 'x_blackrock_4', 0);
+    const f = put(g, 'P2', 'u_yan_1', 0, 5);
+    g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g.damageUnit(f, 99, {});
+    ok(g.me('P2').hand.length === 3, '其它效果造成的阵亡不应触发黑岩射手 onKill');
+    const g2 = fresh();
+    put(g2, 'P1', 'x_blackrock_4', 0);
+    const other = put(g2, 'P1', 'u_yan_1', 1);
+    const f2 = put(g2, 'P2', 'u_yan_1', 0, 5);
+    g2.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g2.me('P1').ap = 9;
+    g2.action('P1', { type: 'attack', uid: other.uid, target: { kind: 'unit', uid: f2.uid } });
+    ok(g2.me('P2').hand.length === 3, '其它单位攻击造成的阵亡不应触发黑岩射手 onKill');
+  }
+  {
+    // 狂岩射手同归于尽触发双方各弃 3
+    const g = fresh();
+    const atk = put(g, 'P1', 'x_blackrock_6', 0);
+    const foe = put(g, 'P2', 'u_sen_4', 0);
+    atk.dmg = 95; atk.hp = 5;
+    foe.dmg = 15; foe.hp = 5;
+    g.me('P1').hand = new Array(5).fill({ cid: 'u_yan_1', uses: 0 });
+    g.me('P2').hand = new Array(5).fill({ cid: 'u_yan_1', uses: 0 });
+    g.me('P1').ap = 9;
+    g.action('P1', { type: 'attack', uid: atk.uid, target: { kind: 'unit', uid: foe.uid } });
+    ok(atk.dead === true && foe.dead === true, '双方应同归于尽');
+    ok(g.me('P1').hand.length === 2 && g.me('P2').hand.length === 2, '狂岩射手同归于尽也触发双方各弃 3，实际 ' + g.me('P1').hand.length + '/' + g.me('P2').hand.length);
+  }
+  {
+    // 力量：封锁敌方未使用行动点与回合结束后抽牌，不封锁回合结束时（古手梨花）、回合内效果抽牌与己方抽牌
+    const g = fresh();
+    put(g, 'P1', 'x_blackrock_5', 0);
+    g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g.draw('P2', 1, '未使用行动点');
+    g.draw('P2', 1, '回合结束后');
+    ok(g.me('P2').hand.length === 2, '力量应封锁敌方未使用行动点与回合结束后抽牌，实际 ' + g.me('P2').hand.length);
+    const rika = put(g, 'P2', 'x_higurashi_1', 0, 100);
+    const td0 = g.me('P2').totalDraw;
+    g.fire(rika, 'onTurnEnd', {});
+    ok(g.me('P2').totalDraw === td0 + 1 && g.me('P2').hand.length === 2, '古手梨花回合结束时抽 1 不应被力量封锁');
+    g.draw('P2', 1, '效果');
+    g.draw('P2', 1);
+    ok(g.me('P2').hand.length === 4, '敌方回合内效果抽牌与未标理由抽牌不应被封锁，实际 ' + g.me('P2').hand.length);
+    g.me('P1').hand = [];
+    g.draw('P1', 1, '未使用行动点');
+    ok(g.me('P1').hand.length === 1, '力量持有者自己的未使用行动点抽牌不应被封锁');
+  }
+  {
+    // 由宇：封锁双方回合开始阶段的所有抽牌（规则抽牌 / 限制解除额外抽 / onTurnStart 效果抽牌），离场后恢复
+    const g = fresh();
+    put(g, 'P2', 'x_blackrock_7', 0); // 由宇
+    put(g, 'P2', 'x_blacksouls2_1', 1, 100); // 爱丽丝：回合开始时抽 1
+    g.me('P2').limitBreak = { turns: 1 };
+    g.me('P2').hand = [];
+    const td2 = g.me('P2').totalDraw;
+    g.endTurn('P1');
+    ok(g.turn === 2 && g.active === 'P2', '应进入 P2 第 2 回合');
+    ok(g.me('P2').hand.length === 0 && g.me('P2').totalDraw === td2, '由宇应封锁己方回合开始的规则抽牌、限制解除额外抽与 onTurnStart 效果抽牌');
+    g.me('P1').hand = [];
+    const td1 = g.me('P1').totalDraw;
+    g.endTurn('P2');
+    ok(g.turn === 3 && g.active === 'P1' && g.me('P1').hand.length === 0 && g.me('P1').totalDraw === td1, '由宇在场时对方回合开始同样被封锁');
+    // 由宇离场（连同爱丽丝一起清掉，避免其回合开始时效果抽牌干扰恢复断言）
+    g.me('P2').field.slice().forEach((u) => { if (u) g.killUnit(u, true); });
+    g.me('P2').hand = [];
+    const td2b = g.me('P2').totalDraw;
+    g.endTurn('P1');
+    ok(g.turn === 4 && g.me('P2').hand.length === 2 && g.me('P2').totalDraw === td2b + 2, '由宇离场后下一回合规则抽牌恢复 2 张，实际手牌 ' + g.me('P2').hand.length);
+    g.draw('P2', 1, '效果');
+    ok(g.me('P2').hand.length === 3, '回合内效果抽牌不受由宇影响');
+  }
+  {
+    // 升变限制：力量 Ⅱ×2 成功 / Ⅳ×1 拒绝；狂岩射手 Ⅱ×2 拒绝 / Ⅳ×1 成功；由宇 Ⅴ×1 成功且不能直接部署
+    const g = fresh();
+    const m1 = put(g, 'P1', 'u_yan_4', 0); // Ⅱ
+    const m2 = put(g, 'P1', 'u_yan_4', 1); // Ⅱ
+    const h = giveHand(g, 'P1', 'x_blackrock_5');
+    g.me('P1').ap = 9;
+    ok(g.action('P1', { type: 'upgrade', hand: h, slot: 0, materials: [m1.uid, m2.uid] }).ok, '力量应可由 Ⅱ×2 升变');
+    const g2 = fresh();
+    const m4 = put(g2, 'P1', 'u_yan_6', 0); // Ⅳ
+    const h2 = giveHand(g2, 'P1', 'x_blackrock_5');
+    g2.me('P1').ap = 9;
+    const r2 = g2.action('P1', { type: 'upgrade', hand: h2, slot: 0, materials: [m4.uid] });
+    ok(!r2.ok && /无法由/.test(r2.error || ''), '力量应拒绝由 Ⅳ 升变：' + JSON.stringify(r2));
+    const g3 = fresh();
+    const a1 = put(g3, 'P1', 'u_yan_4', 0);
+    const a2 = put(g3, 'P1', 'u_yan_4', 1);
+    const h3 = giveHand(g3, 'P1', 'x_blackrock_6');
+    g3.me('P1').ap = 9;
+    const r3 = g3.action('P1', { type: 'upgrade', hand: h3, slot: 0, materials: [a1.uid, a2.uid] });
+    ok(!r3.ok && /无法由/.test(r3.error || ''), '狂岩射手应拒绝由 Ⅱ 升变：' + JSON.stringify(r3));
+    const g4 = fresh();
+    const m6 = put(g4, 'P1', 'u_yan_6', 0);
+    const h4 = giveHand(g4, 'P1', 'x_blackrock_6');
+    g4.me('P1').ap = 9;
+    ok(g4.action('P1', { type: 'upgrade', hand: h4, slot: 0, materials: [m6.uid] }).ok, '狂岩射手应可由 Ⅳ×1 升变');
+    const g5 = fresh();
+    const m5 = put(g5, 'P1', 'x_blackrock_5', 0);
+    const h5 = giveHand(g5, 'P1', 'x_blackrock_7');
+    g5.me('P1').ap = 9;
+    const r5 = g5.action('P1', { type: 'upgrade', hand: h5, slot: 0, materials: [m5.uid] });
+    ok(r5.ok, '由宇应可由 Ⅴ×1 升变：' + (r5.error || ''));
+    const g6 = fresh();
+    const h6 = giveHand(g6, 'P1', 'x_blackrock_7');
+    g6.me('P1').ap = 9;
+    ok(!g6.action('P1', { type: 'deploy', hand: h6, slot: 0 }).ok, '由宇不能直接部署');
+  }
 };

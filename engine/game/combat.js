@@ -277,14 +277,12 @@ module.exports = {
     }
 
     this.sweepDead();
-    // “每击杀 1 个单位”类效果
-    if (!atk.dead) {
-      const killed = [];
-      foeUidsBefore.forEach((uid) => {
-        if (!foe.field.some((u) => u && u.uid === uid)) killed.push(uid);
-      });
-      killed.forEach(() => this.fire(atk, 'onKill', {}));
-    }
+    // “每击杀 1 个单位”类效果：本次攻击中敌方阵亡逐个触发，同归于尽（攻击者已阵亡）也触发
+    const killed = [];
+    foeUidsBefore.forEach((uid) => {
+      if (!foe.field.some((u) => u && u.uid === uid)) killed.push(uid);
+    });
+    killed.forEach(() => this.fireCard(atk.owner, atk.cardId, 'onKill', {}));
     // “己方单位攻击后”（忧）
     if (!atk.dead) {
       p.field.forEach((u) => { if (u && u.uid !== atk.uid && !u.dead) this.fire(u, 'onAllyAttack', {}); });

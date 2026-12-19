@@ -21,13 +21,17 @@ module.exports = {
     const p = this.me(pid);
     const foe = this.foe(pid);
     const has = (list, key) => list.some((u) => u && u.kw && u.kw[key]);
+    // 由宇：在场时封锁双方整个回合开始阶段的所有抽牌（含回合开始时卡牌效果抽牌）
+    if (this._inTurnStart && (has(p.field, 'blockAllTurnStartDraw') || has(foe.field, 'blockAllTurnStartDraw'))) {
+      return '由宇封锁了回合开始阶段的抽牌';
+    }
     if (reason === '回合开始') {
       // 力量：己方回合结束时无法抽牌；由宇：双方回合开始时无法抽牌
       if (has(p.field, 'blockTurnStartDraw')) return '效果封锁了回合开始的抽牌';
       if (has(foe.field, 'blockFoeTurnStartDraw')) return '对方效果封锁了回合开始的抽牌';
       if (has(p.field, 'blockAllTurnStartDraw') || has(foe.field, 'blockAllTurnStartDraw')) return '由宇封锁了回合开始的抽牌';
     }
-    if (reason === '未使用行动点') {
+    if (reason === '未使用行动点' || reason === '回合结束后') {
       if (has(p.field, 'blockEndDraw')) return '效果封锁了回合结束的抽牌';
       if (has(foe.field, 'blockFoeEndDraw')) return '对方效果封锁了回合结束的抽牌';
     }
