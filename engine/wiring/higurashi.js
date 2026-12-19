@@ -21,7 +21,7 @@ module.exports = {
   x_higurashi_2: {
     effects: {
       onDamaged: [{ op: 'discardBoth', value: 1 }],
-      onDiscard: [{ op: 'draw', value: 1 }]
+      onDiscarded: [{ op: 'draw', value: 1 }]
     }
   },
   // 园崎魅音：部署时把 1 张御灶神放进敌方弃牌区；阵亡时把 1 张诗音放进自己弃牌区
@@ -36,7 +36,7 @@ module.exports = {
     effects: {
       onShuffle: [{ op: 'buff', atk: 5, hp: 5, target: 'self' }],
       onLoseLife: [{ op: 'buff', atk: 5, hp: 5, target: 'self' }],
-      onDiscard: [{ op: 'healPlayer', value: 1 }]
+      onDiscarded: [{ op: 'healPlayer', value: 1 }]
     }
   },
   // 龙宫礼奈：受伤时双方各加 2 张御灶神进弃牌区；若是己方伤害则 +20/+20

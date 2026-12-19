@@ -109,7 +109,7 @@ module.exports = {
   fireCard(pid, cid, hook, ctx) {
     cid = cidOf(cid);
     const def = CARDS[cid];
-    const list = def && ((def.effects && def.effects[hook]) || (hook === 'onDiscard' && def.discardEffects) || (hook === 'onExile' && def.exileEffects));
+    const list = def && ((def.effects && def.effects[hook]) || (hook === 'onDiscarded' && def.discardEffects) || (hook === 'onExile' && def.exileEffects));
     if (!list) return;
     list.forEach((e) => {
       this.applyEffect(pid, { owner: pid, name: def.name, cardId: cid, level: def.level }, e, ctx || {});

@@ -11,7 +11,7 @@ module.exports = {
   x_blackrock_1: {
     effects: {
       onDie: [{ op: 'discardBoth', value: 1 }],
-      onDiscard: [{ op: 'discardOpponent', value: 1 }]
+      onDiscarded: [{ op: 'discardOpponent', value: 1 }]
     }
   },
   // 黑金锯手：部署时遏制 1 张敌方单位，没有则敌方弃 1
@@ -21,7 +21,7 @@ module.exports = {
   // 死亡主宰：在手牌时，敌方每弃 1 张 +20/+20（直到自己回合结束）；弃掉时抽 2
   x_blackrock_3: {
     kw: { handBuffOnFoeDiscard: 20 },
-    effects: { onDiscard: [{ op: 'draw', value: 2 }] }
+    effects: { onDiscarded: [{ op: 'draw', value: 2 }] }
   },
   // 黑岩射手：每击杀 1 个单位，敌方弃 2 张
   x_blackrock_4: {

@@ -151,8 +151,8 @@ module.exports = function run(t) {
   {
     // 后发先至：两个带「进入弃牌区时」的牌按槽序收集，后收集的先触发
     const g = fresh();
-    put(g, 'P1', 'x_blackrock_1', 0); // 战轮妖精：进入弃牌区时敌方弃 1
-    put(g, 'P1', 'x_blackrock_3', 1); // 死亡主宰：进入弃牌区时抽 2
+    put(g, 'P1', 'u_mad_5', 0); // 晓美焰：进入弃牌区时（onDiscard）
+    put(g, 'P1', 'u_yuyu_4', 1); // 东乡美森：进入弃牌区时（onDiscard）
     g.me('P1').hand = [{ cid: 'c_mad_1', uses: 0 }];
     g.me('P2').hand = [];
     g.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1'];
@@ -166,9 +166,10 @@ module.exports = function run(t) {
     };
     const r = g.action('P1', { type: 'command', hand: 0 });
     ok(r.ok, '魔女之夜应可用');
-    const iA = calls.indexOf('x_blackrock_1');
-    const iB = calls.indexOf('x_blackrock_3');
+    const iA = calls.indexOf('u_mad_5');
+    const iB = calls.indexOf('u_yuyu_4');
     ok(iA >= 0 && iB >= 0 && iB < iA, '后收集的槽2 触发应先结算（B 先于 A），实际次序 ' + calls.join(','));
+    ok(g.permBonus('P1', 'u_mad_6').atk === 5, '晓美焰从场上进弃牌区仍应触发进入弃牌区时（onDiscard +5）');
   }
   {
     // 清场不触发 onDie / onGrave；空场可发动
@@ -199,14 +200,24 @@ module.exports = function run(t) {
 
   console.log('— 通用：触发栈（移除防递归） / 阵亡时与进入阵亡区时 —');
   {
-    // 嵌套 onDiscard：A 弃牌触发敌方弃掉 B，B 的弃掉时效果也应触发（不再被防递归开关吞掉）
+    // 嵌套 onDiscarded：P1 手牌弃掉战轮妖精 → 触发 P2 从手牌弃掉死亡主宰 → 死亡主宰触发抽 2（后发先至）
     const g = fresh();
-    const a = put(g, 'P1', 'x_blackrock_1', 0); // 进入弃牌区时敌方弃 1
-    g.me('P2').hand = [{ cid: 'x_blackrock_3', uses: 0 }]; // 弃掉时抽 2
+    g.me('P1').hand = [{ cid: 'x_blackrock_1', uses: 0 }];
+    g.me('P2').hand = [{ cid: 'x_blackrock_3', uses: 0 }];
     g.me('P2').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1'];
-    g.toDiscard('P1', a.cardId, '测试');
+    g.discardNow('P1', 1, [0]);
     ok(g.me('P2').discard.indexOf('x_blackrock_3') >= 0, '敌方应弃掉死亡主宰');
     ok(g.me('P2').hand.length === 2, '被弃掉的死亡主宰应触发弃掉时抽 2，实际 ' + g.me('P2').hand.length);
+    // 非手牌进弃牌区不触发这两张的弃掉时
+    const g2 = fresh();
+    g2.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }];
+    g2.toDiscard('P1', 'x_blackrock_1');
+    ok(g2.me('P2').hand.length === 1, '战轮妖精从非手牌进弃牌区不应触发弃掉时（敌方不弃牌）');
+    const g3 = fresh();
+    g3.me('P1').hand = [];
+    g3.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1'];
+    g3.toDiscard('P1', 'x_blackrock_3');
+    ok(g3.me('P1').hand.length === 0, '死亡主宰从非手牌进弃牌区不应触发弃掉时（不抽牌）');
   }
   {
     // 阵亡时只认阵亡；直接送进阵亡区（非血量耗尽）不触发阵亡时

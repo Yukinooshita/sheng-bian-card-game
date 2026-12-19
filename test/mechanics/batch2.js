@@ -148,11 +148,18 @@ module.exports = function run(t) {
     g.damageUnit(sato, 10, {});
     ok(g.me('P1').hand.length === 1, '自己应弃 1 张（沙都子本身没被弃），实际 ' + g.me('P1').hand.length);
     ok(g.me('P2').hand.length === 1, '对手应弃 1 张');
-    // 沙都子自己被弃掉时才抽 1
+    // 沙都子从手牌被弃掉时才抽 1（弃掉时口径：只认手牌弃牌）
     g.me('P1').hand = [{ cid: 'x_higurashi_2', uses: 0 }];
-    const h0 = g.me('P1').hand.length;
-    g.toDiscard('P1', 'x_higurashi_2');
-    ok(g.me('P1').hand.length === h0 + 1, '沙都子被弃掉时应抽 1 张');
+    g.discardNow('P1', 1, [0]);
+    ok(g.me('P1').discard.indexOf('x_higurashi_2') >= 0, '沙都子应从手牌进弃牌区');
+    ok(g.me('P1').hand.length === 1, '沙都子从手牌被弃掉时应抽 1 张，实际 ' + g.me('P1').hand.length);
+    // 非手牌路径进弃牌区不触发弃掉时
+    const gField = fresh();
+    put(gField, 'P1', 'x_higurashi_2', 0, 100);
+    gField.me('P1').hand = [];
+    gField.me('P1').deck = ['u_yan_1', 'u_yan_1'];
+    gField.toDiscard('P1', 'x_higurashi_2');
+    ok(gField.me('P1').hand.length === 0, '沙都子从场上进弃牌区不应触发弃掉时（不抽牌）');
   }
 
   console.log('— 寒蝉：魅音/诗音与御灶神流转 —');
@@ -183,6 +190,16 @@ module.exports = function run(t) {
     ok(kei.atkMod === 5 && kei.hpMod === 5, '洗牌库后应永久 +5/+5，实际 ' + kei.atkMod);
     g.damagePlayer('P1', 1, null);
     ok(kei.atkMod === 10, '失去生命后应再 +5/+5，实际 ' + kei.atkMod);
+
+    // 弃掉时：只有从手牌被弃才生命 +1；从场上进弃牌区不触发
+    const g2 = fresh();
+    put(g2, 'P1', 'x_higurashi_4', 0);
+    g2.me('P1').life = 5;
+    g2.me('P1').hand = [{ cid: 'x_higurashi_4', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g2.discardNow('P1', 1, [0]);
+    ok(g2.me('P1').life === 6, '圭一从手牌被弃掉应生命 +1，实际 ' + g2.me('P1').life);
+    g2.toDiscard('P1', 'x_higurashi_4');
+    ok(g2.me('P1').life === 6, '圭一从场上进弃牌区不应触发弃掉时（不回复生命）');
   }
 
   console.log('— 寒蝉：礼奈受伤加御灶神，己方伤害才 +20/+20 —');
@@ -230,6 +247,16 @@ module.exports = function run(t) {
     ok(g3.action('P1', { type: 'command', hand: k }).ok, '雏见泽症候群应当可用');
     ok(g3.me('P1').hand.filter((c) => c.cid === 'x_higurashi_ct1').length === 0, '应弃掉所有御灶神');
     ok(g3.active === 'P2', '结算后应结束回合，实际 active ' + g3.active);
+
+    // 御灶神弃掉时：从手牌被弃才加 1 张御灶神进弃牌区；非手牌进弃牌区不触发
+    const g4 = fresh();
+    g4.me('P1').hand = [{ cid: 'x_higurashi_ct1', uses: 0 }];
+    g4.discardNow('P1', 1, [0]);
+    ok(g4.me('P1').discard.filter((c) => c === 'x_higurashi_ct1').length === 2, '御灶神从手牌被弃应触发弃掉时再加 1 张，实际 ' + g4.me('P1').discard.length);
+    const g5 = fresh();
+    g5.me('P1').discard = [];
+    g5.toDiscard('P1', 'x_higurashi_ct1');
+    ok(g5.me('P1').discard.filter((c) => c === 'x_higurashi_ct1').length === 1, '御灶神从非手牌进弃牌区不应触发弃掉时加牌');
   }
 
   console.log('— 轻音：小佐和给新部署单位 +10/+10 —');
