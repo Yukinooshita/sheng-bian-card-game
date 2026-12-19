@@ -19,6 +19,7 @@
  *   activateReq  固有发动前提：otherAlly / handDevice / handCard / discardCard
  *   specialUpgrade 特殊升变配方 { level, cost }：只能通过 specialUpgrade 动作把自身升变为手牌中指定等级单位
  *   inheritEquipOnUpgrade 为真时，该牌作为升变材料离场时把身上装备交给新单位
+ *   flashSelfStun 为真时：部署当回合的普通攻击结算后眩晕自身 1 回合（每次部署只触发一次）
  *   text      卡面文字（给玩家看的说明）
  *
  * 指令卡字段：
@@ -102,12 +103,12 @@ const KW_DESC = {
   pursuit: '攻击已经受伤的单位时，才触发它的「攻击时」效果',
   immediate: '这张卡的行动不消耗行动点',
   wither: '耐久耗尽时进入阵亡区（而不是弃牌区），可以被「亡计」利用',
-  device: '装置类关键词：挂在场上持续生效（原型还未出卡）',
+  device: '装置：放在装置区（不占部署槽）的在场单位，计入「单位 / 场上单位 / 己方场上单位」等范围、条件、计数与目标判定；无法升变、无法攻击',
   double: '一回合可以攻击两次',
   immuneCmd: '在场时不受敌方指令卡影响（敌方指令仍可选中并正常施放、扣费，只是跳过它；己方指令与敌方单位效果照常生效）',
   unsuppressible: '不会被压制',
   equip: '在场时可作为装备压到符合条件的己方单位下（不占部署槽），让宿主获得相应加成；不装备时它就是普通单位，照常部署 / 升变',
-  directDeployIfSole: '己方场上没有其它单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点',
+  directDeployIfSole: '己方场上没有其它非隐匿单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点；装置计入其它单位，其它隐匿单位不计入',
   inherent: '每回合可以手动发动 1 次（消耗与效果见卡面）',
   immediateExtra: '任何效果使其立即攻击时，那次立即攻击额外多进行 1 次（共 2 次），不消耗行动点与攻击次数',
   block: '免疫下一次受到的伤害（任意来源，伤害为 0 也消耗）；不可叠加，跟牌跨区域保留，离场后恢复可用'
@@ -418,7 +419,7 @@ const cards = {
   /* ================= 孤独摇滚 ================= */
 
   u_boc_1: {
-    id: 'u_boc_1', name: '星歌', type: 'unit', level: 1,
+    id: 'u_boc_1', name: '伊地知星歌', type: 'unit', level: 1,
     atk: 20, hp: 20, dur: 3,
     effects: {
       onDeploy: [
@@ -426,55 +427,57 @@ const cards = {
         { op: 'draw', value: 1, cond: { hasLevelAtLeast: 4 } }
       ]
     },
-    text: '部署时：抽 1 张牌；若场上有 Ⅳ 级及以上己方单位，再抽 1 张。'
+    text: '部署时，抽1张牌，若己方场上存在等级不小于Ⅳ的单位，再抽1张。'
   },
   u_boc_2: {
     id: 'u_boc_2', name: '山田凉', type: 'unit', level: 2,
     atk: 15, hp: 25, dur: 3, kw: { directDeployIfSole: true },
     aura: [{ scope: 'selfIfSole', atk: 15, hp: 15 }],
-    text: '若是己方唯一单位：+15/+15，可直接部署。'
+    text: '若是唯一己方单位，+15+15，可直接部署。'
   },
   u_boc_3: {
     id: 'u_boc_3', name: '广井菊里', type: 'unit', level: 2,
-    atk: 25, hp: 15, dur: 3, kw: { swift: true },
-    effects: { onAttack: [{ op: 'stunSelf' }] },
-    text: '迅速；攻击后眩晕自身 1 回合。'
+    atk: 25, hp: 15, dur: 3, kw: { flash: true }, flashSelfStun: true,
+    text: '闪击，并眩晕自身。'
   },
   u_boc_4: {
     id: 'u_boc_4', name: '喜多郁代', type: 'unit', level: 3,
     atk: 30, hp: 30, dur: 2, kw: { swift: true },
-    text: '耐久 2；迅速。'
+    text: '迅速，耐久2。'
   },
   u_boc_5: {
-    id: 'u_boc_5', name: '虹夏', type: 'unit', level: 4,
+    id: 'u_boc_5', name: '伊地知虹夏', type: 'unit', level: 4,
     atk: 45, hp: 45, dur: 3,
     effects: { onDeploy: [{ op: 'suppressChosen' }] },
-    text: '部署时：选择并压制 1 个敌方单位；若其血量比虹夏低，再选择并压制 1 个敌方单位。'
+    text: '部署时，压制1张单位，若其血量更低，再压制1张。'
   },
   u_boc_6: {
-    id: 'u_boc_6', name: '波奇', type: 'unit', level: 5,
-    atk: 30, hp: 30, dur: 3, kw: { stealth: true },
-    aura: [{ scope: 'selfIfSole', atk: 50, hp: 50 }],
-    text: '若是己方唯一单位：+50/+50；否则隐匿。'
+    id: 'u_boc_6', name: '后藤一里', type: 'unit', level: 5,
+    atk: 30, hp: 30, dur: 3,
+    aura: [
+      { scope: 'selfIfSole', atk: 50, hp: 50 },
+      { scope: 'self', cond: { notSole: true }, selfKw: { stealth: true } }
+    ],
+    text: '若是唯一己方单位，+50+50，否则隐匿。'
   },
   c_boc_1: {
-    id: 'c_boc_1', name: '阴暗地爬行', type: 'command', cost: 1, target: 'unit',
+    id: 'c_boc_1', name: '阴暗地爬行', type: 'command', cost: 1, target: 'unit', deviceTargets: true,
     effects: [{ op: 'suppress', value: 1, target: 'chosen' }, { op: 'draw', value: 2 }],
-    text: '压制场上 1 张单位，抽 2 张牌。'
+    text: '压制一张单位，抽2张牌。'
   },
   c_boc_2: {
     id: 'c_boc_2', name: '贝斯笑话', type: 'command', cost: 0,
     effects: [{ op: 'freeLevel2' }],
-    text: '本回合 Ⅱ 级单位的部署和攻击不消耗行动点。'
+    text: 'Ⅱ级单位部署和攻击不消耗行动点，直到回合结束。'
   },
   c_boc_3: {
     id: 'c_boc_3', name: '下北泽的暑假', type: 'command', cost: 3,
     effects: [
       { op: 'suppressAllHighest' },
       { op: 'soleAll' },
-      { op: 'nextTurnAp', value: 2 }
+      { op: 'nextTurnAp', value: 3 }
     ],
-    text: '完全压制所有等级最高的单位；所有单位视为唯一单位，直到下回合结束；下回合额外 +2 行动点。'
+    text: '完全压制所有等级最高的单位，下个回合开始时，获得3点行动点。所有单位视为唯一单位，直到下回合结束。'
   },
 
   /* ================= 结城友奈是勇者 ================= */

@@ -133,6 +133,45 @@ module.exports = {
         if (u && u.level >= 4) { u.atk += 10; u.hpMax += 10; }
       });
     });
+    // 3.5 条件关键词（非 block 的 selfKw）在数值光环之前迭代求稳定（不动点，最多 4 轮）：
+    //     后处理单位给先处理单位提供的隐匿等关键词必须能参与条件判定，结果不依赖槽位顺序。
+    for (let round = 0; round < 4; round++) {
+      let changed = false;
+      const desired = new Map();
+      ['P1', 'P2'].forEach((pid) => {
+        this.me(pid).field.forEach((src) => {
+          if (!src || src.dead) return;
+          const def = CARDS[src.cardId];
+          if (!def || !def.aura) return;
+          const want = {};
+          def.aura.forEach((a) => {
+            if (!a.selfKw) return;
+            if (a.cond && !this.checkCond(pid, src, { cond: a.cond }, {})) return;
+            Object.keys(a.selfKw).forEach((k) => { if (k !== 'block') want[k] = a.selfKw[k]; });
+          });
+          desired.set(src, want);
+        });
+      });
+      desired.forEach((want, src) => {
+        const baseKw = CARDS[src.cardId] && CARDS[src.cardId].kw ? CARDS[src.cardId].kw : {};
+        const old = src._auraKw || [];
+        old.forEach((k) => {
+          if (Object.prototype.hasOwnProperty.call(want, k)) return;
+          if (baseKw[k] != null) src.kw[k] = baseKw[k];
+          else delete src.kw[k];
+          changed = true;
+        });
+        const next = [];
+        Object.keys(want).forEach((k) => {
+          if (src.kw[k] !== want[k]) changed = true;
+          src.kw[k] = want[k];
+          next.push(k);
+        });
+        if (old.length !== next.length || next.some((k, i) => old[i] !== k)) changed = true;
+        src._auraKw = next.length ? next : null;
+      });
+      if (!changed) break;
+    }
     // 4. 光环：逐张扫场上的单位，把增益发给它影响的对象（目标可含装置）
     ['P1', 'P2'].forEach((pid) => {
       this.me(pid).field.forEach((src) => {
@@ -160,20 +199,13 @@ module.exports = {
             if (a.blockEndDraw) { t.kw.blockEndDraw = true; t._auraBlockEndDraw = true; }
             if (a.info) t.info = a.info;
           });
-          // 光环只给“自己”的关键词（魔女：具有装备时迅速、隐匿；蓝毛：具有装备时格挡）
-          if (a.selfKw) {
-            Object.keys(a.selfKw).forEach((k) => {
-              if (k === 'block') {
-                // 条件格挡不写进 kw/_auraKw；只在旧值 false→新值 true 时重置本次在场已消耗标记
-                if (!src._auraBlock) {
-                  if (!src._auraBlockPrev) src.blockUsed = false;
-                  src._auraBlock = true;
-                }
-                return;
-              }
-              src.kw[k] = a.selfKw[k];
-              (src._auraKw = src._auraKw || []).push(k);
-            });
+          // 非 block 的 selfKw 已在 3.5 迭代结算；这里只处理条件格挡
+          if (a.selfKw && a.selfKw.block) {
+            // 条件格挡不写进 kw/_auraKw；只在旧值 false→新值 true 时重置本次在场已消耗标记
+            if (!src._auraBlock) {
+              if (!src._auraBlockPrev) src.blockUsed = false;
+              src._auraBlock = true;
+            }
           }
         });
       });

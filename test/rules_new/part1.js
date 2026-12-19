@@ -303,16 +303,30 @@ module.exports = function run(t) {
     const i = giveHand(g, 'P1', 'u_boc_5');
     const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
     ok(r.ok, '敌方空场时虹夏也能正常部署：' + (r.error || ''));
-    ok(g.me('P1').pending.length === 0, '没有可压制目标时不挂起选择');
+    // 新规则：目标池含己方场上单位与装置，虹夏自身也是合法候选，所以敌方空场仍会挂起选择
+    ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'suppress',
+      '敌方空场时己方虹夏自身是合法目标，应挂起选择');
+    const self = g.me('P1').field[0];
+    const pick = g.action('P1', { type: 'suppressPick', uid: self.uid });
+    ok(pick.ok && self.suppress === 1, '可选择虹夏自身并压制 1 层：' + (pick.error || ''));
+    ok(g.me('P1').pending.length === 0, '自身 45 血不低于虹夏 45 血，不再挂起第二次选择');
   }
   {
     const g = fresh({ interactive: true });
-    put(g, 'P2', 'u_yuyu_1', 0); // 只有不可压制单位
+    const un = put(g, 'P2', 'u_yuyu_1', 0); // 只有不可压制单位
+    const unUid = un.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
     const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
     ok(r.ok, '敌方只有不可压制单位时虹夏也能正常部署：' + (r.error || ''));
-    ok(g.me('P1').pending.length === 0, '只有不可压制单位时不挂起选择');
+    ok(g.me('P1').pending.length === 1, '敌方不可压制不可选，但己方虹夏自身是合法目标，应挂起选择');
+    const bad = g.action('P1', { type: 'suppressPick', uid: unUid });
+    ok(!bad.ok, '不可压制的敌方单位仍不能被选中');
+    const skip = g.action('P1', { type: 'suppressPick', skip: true });
+    ok(skip.ok, '可以跳过压制选择：' + (skip.error || ''));
+    ok(g.me('P1').pending.length === 0 &&
+      g.foe('P1').field.filter(Boolean).find((u) => u.uid === unUid).suppress === 0,
+      '跳过后待选清空且敌方不可压制单位未被压制');
   }
   {
     const g = fresh();
@@ -320,11 +334,20 @@ module.exports = function run(t) {
     const eUid = e.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
+    // 新规则：非交互从双方场上单位与装置随机（列表顺序 P1 在场单位 → P2 在场单位）；
+    // 固定随机序列选到敌方单位两次，保留“血量更低再压制一次、可重复叠到 2 层”的覆盖点。
+    const origInt = g.rng.int.bind(g.rng);
+    const seq = [1, 1];
+    g.rng.int = (n) => {
+      const v = seq.length ? seq.shift() : origInt(n);
+      return Math.min(Math.max(0, v), Math.max(0, n - 1));
+    };
     const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    g.rng.int = origInt;
     ok(r.ok, '非交互模式虹夏正常部署：' + (r.error || ''));
     ok(g.me('P1').pending.length === 0, '非交互模式不挂起选择');
     const eNow = g.foe('P1').field.filter(Boolean).find((u) => u.uid === eUid);
-    ok(eNow.suppress === 2, '非交互模式随机选择并因血量更低再压制 1 次（可重复），应为 2 层，实际 ' + eNow.suppress);
+    ok(eNow.suppress === 2, '非交互模式随机选到敌方并因血量更低再压制 1 次（可重复），应为 2 层，实际 ' + eNow.suppress);
   }
   {
     const g = fresh();

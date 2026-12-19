@@ -180,6 +180,13 @@ module.exports = {
     this.resolveAttack(pid, atk, isPlayerTarget ? { kind: 'player' } : { kind: 'unit', unit: def }, {
       attackIndex: atk.attacksUsedThisTurn
     });
+    // 闪击自晕（广井菊里）：仅部署当回合的普通攻击结算后触发一次；被反击致死不结算
+    const atkDef = CARDS[atk.cardId];
+    if (atkDef && atkDef.flashSelfStun && atk.sick && !atk.flashSelfStunUsed && !atk.dead) {
+      atk.flashSelfStunUsed = true;
+      this.addStun(atk, 1, pid);
+      this.log(`${atk.name} 攻击后眩晕自身。`);
+    }
     return { ok: true };
   },
 

@@ -25,6 +25,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'soleAll': {
       this.soleAll = true;
       this.soleAllUntil = this.turn + 1;
+      this.recalcAll();
       break;
     }
     // 魔女之夜：双方场上所有单位 + 装置进弃牌区（装备随宿主），全部进完后按槽序
@@ -102,17 +103,20 @@ module.exports = function (pid, source, e, ctx, t) {
       p.nextAp = (p.nextAp || 0) + (Number(e.value) || 0);
       break;
     }
-    // 压制双方场上等级最高的单位（完全压制）
+    // 完全压制：双方整体（场上单位 + 装置）按当前等级取全局最高，所有达到最高等级的单位各 2 层
     case 'suppressAllHighest': {
+      const all = [];
       ['P1', 'P2'].forEach((q) => {
-        const list = this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx);
-        if (!list.length) return;
-        const maxLv = Math.max(...list.map((u) => u.level));
-        list.filter((u) => u.level === maxLv).forEach((u) => {
-          if (u.kw && u.kw.unsuppressible) return;
-          this.addSuppress(u, 2, pid);
-          this.log(`${u.name} 被完全压制。`);
-        });
+        this.fieldUnits(q).filter((u) => !u.dead).forEach((u) => all.push(u));
+      });
+      if (!all.length) break;
+      const maxLv = Math.max(...all.map((u) => u.level));
+      all.filter((u) => u.level === maxLv).forEach((u) => {
+        if (u.kw && u.kw.unsuppressible) return;
+        // 敌方「不受敌方指令影响」的单位跳过；对己方单位不生效
+        if (!this.filterCommandTargets(pid, [u], ctx).length) return;
+        this.addSuppress(u, 2, pid);
+        this.log(`${u.name} 被完全压制。`);
       });
       break;
     }
@@ -122,9 +126,9 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log('本回合 Ⅱ 级单位的部署与攻击不消耗行动点。');
       break;
     }
-    // 玩家选择压制 1 个敌方单位；若其血量比来源低，再选择压制 1 个（虹夏）
+    // 玩家选择压制 1 个场上单位；若其血量比来源低，再选择压制 1 个（虹夏）
     case 'suppressChosen': {
-      this.needSuppressPick(pid, source, '虹夏：选择要压制的敌方单位');
+      this.needSuppressPick(pid, source, '虹夏：选择要压制的单位');
       break;
     }
     // 消灭对方 1 个等级 ≤ N 的单位（东乡美森）
