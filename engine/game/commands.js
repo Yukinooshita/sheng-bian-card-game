@@ -28,7 +28,8 @@ module.exports = {
         return { ok: false, error: '对局尚未开始' };
       } else if (a.type === 'discardPick' || a.type === 'allyDamagePick' || a.type === 'suppressPick'
         || a.type === 'repairPick' || a.type === 'immediateAttackPick'
-        || a.type === 'handToGravePick' || a.type === 'graveUnitPick') {
+        || a.type === 'handToGravePick' || a.type === 'graveUnitPick'
+        || a.type === 'viewHandBottomPick') {
         // 自己回合、对手回合都可以先把这个选择做完
         result = a.type === 'discardPick' ? this.doDiscardPick(pid, a)
           : a.type === 'allyDamagePick' ? this.doAllyDamagePick(pid, a)
@@ -36,7 +37,8 @@ module.exports = {
           : a.type === 'repairPick' ? this.doRepairPick(pid, a)
           : a.type === 'immediateAttackPick' ? this.doImmediateAttackPick(pid, a)
           : a.type === 'handToGravePick' ? this.doHandToGravePick(pid, a)
-          : this.doGraveUnitPick(pid, a);
+          : a.type === 'graveUnitPick' ? this.doGraveUnitPick(pid, a)
+          : this.doViewHandBottomPick(pid, a);
       } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
       } else if (pid !== this.active) {
@@ -45,6 +47,7 @@ module.exports = {
         switch (a.type) {
           case 'deploy': result = this.doDeploy(pid, a); break;
           case 'upgrade': result = this.doUpgrade(pid, a); break;
+          case 'specialUpgrade': result = this.doSpecialUpgrade(pid, a); break;
           case 'equip': result = this.doEquip(pid, a); break;
           case 'attach': result = this.doAttach(pid, a); break;
           case 'inherent': result = this.doInherent(pid, a); break;
@@ -186,7 +189,8 @@ module.exports = {
   },
 
 
-  /* 解析指令目标；skipTarget 时返回空目标，由调用方继续结算其它效果 */
+  /* 解析指令目标；skipTarget 时返回空目标，由调用方继续结算其它效果
+   * deviceTargets 为真时，目标可在场上单位或装置（field + devices）中查找 */
   resolveCommandTarget(pid, def, a) {
     const skipTarget = a.skipTarget === true;
     if (skipTarget) {
@@ -195,10 +199,16 @@ module.exports = {
       return { skipTarget: true, chosenUnit: null };
     }
     const tgt = a.target || {};
+    const findIn = (owner, uid, withDevices) => {
+      const pl = this.me(owner);
+      const u = pl.field.find((x) => x && !x.dead && String(x.uid) === String(uid)) || null;
+      if (u || !withDevices) return u;
+      return (pl.devices || []).find((d) => d && !d.dead && String(d.uid) === String(uid)) || null;
+    };
     let chosenUnit = null;
     if (def.target === 'enemyUnit' || def.target === 'unit') {
       const wantAlly = def.target === 'unit' && tgt.side === 'ally';
-      chosenUnit = wantAlly ? this.owUnit(pid, String(tgt.uid)) : this.foeUnit(pid, String(tgt.uid));
+      chosenUnit = findIn(wantAlly ? pid : otherOf(pid), tgt.uid, !!def.deviceTargets);
       if (!chosenUnit) fail('需要选择一个单位');
       if (chosenUnit.owner !== pid) {
         if (!this.targetable(pid, chosenUnit)) fail('该单位处于隐匿状态');
@@ -206,7 +216,7 @@ module.exports = {
       const blocked = this.commandTargetBlock(def, chosenUnit);
       if (blocked) fail(blocked);
     } else if (def.target === 'allyUnit') {
-      chosenUnit = this.owUnit(pid, String(tgt.uid));
+      chosenUnit = findIn(pid, tgt.uid, !!def.deviceTargets);
       if (!chosenUnit) fail('需要选择一个己方单位');
       const blocked = this.commandTargetBlock(def, chosenUnit);
       if (blocked) fail(blocked);
@@ -243,6 +253,13 @@ module.exports = {
     // 动态费用：例如霸王色，场上有 Ⅴ 级时只花 1 点
     if (def.costIf && def.costIf.level && p.field.some((u) => u && u.level >= def.costIf.level)) {
       cost = def.costIf.cost;
+    }
+    // 动态减费（霸王色：己方场上当前等级 ≥ N 的单位或装置在场时 -minus；被眩晕仍算，手牌不算，不叠加）
+    if (def.costMinusIf && def.costMinusIf.level) {
+      const need = def.costMinusIf.level;
+      const has = p.field.some((u) => u && !u.dead && u.level >= need)
+        || (p.devices || []).some((d) => d && !d.dead && d.level >= need);
+      if (has) cost = Math.max(0, cost - (Number(def.costMinusIf.minus) || 1));
     }
     if (def.kw && def.kw.immediate) cost = 0;
     // “每回合第 2 张指令 -1 消耗”（若狭悠里），不叠加

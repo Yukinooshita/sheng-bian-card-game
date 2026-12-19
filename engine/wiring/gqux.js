@@ -26,9 +26,10 @@ module.exports = {
   x_gqux_4: {
     effects: { onDeploy: [{ op: 'equipStats', maxLevel: 3, allyAtk: 15, allyHp: 15, draw: 2, inherit: true }] }
   },
-  // 蓝毛：部署时把红彗星洗入牌库（“格挡”原稿未给定义，暂不接线）
+  // 蓝毛：部署时把红彗星洗入牌库；具有装备时获得格挡（光环条件提供，消耗后离场/失去装备再恢复）
   x_gqux_5: {
-    effects: { onDeploy: [{ op: 'shuffleCardIn', cid: 'x_gqux_8' }] }
+    effects: { onDeploy: [{ op: 'shuffleCardIn', cid: 'x_gqux_8' }] },
+    aura: [{ scope: 'self', cond: { hasEquip: true }, selfKw: { block: true } }]
   },
   // 玛秋：部署时装备场上 1 张单位的攻血；顺手召回 2 张浮游炮
   x_gqux_6: {

@@ -108,6 +108,29 @@ module.exports = {
   },
 
 
+  /* 见闻色：查看敌方手牌，选择 1 张放回其牌库底（skip 为 true 时放弃此步） */
+  doViewHandBottomPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'viewHandBottomPick');
+    if (!item) fail('现在没有要查看的敌方手牌');
+    const fp = this.foe(pid);
+    if (a.skip === true) {
+      p.pending = p.pending.filter((x) => x !== item);
+      this.log(`${p.name} 放弃将敌方手牌放回牌库底。`);
+      return this.resumeCommandFromItem(pid, item);
+    }
+    const idx = Number(a.index);
+    const snap = Array.isArray(item.cards) ? item.cards[idx] : null;
+    if (!(idx >= 0 && idx < fp.hand.length) || !snap || snap.cid !== fp.hand[idx].cid) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    const card = fp.hand.splice(idx, 1)[0];
+    // 放回牌库底保留格挡标记
+    fp.deck.unshift(zoneEntry(card.cid, card.block));
+    this.log(`${p.name} 查看 ${fp.name} 的手牌，将【${CARDS[card.cid].name}】放回其牌库底。`);
+    return this.resumeCommandFromItem(pid, item);
+  },
+
+
   /* 指令收尾：使用次数累计、进弃牌区或第 3 次除外 */
   finishCommandCard(pid, cmd) {
     if (!cmd) return { ok: true };

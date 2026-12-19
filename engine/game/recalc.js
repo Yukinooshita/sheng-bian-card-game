@@ -67,6 +67,9 @@ module.exports = {
         // 光环给的关键词每次重算都要先撤掉（卡本身自带的除外）
         if (u._auraImmuneCmd) { delete u.kw.immuneCmd; u._auraImmuneCmd = false; }
         if (u._auraBlockEndDraw) { delete u.kw.blockEndDraw; u._auraBlockEndDraw = false; }
+        // 光环条件提供的格挡先撤销并记录旧值：后面 selfKw.block 命中时用来判断 false→true 状态转移
+        u._auraBlockPrev = !!u._auraBlock;
+        u._auraBlock = false;
         if (u._auraKw) {
           const baseKw = CARDS[u.cardId] && CARDS[u.cardId].kw ? CARDS[u.cardId].kw : {};
           u._auraKw.forEach((k) => {
@@ -138,9 +141,17 @@ module.exports = {
             if (a.blockEndDraw) { t.kw.blockEndDraw = true; t._auraBlockEndDraw = true; }
             if (a.info) t.info = a.info;
           });
-          // 光环只给“自己”的关键词（魔女：具有装备时迅速、隐匿）
+          // 光环只给“自己”的关键词（魔女：具有装备时迅速、隐匿；蓝毛：具有装备时格挡）
           if (a.selfKw) {
             Object.keys(a.selfKw).forEach((k) => {
+              if (k === 'block') {
+                // 条件格挡不写进 kw/_auraKw；只在旧值 false→新值 true 时重置本次在场已消耗标记
+                if (!src._auraBlock) {
+                  if (!src._auraBlockPrev) src.blockUsed = false;
+                  src._auraBlock = true;
+                }
+                return;
+              }
               src.kw[k] = a.selfKw[k];
               (src._auraKw = src._auraKw || []).push(k);
             });
@@ -155,6 +166,7 @@ module.exports = {
         if (!u) return;
         u.atk = capNum(u.atk, max);
         u.hpMax = capNum(u.hpMax, max);
+        delete u._auraBlockPrev;
       });
       p.devices.forEach((d) => {
         if (!d || d.dead) return;

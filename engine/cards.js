@@ -13,9 +13,12 @@
  *   hp        血量（必须是 5 的倍数）
  *   dur       耐久（不写则用 config 里的默认 3）
  *   kw        静态关键词，例如 { defense: 5, swift: true, inherent: true }
+ *             equipAnySide：装备型单位可装备给双方场上单位与装置（排除自己）
  *   effects   触发效果 { onDeploy:[], onAscend:[], onAttack:[], onTurnStart:[], onDeath:[], onActivate:[] }
  *   inherentCost 固有发动消耗的行动点（不写默认 0）
  *   activateReq  固有发动前提：otherAlly / handDevice / handCard / discardCard
+ *   specialUpgrade 特殊升变配方 { level, cost }：只能通过 specialUpgrade 动作把自身升变为手牌中指定等级单位
+ *   inheritEquipOnUpgrade 为真时，该牌作为升变材料离场时把身上装备交给新单位
  *   text      卡面文字（给玩家看的说明）
  *
  * 指令卡字段：
@@ -79,7 +82,8 @@ const KW_TEXT = {
   equip: '装备',
   directDeployIfSole: '可直接部署',
   inherent: '固有',
-  immediateExtra: '立即攻击额外触发'
+  immediateExtra: '立即攻击额外触发',
+  block: '格挡'
 };
 
 /**
@@ -100,12 +104,13 @@ const KW_DESC = {
   wither: '耐久耗尽时进入阵亡区（而不是弃牌区），可以被「亡计」利用',
   device: '装置类关键词：挂在场上持续生效（原型还未出卡）',
   double: '一回合可以攻击两次',
-  immuneCmd: '不会被敌方指令选为目标',
+  immuneCmd: '在场时不受敌方指令卡影响（敌方指令仍可选中并正常施放、扣费，只是跳过它；己方指令与敌方单位效果照常生效）',
   unsuppressible: '不会被压制',
   equip: '在场时可作为装备压到符合条件的己方单位下（不占部署槽），让宿主获得相应加成；不装备时它就是普通单位，照常部署 / 升变',
   directDeployIfSole: '己方场上没有其它单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点',
   inherent: '每回合可以手动发动 1 次（消耗与效果见卡面）',
-  immediateExtra: '任何效果使其立即攻击时，那次立即攻击额外多进行 1 次（共 2 次），不消耗行动点与攻击次数'
+  immediateExtra: '任何效果使其立即攻击时，那次立即攻击额外多进行 1 次（共 2 次），不消耗行动点与攻击次数',
+  block: '免疫下一次受到的伤害（任意来源，伤害为 0 也消耗）；不可叠加，跟牌跨区域保留，离场后恢复可用'
 };
 
 const cards = {
@@ -355,48 +360,59 @@ const cards = {
 
   u_op_1: {
     id: 'u_op_1', name: '新人', type: 'unit', level: 1,
-    atk: 15, hp: 15, dur: 3, kw: { equip: true, equipMinLevel: 2 },
-    text: '装备：在场时，可装备到己方 Ⅱ 级及以上单位身上，使其 +15/+15。'
+    atk: 15, hp: 15, dur: 3, kw: { equip: true, equipMinLevel: 2, equipAnySide: true },
+    text: '在场时，可装备攻击和血量于等级不小于Ⅱ的单位'
   },
   u_op_2: {
     id: 'u_op_2', name: '超新星', type: 'unit', level: 2,
     atk: 25, hp: 25, dur: 3,
-    text: '升变时：身上的装备由新单位继承。'
+    specialUpgrade: { level: 4, cost: 1 },
+    inheritEquipOnUpgrade: true,
+    text: '可消耗1点行动点升变为Ⅳ。升变时，继承装备'
   },
   u_op_3: {
     id: 'u_op_3', name: '王下七武海', type: 'unit', level: 3,
     atk: 50, hp: 50, dur: 3, kw: { inherent: true }, inherentCost: 1,
     effects: { onActivate: [{ op: 'durPlus', value: 1, target: 'self' }, { op: 'draw', value: 1 }] },
-    text: '固有：每回合可手动发动 1 次：花 1 点行动点，回复 1 点耐久并抽 1 张牌。'
+    text: '固有：消耗1点行动点恢复1点耐久，抽1张牌'
   },
   u_op_4: {
     id: 'u_op_4', name: '皇副', type: 'unit', level: 4,
-    atk: 65, hp: 65, dur: 3,
-    aura: [{ scope: 'allyLevelDiff', atk: 5, hp: 5 }],
-    text: '光环：己方场上每有 1 张等级不同的其它单位，它 +5/+5。'
+    atk: 60, hp: 60, dur: 3,
+    aura: [{
+      scope: 'allAllyWithDevices', atk: 15, hp: 15,
+      perQualifying: { minLevel: 3, excludeSelf: true, includeDevices: true }
+    }],
+    text: '己方场上每有1张其它等级不小于Ⅲ的单位，己方全体+15+15'
   },
   u_op_5: {
     id: 'u_op_5', name: '四皇', type: 'unit', level: 5,
     atk: 80, hp: 80, dur: 3, kw: { immuneCmd: true },
-    effects: { onDeploy: [{ op: 'stunEnemyAtMost', maxLevel: 2, value: 1 }] },
-    text: '部署时：眩晕敌方所有 Ⅱ 级及以下单位；不受敌方指令影响。'
+    effects: { onDeploy: [{ op: 'stunAllAtMost', maxLevel: 2, value: 2 }] },
+    text: '部署时，眩晕所有等级不大于Ⅱ的单位2回合。不受敌方指令影响'
   },
   c_op_1: {
-    id: 'c_op_1', name: '见闻色', type: 'command', cost: 1,
-    effects: [{ op: 'handToDeckBottom', value: 1 }, { op: 'draw', value: 1 }],
-    text: '对手 1 张手牌放回其牌库底，你抽 1 张牌。'
+    id: 'c_op_1', name: '见闻色', type: 'command', cost: 1, target: 'allyUnit', deviceTargets: true,
+    effects: [
+      { op: 'grantBlock', target: 'chosen' },
+      { op: 'inspectEnemyHandBottom' }
+    ],
+    text: '使场上一张己方单位获得格挡。查看敌方手牌，将其中1张加入其牌库底。'
   },
   c_op_2: {
-    id: 'c_op_2', name: '武装色', type: 'command', cost: 2, target: 'allyUnit',
-    effects: [{ op: 'buffPct', atkPct: 50, hpPct: 50, target: 'chosen' }, { op: 'healFull', target: 'chosen' }],
-    text: '1 个单位攻击与血量 +50%，并修复。'
+    id: 'c_op_2', name: '武装色', type: 'command', cost: 2, target: 'unit', deviceTargets: true,
+    effects: [
+      { op: 'buffPct', atkPct: 50, hpPct: 50, target: 'chosen' },
+      { op: 'durPlus', value: 1, target: 'chosen' },
+      { op: 'draw', value: 1 }
+    ],
+    text: '使一个单位+50%+50%，耐久+1，抽1张牌'
   },
   c_op_3: {
     id: 'c_op_3', name: '霸王色', type: 'command', cost: 3,
-    costIf: { level: 5, cost: 1 },
-    require: { ownHasLevelAtLeast: 4 },
+    costMinusIf: { level: 5, minus: 1 },
     effects: [{ op: 'stunEnemyAll', value: 2 }],
-    text: '眩晕敌方所有单位 2 回合。需己方 Ⅳ 级及以上在场；有 Ⅴ 级在场时只花 1 点。'
+    text: '眩晕所有敌方单位2回合。若Ⅴ在场，-1消耗。'
   },
 
   /* ================= 孤独摇滚 ================= */
@@ -608,7 +624,7 @@ const decks = [
     commands: ['c_mad_1', 'c_mad_2', 'c_mad_3']
   },
   {
-    id: 'onepiece', name: '海贼王 · 霸者', faction: '海', desc: '装备叠数值，四皇一键清场。',
+    id: 'onepiece', name: '海贼王 · 霸者', faction: '海', desc: '装备叠攻血、超新星直跃Ⅳ，四皇入场群晕。',
     units: [['u_op_1', 12], ['u_op_2', 6], ['u_op_3', 3], ['u_op_4', 2], ['u_op_5', 1]],
     commands: ['c_op_1', 'c_op_2', 'c_op_3']
   },

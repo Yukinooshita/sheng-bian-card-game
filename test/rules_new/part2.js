@@ -82,19 +82,19 @@ module.exports = function run(t) {
     ok(u2.atk === 65, '其它单位也应 +60，实际 ' + u2.atk);
   }
 
-  console.log('— 霸王色：需要 Ⅳ 级在场 —');
+  console.log('— 霸王色：无 Ⅳ 级前置，Ⅴ 在场减 1 费 —');
   {
     const g = fresh();
     g.me('P1').ap = 9;
     const i1 = giveHand(g, 'P1', 'c_op_3');
     const r1 = g.action('P1', { type: 'command', hand: i1 });
-    ok(!r1.ok, '没有 Ⅳ 级单位时不能用霸王色');
-    const big = put(g, 'P1', 'u_op_4', 0); // 皇副 Ⅳ
+    ok(r1.ok, '没有 Ⅳ 级单位时也能用霸王色：' + (r1.error || ''));
+    ok(g.me('P1').ap === 6, '无 Ⅴ 时扣 3 点，实际剩 ' + g.me('P1').ap);
+    put(g, 'P1', 'u_op_5', 0); // 己方四皇 Ⅴ
     g.me('P1').ap = 9;
     const i2 = giveHand(g, 'P1', 'c_op_3');
     const r2 = g.action('P1', { type: 'command', hand: i2 });
-    ok(r2.ok, '有 Ⅳ 级单位后应当可用');
-    ok(big.level === 4, '测试用单位等级应为 4');
+    ok(r2.ok && g.me('P1').ap === 7, '己方 Ⅴ 在场时减 1 费（扣 2），实际剩 ' + g.me('P1').ap);
   }
 
   console.log('— 免疫敌方指令：可选中、正常扣费，四皇不受影响 —');
@@ -180,7 +180,7 @@ module.exports = function run(t) {
     g.me('P2').deck = ['u_yan_1'];
     g.me('P1').ap = 3;
     const i = giveHand(g, 'P1', 'c_op_1');
-    const r = g.action('P1', { type: 'command', hand: i });
+    const r = g.action('P1', { type: 'command', hand: i, skipTarget: true });
     ok(r.ok && g.me('P2').hand.length === 0 && g.me('P2').deck[0] === 'u_op_5',
       '手牌中的四皇不在场，仍可被敌方指令放回牌库底：' + (r.error || ''));
 

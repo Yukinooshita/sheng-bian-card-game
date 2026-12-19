@@ -164,6 +164,67 @@ module.exports = {
   },
 
 
+  /* 特殊升变（超新星）：消耗卡面写的行动点 + 遏制层数，把自身变为手牌中指定等级的 1 张单位牌 */
+  doSpecialUpgrade(pid, a) {
+    const p = this.me(pid);
+    const u = this.owUnit(pid, String(a.uid));
+    if (!u) fail('升变单位不在己方场上');
+    const def = CARDS[u.cardId];
+    const su = def && def.specialUpgrade;
+    if (!su) fail(`${def ? def.name : '该单位'} 没有特殊升变`);
+    if (u.stunned) fail('眩晕单位无法升变');
+    if (u.pressure >= 2) fail('遏制 2 层，无法升变');
+    if (u.noUpgradeTurn === this.turn) fail('该单位本回合无法参与升变');
+    const hi = Number(a.hand);
+    const card = p.hand[hi];
+    if (!card) fail('手牌不存在');
+    const tdef = CARDS[card.cid];
+    if (!tdef || tdef.type !== 'unit') fail('特殊升变目标必须是单位牌');
+    if (tdef.level !== su.level) fail(`特殊升变需要选择 ${su.level} 级单位`);
+    const slot = p.field.findIndex((x) => x && x.uid === u.uid);
+    if (slot < 0) fail('升变单位位置异常');
+
+    this.payAp(p, (Number(su.cost) || 0) + Math.max(0, u.pressure || 0));
+
+    const matName = u.name;
+    const inherited = [];
+    const prevUpgrading = this._upgradingCard;
+    this._upgradingCard = card;
+    try {
+      p.field[slot] = null;
+      u.dead = true;
+      // 带「升变时，继承装备」描述的牌把装备交给新单位；其余逐件退回装备主人弃牌区
+      if (def.inheritEquipOnUpgrade) (u.equip || []).forEach((e) => inherited.push(e));
+      else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '升变材料装备', e.block));
+      u.equip = [];
+      this.toDiscard(pid, u.cardId, '升变材料', u.blockGranted);
+      this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
+    } finally {
+      this._upgradingCard = prevUpgrading;
+    }
+    p.hand.splice(hi, 1);
+    const unit = this.placeUnit(pid, card, card.cid);
+    unit.equip = inherited;
+    if (tdef.kw && tdef.kw.device) {
+      p.devices.push(unit);
+      this.recalcAll();
+      this.log(`${p.name} 以 ${matName} 特殊升变出装置 ${tdef.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
+      this.fire(unit, 'onAscend', {});
+      this.fire(unit, 'onDeploy', {});
+      this.afterDeviceDeploy(pid, unit);
+      this.afterDeploy(pid, unit, tdef);
+      return { ok: true };
+    }
+    p.field[slot] = unit;
+    this.recalcAll();
+    this.log(`${p.name} 以 ${matName} 特殊升变出 ${tdef.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
+    this.fire(unit, 'onAscend', {});
+    this.fire(unit, 'onDeploy', {});
+    this.afterDeploy(pid, unit, tdef);
+    return { ok: true };
+  },
+
+
   /* 装备：把己方场上的“装备型”单位压到另一个符合条件的宿主下（不消耗行动点）
    * 默认只找己方场上单位（LB 黄毛/紫毛）；卡面带 kw.equipAnySide 时可装备给双方场上单位与双方装置（排除自己） */
   doEquip(pid, a) {
@@ -172,6 +233,7 @@ module.exports = {
     if (!src) fail('要装备的单位不在己方场上');
     const def = CARDS[src.cardId];
     if (!(def && def.kw && def.kw.equip)) fail(`${src.name} 不能作为装备`);
+    if (src.stunned) fail(`${src.name} 眩晕中，无法装备`);
     const hostUid = String(a.host);
     let host = null;
     if (def.kw.equipAnySide) {
