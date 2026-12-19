@@ -7,6 +7,7 @@
  */
 const { Game, DECKS } = require('../engine/engine');
 const CARDS = require('../engine/cards').cards;
+const { cidOf } = require('../engine/shared');
 
 function pickDeck(id) { return DECKS.find((d) => d.id === id) || DECKS[0]; }
 
@@ -107,7 +108,10 @@ function playTurn(game, pid) {
     }
 
     // 6. 亡计
-    const graveIdx = me.grave.findIndex((cid) => CARDS[cid].effects && CARDS[cid].effects.onDeath);
+    const graveIdx = me.grave.findIndex((raw) => {
+      const cid = cidOf(raw);
+      return CARDS[cid] && CARDS[cid].effects && CARDS[cid].effects.onDeath;
+    });
     if (graveIdx >= 0) {
       const r = game.action(pid, { type: 'deathrattle', grave: graveIdx });
       if (r.ok) continue;

@@ -292,4 +292,17 @@ module.exports = function run(t) {
     const back = g3.me('P2').field.find((u) => u && u.cardId === 'u_op_5');
     ok(back && low3.stunned && foeLow3.stunned, '四皇除外返回入场也触发部署时眩晕双方 ≤Ⅱ 单位');
   }
+
+  console.log('— 通用补充：碎裂回血按印刷等级 —');
+  {
+    const g = fresh();
+    const b = put(g, 'P1', 'u_mad_4', 0); // 巴麻美 印刷 Ⅲ
+    g.applyEffect('P1', null, { op: 'buff', target: 'chosen', level: 2 }, { chosenUnit: b });
+    ok(b.level === 2, '巴麻美当前等级应被改成 Ⅱ');
+    g.me('P1').hand = [{ cid: 'c_mad_3', uses: 0 }];
+    g.me('P1').ap = 3;
+    const life0 = g.me('P1').life;
+    const r = g.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: b.uid } });
+    ok(r.ok && g.me('P1').life === life0 + 3, '碎裂按其印刷等级 Ⅲ 回复 3 点生命（不是当前等级 Ⅱ），实际回复 ' + (g.me('P1').life - life0));
+  }
 };

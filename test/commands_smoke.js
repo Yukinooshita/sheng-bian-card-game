@@ -60,13 +60,13 @@ function scaffold(g, pid) {
   me.grave.push('u_yan_1');
 }
 
-// 目标必须满足卡面限制（不可压制 / 免疫指令 / 隐匿），否则冒烟会被“合法拒绝”误报成崩溃
+// 目标必须满足卡面限制（不可压制 / 隐匿），否则冒烟会被“合法拒绝”误报成崩溃；
+// 「不受敌方指令影响」的单位现在允许被选中（指令正常施放、只跳过它），不再从候选里排除
 function validTargets(list, def, g, pid, foeSide) {
   const chosen = (def.effects || []).filter((e) => e.target === 'chosen');
   const suppressOnly = chosen.length > 0 && chosen.every((e) => String(e.op).indexOf('suppress') === 0);
   return list.filter((u) => {
     if (foeSide && !g.targetable(pid, u)) return false;
-    if (foeSide && u.kw && u.kw.immuneCmd) return false;
     if (suppressOnly && u.kw && u.kw.unsuppressible) return false;
     return true;
   });

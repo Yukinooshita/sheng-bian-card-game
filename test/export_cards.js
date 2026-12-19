@@ -6,13 +6,26 @@ const { cards, decks, KW_TEXT } = require('../engine/cards');
 
 const ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
 
-function kwText(kw) {
-  if (!kw) return '';
+function kwText(kw, aura) {
+  const out = [];
   // 只导出给玩家看的关键词；equipMinLevel / attachBonus 这类配置项不写进卡表
-  return Object.keys(kw).filter((k) => !!KW_TEXT[k]).map((k) => {
+  Object.keys(kw || {}).forEach((k) => {
     const label = KW_TEXT[k];
-    return typeof kw[k] === 'number' ? label + kw[k] : label;
-  }).join('、');
+    if (!label) return;
+    const text = typeof kw[k] === 'number' ? label + kw[k] : label;
+    if (out.indexOf(text) < 0) out.push(text);
+  });
+  // 光环条件提供的关键词（如蓝毛「具有装备时，格挡」）也列进关键词栏
+  (aura || []).forEach((a) => {
+    if (!a.selfKw) return;
+    Object.keys(a.selfKw).forEach((k) => {
+      const label = KW_TEXT[k];
+      if (!label) return;
+      const text = (a.cond && a.cond.hasEquip ? '装备时' : '') + label;
+      if (out.indexOf(text) < 0) out.push(text);
+    });
+  });
+  return out.join('、');
 }
 
 function effectText(def) {
@@ -36,7 +49,7 @@ decks.forEach((d) => {
   md += '| --- | --- | --- | --- | --- | --- |\n';
   d.units.forEach(([cid, n]) => {
     const c = cards[cid];
-    md += `| ${ROMAN[c.level]} | ${c.name} ×${n} | ${c.atk} / ${c.hp} | ${c.dur == null ? 3 : c.dur} | ${kwText(c.kw) || '—'} | ${c.text || ''} |\n`;
+    md += `| ${ROMAN[c.level]} | ${c.name} ×${n} | ${c.atk} / ${c.hp} | ${c.dur == null ? 3 : c.dur} | ${kwText(c.kw, c.aura) || '—'} | ${c.text || ''} |\n`;
   });
   md += '\n**指令**\n\n';
   md += '| 消耗 | 卡名 | 需要目标 | 说明 |\n| --- | --- | --- | --- |\n';

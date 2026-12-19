@@ -144,14 +144,14 @@ async function run(ctx) {
     fake.phase = 'play'; fake.yourTurn = true;
     fake.me.ap = 3; fake.me.pending = []; fake.me.hand = [];
     fake.me.field = [
-      probeUnit('probe_src','u_op_1','新人',1,15,15,{equip:true,equipMinLevel:2}),
+      probeUnit('probe_src','u_op_1','新人',1,15,15,{equip:true,equipMinLevel:2,equipAnySide:true}),
       probeUnit('probe_host','u_op_2','超新星',2,25,25,{}),
       null
     ];
     S.view = fake; S.sel = null; S.cmd = null; S.mats = []; d.renderTable();
     const srcCard = document.querySelector('#myField .card[data-uid="probe_src"]');
     if (srcCard) srcCard.click();
-    const btn = [...document.querySelectorAll('#unitFloat .btn')].find((b) => b.textContent.indexOf('装备到己方单位') >= 0);
+    const btn = [...document.querySelectorAll('#unitFloat .btn')].find((b) => b.textContent.indexOf('装备到') >= 0);
     const hasBtn = !!btn;
     if (btn) btn.click();
     const res = {
@@ -165,8 +165,8 @@ async function run(ctx) {
   })()`));
   console.log('场上装备模式回归', eqMode);
   if (!eqMode.skip) {
-    if (!eqMode.hasBtn) throw new Error('场上带装备能力的单位详情里应有“装备到己方单位”按钮');
-    if (eqMode.sel !== 'equipUnit') throw new Error('点“装备到己方单位”后应进入选目标模式，实际 ' + eqMode.sel);
+    if (!eqMode.hasBtn) throw new Error('场上带装备能力的单位详情里应有“装备到…”按钮');
+    if (eqMode.sel !== 'equipUnit') throw new Error('点“装备到…”后应进入选目标模式，实际 ' + eqMode.sel);
     if (eqMode.targetable !== 1) throw new Error('装备模式下应只高亮符合条件的宿主，实际 ' + eqMode.targetable);
     if (eqMode.hint.indexOf('装备') < 0) throw new Error('提示条没有说明装备目标：' + eqMode.hint);
   }
