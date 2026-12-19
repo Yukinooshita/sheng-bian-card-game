@@ -95,8 +95,27 @@ module.exports = {
         d.atk = d.baseAtk + (d.atkMod || 0) + dp.atk;
         d.hpMax = d.baseHp + (d.hpMod || 0) + dp.hp;
         d.defBonus = 0;
+        d.dieToDiscard = false;
+        d.cmdDiscount = false;
+        d.impactBonus = 0;
+        d.impactVsSuppressed = false;
+        d.counterDraw = false;
         d.equipDefBonus = 0;
         d.equipCounter = 0;
+        // 光环给的关键词每次重算都要先撤掉（卡本身自带的除外）；与单位段同口径，装置也可成为光环目标
+        if (d._auraImmuneCmd) { delete d.kw.immuneCmd; d._auraImmuneCmd = false; }
+        if (d._auraBlockEndDraw) { delete d.kw.blockEndDraw; d._auraBlockEndDraw = false; }
+        // 条件格挡与 _auraKw 同样先撤销（装置可用格挡，记录旧值供 false→true 判断）
+        d._auraBlockPrev = !!d._auraBlock;
+        d._auraBlock = false;
+        if (d._auraKw) {
+          const baseKw = CARDS[d.cardId] && CARDS[d.cardId].kw ? CARDS[d.cardId].kw : {};
+          d._auraKw.forEach((k) => {
+            if (baseKw[k] != null) d.kw[k] = baseKw[k];
+            else delete d.kw[k];
+          });
+          d._auraKw = null;
+        }
         (d.equip || []).forEach((e) => {
           const ep = e.perm ? this.permBonus(e.owner || pid, e.cid) : { atk: 0, hp: 0 };
           d.atk += (e.atk || 0) + ep.atk;
@@ -172,6 +191,7 @@ module.exports = {
         if (!d || d.dead) return;
         d.atk = capNum(d.atk, max);
         d.hpMax = capNum(d.hpMax, max);
+        delete d._auraBlockPrev;
       });
     });
     // 6. 刷新血量：场上单位与装置都在光环与上限之后按 hpMax - dmg 算
@@ -206,27 +226,25 @@ module.exports = {
   },
 
 
-  // 叠层光环的计数：己方场上（可选含装置）当前等级 ≥ minLevel、且按 excludeSelf 排除来源的张数
+  // 叠层光环的计数：己方在场单位（含装置）当前等级 ≥ minLevel、且按 excludeSelf 排除来源的张数
+  // （includeDevices 参数保留兼容；按新口径装置默认计入计数）
   auraQualifyCount(pid, src, pq) {
-    const p = this.me(pid);
-    const list = p.field.filter(Boolean);
-    if (pq.includeDevices) p.devices.forEach((d) => { if (d && !d.dead) list.push(d); });
     const minLv = pq.minLevel || 1;
-    return list.filter((u) => u.level >= minLv && !(pq.excludeSelf && u === src)).length;
+    return this.fieldUnits(pid).filter((u) => u.level >= minLv && !(pq.excludeSelf && u === src)).length;
   },
 
 
   // 某张卡的光环作用对象
   auraTargets(pid, src, a) {
     const p = this.me(pid);
-    const all = p.field.filter(Boolean);
+    const all = this.fieldUnits(pid);
     switch (a.scope) {
       case 'self':
         return [src];
-      // 唯一单位：己方场上只剩它自己（下北泽的暑假会让全场都算唯一）
+      // 唯一单位：含己方装置、忽略其它隐匿单位（下北泽的暑假会让全场都算唯一）
       case 'selfIfSole':
         return this.isSoleOnField(src) ? [src] : [];
-      // 自己是己方唯一最高等级（没有任何同级或更高的自己人）：和
+      // 自己是己方唯一最高等级（没有任何同级或更高的自己人，含装置）
       case 'selfIfSoleHighest':
         return all.every((u) => u === src || u.level < src.level) ? [src] : [];
       // 相邻：同一条线上的左右槽位
@@ -255,12 +273,12 @@ module.exports = {
         for (let i = 0; i < n; i++) out.push(src);
         return out;
       }
-      // 己方全体（含自己，不含装置）
+      // 己方全体（含自己与装置）
       case 'allAlly':
         return all;
-      // 己方场上全体 + 己方装置（皇副：己方全体含装置）
+      // 己方场上全体 + 己方装置（保留兼容；口径与 allAlly 一致）
       case 'allAllyWithDevices':
-        return all.concat(p.devices.filter((d) => d && !d.dead));
+        return p.field.filter(Boolean).concat(p.devices.filter((d) => d && !d.dead));
       // 敌方全体（力量：敌方回合结束无法抽牌）
       case 'allEnemy':
         return this.foe(p.id).field.filter(Boolean);

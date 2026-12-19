@@ -112,10 +112,14 @@ module.exports = {
   checkCond(pid, source, e, ctx) {
     const c = e.cond;
     if (!c) return true;
-    const p = this.me(pid);
-    const all = p.field.filter(Boolean);
-    if (c.sole) return this.soleAll || all.length === 1;
-    if (c.notSole) return !(this.soleAll || all.length === 1);
+    const all = this.fieldUnits(pid);
+    // 唯一己方单位：装置算己方单位，其它带隐匿的单位不计入（BRT效果描述语法 三·7）
+    if (c.sole || c.notSole) {
+      const sole = this.soleAll || (source
+        ? !all.some((u) => u !== source && !(u.kw && u.kw.stealth))
+        : all.filter((u) => !(u.kw && u.kw.stealth)).length <= 1);
+      return c.sole ? sole : !sole;
+    }
     if (c.handAtMost != null) return this.me(pid).hand.length <= c.handAtMost;
     // 己方“其它”等级 ≥ N 的单位至少 1 张（秋山澪）
     if (c.otherLevelAtLeast != null) {
@@ -131,7 +135,7 @@ module.exports = {
     }
     if (c.handAtLeast != null) return this.me(pid).hand.length >= c.handAtLeast;
     if (c.minTotalUnits) {
-      const total = ['P1', 'P2'].reduce((n, q) => n + this.me(q).field.filter(Boolean).length, 0);
+      const total = ['P1', 'P2'].reduce((n, q) => n + this.fieldUnits(q).length, 0);
       return total >= c.minTotalUnits;
     }
     if (c.hasEquip) {
@@ -158,9 +162,9 @@ module.exports = {
       return ctx.source.owner === source.owner;
     }
     if (c.enemyHasLevelAtLeast) {
-      return this.foe(pid).field.some((u) => u && u.level >= c.enemyHasLevelAtLeast);
+      return this.fieldUnits(this.foe(pid).id).some((u) => u.level >= c.enemyHasLevelAtLeast);
     }
-    if (c.ownFieldEmpty) return this.me(pid).field.filter(Boolean).length === 0;
+    if (c.ownFieldEmpty) return this.fieldUnits(pid).length === 0;
     if (c.handEmpty) return this.me(pid).hand.length === 0;
     if (c.ownTurn) return this.active === pid && this.phase === 'play';
     if (c.deathrattleCountAtLeast != null) return (this.me(pid).deathrattleCount || 0) >= c.deathrattleCountAtLeast;

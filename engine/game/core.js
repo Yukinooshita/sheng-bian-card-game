@@ -58,16 +58,34 @@ module.exports = {
   slotOf(p, unit) { return p.field.findIndex((u) => u === unit); },
 
 
+  // 己方在场单位：部署槽里的单位 + 装置区里未离场的装置（装置算在场单位）
+  fieldUnits(pid) {
+    const p = this.me(pid);
+    return p.field.filter(Boolean).concat((p.devices || []).filter((d) => d && !d.dead));
+  },
+
+  // 在双方在场单位（field + devices）中按 uid 找一个未离场的单位
+  unitOnField(uid) {
+    const key = String(uid);
+    for (const q of ['P1', 'P2']) {
+      const p = this.me(q);
+      const u = p.field.filter(Boolean).concat(p.devices || []).find((x) => x && !x.dead && String(x.uid) === key);
+      if (u) return u;
+    }
+    return null;
+  },
+
+
   // 格挡是否可用：未离场、本次在场还没消耗过，且（牌面/手牌带来的永久格挡 或 光环条件提供的格挡）
   unitHasBlock(u) {
     return !u || u.dead ? false : (!u.blockUsed && !!(u.blockGranted || u._auraBlock));
   },
 
 
-  // 是不是“自己这边唯一的一个单位”（下北泽的暑假会让全场都算唯一）
+  // 是不是“自己这边唯一的一个单位”：装置算己方单位、其它带隐匿的单位不计入（下北泽的暑假会让全场都算唯一）
   isSoleOnField(u) {
     if (this.soleAll) return true;
-    return this.me(u.owner).field.filter(Boolean).length === 1;
+    return !this.fieldUnits(u.owner).some((x) => x !== u && !(x.kw && x.kw.stealth));
   },
 
 

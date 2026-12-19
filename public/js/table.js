@@ -335,10 +335,11 @@
     return def(card.cid).level || 1;
   }
 
-  // 己方场上是不是“唯一单位”状态（下北泽的暑假会让全场都算唯一）
+  // 己方场上是不是“唯一单位”状态：含己方装置、忽略其它隐匿单位（下北泽的暑假会让全场都算唯一）
   function soleOnField() {
     if (!S.view) return false;
-    return !!S.view.soleAll || !S.view.me.field.some(Boolean);
+    const me = S.view.me;
+    return !!S.view.soleAll || !me.field.concat(me.devices || []).some((u) => u && !(u.kw && u.kw.stealth));
   }
 
   // 当前选中的手牌能不能直接“放到空槽”（Ⅰ 级 / 不占槽 / 卡面写明可直接部署）

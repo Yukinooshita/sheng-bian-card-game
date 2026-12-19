@@ -341,8 +341,8 @@ module.exports = {
   targetable(pid, unit) {
     if (!unit || unit.dead) return false;
     if (!unit.kw.stealth) return true;
-    const own = this.me(unit.owner).field.filter(Boolean);
-    return !own.some((u) => u !== unit && !u.kw.stealth);
+    const own = this.fieldUnits(unit.owner);
+    return !own.some((u) => u !== unit && !(u.kw && u.kw.stealth));
   },
 
 

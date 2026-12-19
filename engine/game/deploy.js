@@ -24,8 +24,8 @@ module.exports = {
     const free = !!(def.kw && def.kw.freeSlot) || !!(p.limitBreak && p.limitBreak.turns > 0);
     const isDev = !!(def.kw && def.kw.device);
     // “可以直接部署”：不要求升变材料（和）；空场时也能出，避免手里只有 Ⅱ 级牌就动不了
-    // “唯一时可直出”：只有己方场上没有其它单位（或被视为唯一）时才成立（山田凉）
-    const soleNow = this.soleAll || p.field.filter(Boolean).length === 0;
+    // “唯一时可直出”：己方在场单位里没有其它非隐匿单位（装置算其它单位；或被视为唯一）时才成立（山田凉）
+    const soleNow = this.soleAll || !this.fieldUnits(pid).some((u) => !(u.kw && u.kw.stealth));
     const directTop = !!(def.kw && def.kw.directDeploy)
       || (!!(def.kw && def.kw.directDeployIfSole) && soleNow);
     if (def.level !== 1 && !directTop && !free && !isDev) {
