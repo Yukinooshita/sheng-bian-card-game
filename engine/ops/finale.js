@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, zoneEntry, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -43,7 +43,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!fp.hand.length) break;
       const i = this.rng.int(fp.hand.length);
       const card = fp.hand.splice(i, 1)[0];
-      fp.deck.unshift(card.cid);
+      // 手牌放回牌库底保留格挡标记
+      fp.deck.unshift(zoneEntry(card.cid, card.block));
       this.log(`${fp.name} 的 1 张手牌被返回牌库底（${CARDS[card.cid].name}）。`);
       break;
     }
@@ -51,8 +52,9 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'deathrattleRecall': {
       const p = this.me(pid);
       if (p.grave.length < (e.cost || 25)) { this.log(`墓地不足 ${e.cost || 25} 张，无法召回。`); break; }
+      // 阵亡区条目（可能是对象）直接移入除外区，保留格挡标记
       for (let k = 0; k < (e.cost || 25); k++) p.exile.push(p.grave.pop());
-      p.hand.push({ cid: e.cid || 'x_noesis_5', uses: 0 });
+      p.hand.push(handEntry(e.cid || 'x_noesis_5'));
       this.log(`${p.name} 除外墓地 ${e.cost || 25} 张，召回鹰白千夜。`);
       break;
     }

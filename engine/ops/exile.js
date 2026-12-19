@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, zoneEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -36,8 +36,10 @@ module.exports = function (pid, source, e, ctx, t) {
       const fp = this.foe(pid);
       const idx = fp.hand.findIndex((h) => CARDS[h.cid] && CARDS[h.cid].type === 'unit');
       if (idx >= 0) {
-        const cid = fp.hand.splice(idx, 1)[0].cid;
-        fp.exile.push(cid);
+        const card = fp.hand.splice(idx, 1)[0];
+        const cid = card.cid;
+        // 手牌进除外区保留格挡标记
+        fp.exile.push(zoneEntry(cid, card.block));
         this.fireCard(fp.id, cid, 'onExile');
         this.log(`${fp.name} 手牌中的 ${CARDS[cid].name} 被除外。`);
       } else {

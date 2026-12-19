@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -67,7 +67,7 @@ module.exports = function (pid, source, e, ctx, t) {
       this.damagePlayer(pid, 2, source);
       const used = p.commandUses['x_noesis_c1'] || 0;
       const n = 2 + used * 2;
-      for (let k = 0; k < n; k++) p.hand.push({ cid: e.cid || 'x_noesis_6', uses: 0 });
+      for (let k = 0; k < n; k++) p.hand.push(handEntry(e.cid || 'x_noesis_6'));
       this.log(`${p.name} 获得 ${n} 张人偶。`);
       break;
     }
@@ -87,7 +87,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const killed = Math.max(0, before - after);
       if (killed) {
         p.life += killed;
-        for (let i = 0; i < killed * 2; i++) p.hand.push({ cid: e.cid || 'x_noesis_6', uses: 0 });
+        for (let i = 0; i < killed * 2; i++) p.hand.push(handEntry(e.cid || 'x_noesis_6'));
         this.log(`屠杀：弃 ${n} 张，${killed} 张单位阵亡，生命 +${killed}，拿 ${killed * 2} 张人偶。`);
       } else {
         this.log(`屠杀：弃 ${n} 张，没有单位阵亡。`);
@@ -169,9 +169,11 @@ module.exports = function (pid, source, e, ctx, t) {
       const n = e.value || 2;
       let pairs = 0;
       for (let k = 0; k < n; k++) {
-        const cid = p.grave.pop();
+        const raw = p.grave.pop();
+        const cid = cidOf(raw);
         if (!cid) break;
-        p.exile.push(cid);
+        // 阵亡区对象条目进除外区保留格挡标记
+        p.exile.push(zoneEntry(cid, raw && raw.block));
         this.fireCard(pid, cid, 'onExile');
         if (k % 2 === 1) {
           pairs += 1;
@@ -189,9 +191,11 @@ module.exports = function (pid, source, e, ctx, t) {
     // 不可视境界线：召回 1 张被除外的单位，下回合结束时除外
     case 'recallExiledTemp': {
       const p = this.me(pid);
-      const cid = p.exile.pop();
+      const raw = p.exile.pop();
+      const cid = cidOf(raw);
       if (!cid) { this.log('除外区没有可以召回的单位。'); break; }
-      p.hand.push({ cid, uses: 0 });
+      // 除外区对象条目回手保留格挡标记
+      p.hand.push(handEntry(cid, raw && raw.block));
       p.pendingExile.push(cid);
       this.log(`${p.name} 召回 ${CARDS[cid] ? CARDS[cid].name : cid}，下回合结束时除外。`);
       break;

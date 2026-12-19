@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -53,11 +53,15 @@ module.exports = function (pid, source, e, ctx, t) {
       const p = this.me(pid);
       const zone = e.from === 'discard' ? p.discard : p.grave;
       for (let k = 0; k < (e.value || 1); k++) {
-        const pool = (e.cids || []).filter((cid) => zone.indexOf(cid) >= 0);
+        // 区域条目可能是 cid 字符串或 { cid, block } 对象：按 cid 匹配并保留格挡标记
+        const pool = zone.filter((raw) => (e.cids || []).indexOf(cidOf(raw)) >= 0);
         if (!pool.length) { this.log('没有可以召回的指定卡。'); break; }
-        const cid = pool[this.rng.int(pool.length)];
-        zone.splice(zone.indexOf(cid), 1);
-        p.hand.push({ cid, uses: 0 });
+        const raw = pool[this.rng.int(pool.length)];
+        const at = zone.indexOf(raw);
+        if (at < 0) continue;
+        zone.splice(at, 1);
+        const cid = cidOf(raw);
+        p.hand.push(handEntry(cid, raw && raw.block));
         this.log(`${p.name} 召回 ${CARDS[cid].name}。`);
       }
       break;
@@ -67,10 +71,10 @@ module.exports = function (pid, source, e, ctx, t) {
       const fp = this.foe(pid);
       let n = 0;
       fp.devices.forEach((d) => {
-        if (d && !d.dead) { this.me(pid).hand.push({ cid: d.cardId, uses: 0 }); n += 1; }
+        if (d && !d.dead) { this.me(pid).hand.push(handEntry(d.cardId)); n += 1; }
       });
       fp.field.filter(Boolean).forEach((u) => {
-        if (u.kw && u.kw.device) { this.me(pid).hand.push({ cid: u.cardId, uses: 0 }); n += 1; }
+        if (u.kw && u.kw.device) { this.me(pid).hand.push(handEntry(u.cardId)); n += 1; }
       });
       this.log(`${this.me(pid).name} 复制了 ${n} 张装置。`);
       break;
@@ -88,7 +92,9 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'triggerAllDeathrattle': {
       const p = this.me(pid);
       const myGrave = p.grave.slice();
-      myGrave.forEach((cid) => {
+      myGrave.forEach((raw) => {
+        // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象
+        const cid = cidOf(raw);
         const def = CARDS[cid];
         if (def && def.effects && def.effects.onDeath) {
           this.log(`亡计触发：${def.name}。`);
@@ -115,9 +121,11 @@ module.exports = function (pid, source, e, ctx, t) {
       sides.forEach((q) => {
         const p = this.me(q);
         for (let k = 0; k < (e.value || 1); k++) {
-          const cid = p.discard.pop();
+          const raw = p.discard.pop();
+          const cid = cidOf(raw);
           if (!cid) break;
-          this.toGrave(q, cid);
+          // 弃牌区顶对象条目进阵亡区保留格挡标记
+          this.toGrave(q, raw);
           this.log(`${p.name} 将弃牌区顶的 ${CARDS[cid] ? CARDS[cid].name : cid} 放入阵亡区。`);
         }
       });
@@ -129,7 +137,8 @@ module.exports = function (pid, source, e, ctx, t) {
       const n = p.hand.length;
       for (let k = 0; k < n; k++) {
         const card = p.hand.pop();
-        p.exile.push(card.cid);
+        // 手牌进除外区保留格挡标记
+        p.exile.push(zoneEntry(card.cid, card.block));
         this.fireCard(pid, card.cid, 'onExile');
         this.log(`${p.name} 除外 ${CARDS[card.cid].name}。`);
         this.notifyOwnExile(pid, null);
@@ -171,7 +180,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 神乐光离场：把 1 张“爱城华恋”加入手牌（近似“部署 1 张异名单位”）
     case 'addNamedAlly': {
-      this.me(pid).hand.push({ cid: e.cid, uses: 0 });
+      this.me(pid).hand.push(handEntry(e.cid));
       this.log(`${this.me(pid).name} 获得 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
       break;
     }

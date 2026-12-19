@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -30,10 +30,14 @@ module.exports = function (pid, source, e, ctx, t) {
       const p = this.me(pid);
       let n = e.value || 1;
       for (let k = 0; k < n; k++) {
-        const idx = p.discard.lastIndexOf(e.cid);
+        // 弃牌区条目可能是 cid 字符串或 { cid, block } 对象：按 cid 匹配并保留格挡标记
+        let idx = -1;
+        for (let i = p.discard.length - 1; i >= 0; i--) {
+          if (cidOf(p.discard[i]) === e.cid) { idx = i; break; }
+        }
         if (idx < 0) break;
-        p.discard.splice(idx, 1);
-        p.hand.push({ cid: e.cid, uses: 0 });
+        const raw = p.discard.splice(idx, 1)[0];
+        p.hand.push(handEntry(cidOf(raw), raw && raw.block));
         this.log(`${p.name} 从弃牌区召回 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
       }
       break;
@@ -43,8 +47,10 @@ module.exports = function (pid, source, e, ctx, t) {
       const p = this.me(pid);
       const idx = p.hand.findIndex((h) => CARDS[h.cid] && CARDS[h.cid].kw && CARDS[h.cid].kw.device);
       if (idx < 0) { this.log('手里没有装置可以除外。'); break; }
-      const cid = p.hand.splice(idx, 1)[0].cid;
-      p.exile.push(cid);
+      const card = p.hand.splice(idx, 1)[0];
+      const cid = card.cid;
+      // 手牌进除外区保留格挡标记
+      p.exile.push(zoneEntry(cid, card.block));
       this.log(`${p.name} 除外手牌中的 ${CARDS[cid].name}。`);
       this.draw(pid, e.value || 2, '首席哥');
       break;
@@ -64,7 +70,11 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       if (!pools.length) { this.log('场上没有可以装备的单位。'); break; }
       const pick = pools.reduce((a, b) => (b.atk > a.atk ? b : a), pools[0]);
-      const entry = { cid: pick.cardId, atk: pick.atk || 0, hp: pick.hp || 0, level: pick.level };
+      // 装备条目记录来源主人与来源牌是否带格挡标记
+      const entry = {
+        cid: pick.cardId, atk: pick.atk || 0, hp: pick.hp || 0, level: pick.level,
+        owner: pick.owner, block: !!pick.blockGranted
+      };
       source.equip.push(entry);
       if (pick.owner === pid) {
         if (e.allyAtk) source.atkMod += this.r5(e.allyAtk);
@@ -85,7 +95,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const all = this.me(pid).field.concat(this.foe(pid).field).filter(Boolean);
       const sum = all.reduce((n, u) => n + Math.max(0, u.hp || 0), 0);
       t.units.forEach((u) => {
-        u.equip.push({ cid: 'x_gqux_ct1', atk: 0, hp: sum });
+        u.equip.push({ cid: 'x_gqux_ct1', atk: 0, hp: sum, owner: pid });
         this.log(`${u.name} 装备了场上所有单位的血量（+${sum} 血）。`);
       });
       this.recalcAll();
@@ -133,14 +143,16 @@ module.exports = function (pid, source, e, ctx, t) {
       const p = this.me(pid);
       let n = e.value || 1;
       for (let k = 0; k < n; k++) {
-        const cid = p.discard.pop();
+        const raw = p.discard.pop();
+        const cid = cidOf(raw);
         if (!cid) break;
-        p.exile.push(cid);
+        // 弃牌区顶对象条目进除外区保留格挡标记
+        p.exile.push(zoneEntry(cid, raw && raw.block));
         this.log(`${p.name} 除外弃牌区顶的 ${CARDS[cid] ? CARDS[cid].name : cid}。`);
         this.fireCard(pid, cid, 'onExile');
         if (e.vision) {
           const lv = (CARDS[cid] && CARDS[cid].level) || 1;
-          for (let i = 0; i < lv; i++) p.hand.push({ cid: e.vision, uses: 0 });
+          for (let i = 0; i < lv; i++) p.hand.push(handEntry(e.vision));
           this.log(`按等级 ${lv} 加入 ${lv} 张“妄想”。`);
         }
       }

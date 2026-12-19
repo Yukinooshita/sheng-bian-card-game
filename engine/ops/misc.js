@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -32,7 +32,8 @@ module.exports = function (pid, source, e, ctx, t) {
           if (!qp.hand.length) break;
           const i = this.rng.int(qp.hand.length);
           const card = qp.hand.splice(i, 1)[0];
-          this.toGrave(q, card.cid);
+          // 手牌进阵亡区保留格挡标记
+          this.toGrave(q, card.cid, null, card.block);
         }
         this.log(`${qp.name} 将 ${n} 张手牌放入阵亡区。`);
         this.draw(q, n, '效果');
@@ -62,7 +63,7 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       if (!pool.length) { this.log('没有可加入手牌的卡。'); break; }
       const cid = pool[this.rng.int(pool.length)];
-      p.hand.push({ cid, uses: 0 });
+      p.hand.push(handEntry(cid));
       this.log(`${p.name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
       break;
     }
@@ -71,16 +72,24 @@ module.exports = function (pid, source, e, ctx, t) {
       const target = t.units.find((u) => u.level >= (e.minLevel || 4));
       if (!target) { this.log('没有等级足够的单位可以装备。'); break; }
       const p = this.me(target.owner);
-      const pool = p.grave.filter((cid) => CARDS[cid] && CARDS[cid].type === 'unit');
+      // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象：读出时保留格挡标记
+      const pool = p.grave.filter((raw) => {
+        const cid = cidOf(raw);
+        return CARDS[cid] && CARDS[cid].type === 'unit';
+      });
       if (!pool.length) { this.log('阵亡区没有单位。'); break; }
       let n = 0;
       for (let k = 0; k < (e.value || 2) && pool.length; k++) {
-        const cid = pool.splice(this.rng.int(pool.length), 1)[0];
-        const gi = p.grave.indexOf(cid);
+        const raw = pool.splice(this.rng.int(pool.length), 1)[0];
+        const gi = p.grave.indexOf(raw);
         if (gi < 0) continue;
         p.grave.splice(gi, 1);
+        const cid = cidOf(raw);
         const d = CARDS[cid];
-        target.equip.push({ cid, atk: d.atk || 0, hp: d.hp || 0, level: d.level, perm: true });
+        target.equip.push({
+          cid, atk: d.atk || 0, hp: d.hp || 0, level: d.level, perm: true,
+          owner: target.owner, block: !!(raw && raw.block)
+        });
         n += 1;
         this.log(`${d.name} 作为装备挂到 ${target.name} 上（攻 +${d.atk || 0}）。`);
       }
@@ -139,10 +148,11 @@ module.exports = function (pid, source, e, ctx, t) {
         let n = 0;
         for (let i = qp.hand.length - 1; i >= 0; i--) {
           if (qp.hand[i].cid !== e.cid) continue;
-          qp.hand.splice(i, 1);
-          qp.discard.push(e.cid);
+          const card = qp.hand.splice(i, 1)[0];
+          // 手牌进弃牌区保留格挡标记
+          qp.discard.push(zoneEntry(card.cid, card.block));
           n += 1;
-          this.fireCard(q, e.cid, 'onDiscard');
+          this.fireCard(q, card.cid, 'onDiscard');
           this.notifyDiscard(q);
         }
         this.log(`${qp.name} 弃掉 ${n} 张 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
@@ -156,10 +166,11 @@ module.exports = function (pid, source, e, ctx, t) {
         let n = 0;
         for (let i = qp.hand.length - 1; i >= 0; i--) {
           if (qp.hand[i].cid !== e.cid) continue;
-          qp.hand.splice(i, 1);
-          qp.discard.push(e.cid);
+          const card = qp.hand.splice(i, 1)[0];
+          // 手牌进弃牌区保留格挡标记
+          qp.discard.push(zoneEntry(card.cid, card.block));
           n += 1;
-          this.fireCard(q, e.cid, 'onDiscard');
+          this.fireCard(q, card.cid, 'onDiscard');
           this.notifyDiscard(q);
         }
         for (let k = 0; k < n; k++) {
@@ -256,6 +267,7 @@ module.exports = function (pid, source, e, ctx, t) {
         this.log(`${p.name} 部署装置 ${d.name}（不占部署槽）。`);
         this.fire(u, 'onDeploy', {});
         this.afterDeviceDeploy(pid, u);
+        this.afterDeploy(pid, u, d);
       } else {
         const slot = p.field.findIndex((x) => !x);
         if (slot < 0) { this.log('没有空部署槽，衍生物无法部署。'); break; }
@@ -263,6 +275,7 @@ module.exports = function (pid, source, e, ctx, t) {
         this.recalcAll();
         this.log(`${p.name} 部署 ${d.name} 到第 ${slot + 1} 槽。`);
         this.fire(u, 'onDeploy', {});
+        this.afterDeploy(pid, u, d);
       }
       break;
     }

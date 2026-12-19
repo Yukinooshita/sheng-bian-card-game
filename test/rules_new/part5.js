@@ -470,4 +470,27 @@ module.exports = function run(t) {
       ok(g.me('P1').hand.length === 0, '交互=' + interactive + '：目标牌已用掉，手牌应为 0 张，实际 ' + g.me('P1').hand.length);
     });
   }
+
+  console.log('— ops 区域条目保标记与装备归属 —');
+  {
+    const isBlk = (arr, cid) => arr.some((x) => x && typeof x === 'object' && x.cid === cid && x.block === true);
+    const g = fresh(); g.me('P1').hand = [];
+    g.me('P1').discard = [{ cid: 'x_gqux_11', block: true }]; g.me('P1').grave = [{ cid: 'u_yan_1', block: true }];
+    g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0, block: true }];
+    g.applyEffect('P1', null, { op: 'recallDevice', cid: 'x_gqux_11', value: 1 }, {});
+    g.applyEffect('P1', null, { op: 'recallNamed', cids: ['u_yan_1'], value: 1 }, {});
+    g.applyEffect('P1', null, { op: 'bounceEnemyHand' }, {});
+    ok(g.me('P1').hand[0] && g.me('P1').hand[0].block === true && g.me('P1').hand[1] && g.me('P1').hand[1].block === true, 'recallDevice / recallNamed 召回对象条目应保留 block');
+    ok(isBlk(g.me('P2').deck, 'u_yan_1'), 'bounceEnemyHand 放牌库底应保留 block');
+    const g2 = fresh(); const host = put(g2, 'P1', 'u_mad_6', 0);
+    g2.me('P1').grave = [{ cid: 'u_yan_1', block: true }];
+    g2.applyEffect('P1', null, { op: 'equipFromGrave', value: 1, target: 'chosen' }, { chosenUnit: host });
+    ok(host.equip[0] && host.equip[0].cid === 'u_yan_1' && host.equip[0].owner === 'P1' && host.equip[0].block === true, 'equipFromGrave 装备条目应带 owner 与 block，实际 ' + JSON.stringify(host.equip[0]));
+    const g3 = fresh(); const src = put(g3, 'P1', 'x_gqux_4', 0); const foePick = put(g3, 'P2', 'u_op_2', 0);
+    foePick.blockGranted = true;
+    g3.applyEffect('P1', src, { op: 'equipStats', any: true }, {});
+    ok(src.equip[0] && src.equip[0].owner === 'P2' && src.equip[0].block === true, 'equipStats 装备条目应记录来源主人与 block，实际 ' + JSON.stringify(src.equip[0]));
+    g3.killUnit(src, true);
+    ok(isBlk(g3.me('P2').discard, 'u_op_2'), '装备离场应按 owner 进 P2 弃牌区并保留 block');
+  }
 };
