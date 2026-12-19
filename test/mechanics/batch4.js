@@ -133,20 +133,83 @@ module.exports = function run(t) {
     ok(g2.me('P1').hand[h].hAtk === 10, '双方每返回 1 张，绫乃应 +10/+10');
   }
 
-  console.log('— 夏洛特：弃牌触发、放逐低等级 —');
+  console.log('— 夏洛特：弃牌触发、放逐低等级与星之海学园两段 —');
   {
+    // 乙坂步未：从手牌被弃才触发 +10/+10；从场上进弃牌区不触发
     const g = fresh();
     const step = put(g, 'P1', 'x_charlotte_1', 0);
-    g.me('P1').hand = [];
-    g.fireCard('P1', 'x_charlotte_1', 'onDiscard');
-    ok(g.me('P1').field[0].atk >= 10, '步未弃掉时应给己方单位 +10/+10');
+    g.me('P1').hand = [{ cid: 'x_charlotte_1', uses: 0 }];
+    g.discardNow('P1', 1, [0]);
+    ok(step.atk >= 10, '步未从手牌被弃掉时应给己方单位 +10/+10，实际 ' + step.atk);
+    const gField = fresh();
+    const stepField = put(gField, 'P1', 'x_charlotte_1', 0);
+    gField.me('P1').hand = [];
+    gField.toDiscard('P1', 'x_charlotte_1');
+    ok(stepField.atkMod === 0, '步未从场上进弃牌区不应触发弃掉时，实际 atkMod ' + stepField.atkMod);
 
+    // 乙坂隼翼：从手牌被弃时抽到 6；从场上进弃牌区不触发
     const g2 = fresh();
-    const nao = put(g2, 'P1', 'x_charlotte_4', 0);
-    const low = put(g2, 'P2', 'u_yan_1', 0, 60);
-    g2.me('P1').hand = [];
-    g2.fire(nao, 'onDeploy', {});
-    ok(g2.me('P2').exile.indexOf(low.cardId) >= 0, '友利奈绪应放逐敌方 ≤Ⅱ 单位');
+    put(g2, 'P1', 'x_charlotte_2', 0);
+    g2.me('P1').hand = [{ cid: 'x_charlotte_2', uses: 0 }];
+    g2.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1'];
+    g2.discardNow('P1', 1, [0]);
+    ok(g2.me('P1').hand.length === 6, '隼翼从手牌被弃掉时应抽到 6 张，实际 ' + g2.me('P1').hand.length);
+    const g2b = fresh();
+    put(g2b, 'P1', 'x_charlotte_2', 0);
+    g2b.me('P1').hand = [];
+    g2b.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1'];
+    g2b.toDiscard('P1', 'x_charlotte_2');
+    ok(g2b.me('P1').hand.length === 0, '隼翼从场上进弃牌区不应触发弃掉时（不抽牌）');
+
+    // 乙坂有宇：从手牌被弃时打 25；从场上进弃牌区不触发
+    const g3 = fresh();
+    put(g3, 'P1', 'x_charlotte_5', 0);
+    const foe = put(g3, 'P2', 'u_yan_1', 0, 100);
+    g3.me('P1').hand = [{ cid: 'x_charlotte_5', uses: 0 }];
+    g3.discardNow('P1', 1, [0]);
+    ok(foe.dmg === 25, '有宇从手牌被弃掉时应对敌方单位造成 25 伤害，实际 ' + foe.dmg);
+    const g3b = fresh();
+    put(g3b, 'P1', 'x_charlotte_5', 0);
+    const foe2 = put(g3b, 'P2', 'u_yan_1', 0, 100);
+    g3b.toDiscard('P1', 'x_charlotte_5');
+    ok(foe2.dmg === 0, '有宇从场上进弃牌区不应触发弃掉时（不造成伤害）');
+
+    const g4 = fresh();
+    const nao = put(g4, 'P1', 'x_charlotte_4', 0);
+    const low = put(g4, 'P2', 'u_yan_1', 0, 60);
+    g4.me('P1').hand = [];
+    g4.fire(nao, 'onDeploy', {});
+    ok(g4.me('P2').exile.indexOf(low.cardId) >= 0, '友利奈绪应放逐敌方 ≤Ⅱ 单位');
+
+    // 星之海学园作为指令打出：双方弃光手牌各抽 6，不放逐敌方 ≤Ⅱ，也不给己方 +10/+10
+    const g5 = fresh();
+    put(g5, 'P1', 'u_yan_2', 0);
+    const foeLow = put(g5, 'P2', 'u_yan_1', 0, 100);
+    g5.me('P1').hand = [{ cid: 'x_charlotte_c2', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g5.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g5.me('P1').deck = new Array(8).fill('u_yan_1');
+    g5.me('P2').deck = new Array(8).fill('u_yan_1');
+    g5.me('P1').ap = 5;
+    const ownBefore = g5.me('P1').field[0].atk;
+    const cr = g5.action('P1', { type: 'command', hand: 0 });
+    ok(cr.ok, '星之海学园作为指令应可用：' + (cr.error || ''));
+    ok(g5.me('P1').hand.length === 6 && g5.me('P2').hand.length === 6, '双方应弃光手牌后各抽 6，实际 ' + g5.me('P1').hand.length + '/' + g5.me('P2').hand.length);
+    ok(g5.me('P2').field[0] === foeLow && foeLow.dead === false, '打出时不应放逐敌方 ≤Ⅱ 单位');
+    ok(g5.me('P1').field[0].atk === ownBefore, '打出时不应给己方 +10/+10，实际 ' + g5.me('P1').field[0].atk);
+
+    // 星之海学园从手牌被弃掉时：放逐敌方 ≤Ⅱ 单位；没有则己方 +10/+10
+    const g6 = fresh();
+    const low6 = put(g6, 'P2', 'u_yan_1', 0, 100);
+    put(g6, 'P1', 'u_yan_2', 0);
+    g6.me('P1').hand = [{ cid: 'x_charlotte_c2', uses: 0 }];
+    g6.discardNow('P1', 1, [0]);
+    ok(g6.me('P2').exile.indexOf(low6.cardId) >= 0, '星之海学园被弃掉时应放逐敌方 ≤Ⅱ 单位');
+
+    const g7 = fresh();
+    const own7 = put(g7, 'P1', 'u_yan_2', 0);
+    g7.me('P1').hand = [{ cid: 'x_charlotte_c2', uses: 0 }];
+    g7.discardNow('P1', 1, [0]);
+    ok(own7.atkMod === 10 && own7.hpMod === 10, '没有可放逐的敌方单位时星之海学园应给己方 1 单位 +10/+10，实际 ' + own7.atkMod);
   }
 
   console.log('— 中二病：除外伤害、0 费指令双倍 —');

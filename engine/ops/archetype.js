@@ -141,14 +141,8 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
-    // 星之海学园：双方弃光手牌抽 6，然后放逐敌方 ≤Ⅱ，否则己方 +10/+10
+    // 星之海学园（弃掉时）：放逐敌方当前等级 ≤Ⅱ 的单位，否则己方场上随机 1 张 +10/+10
     case 'starAcademy': {
-      ['P1', 'P2'].forEach((q) => {
-        const qp = this.me(q);
-        const n = qp.hand.length;
-        for (let k = 0; k < n; k++) this.discardRandom(q, 1);
-        this.draw(q, e.draw || 6, '星之海学园');
-      });
       const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level <= 2 && !(u.kw && u.kw.noExile)), ctx);
       if (list.length) {
         this.exileUnit(list[this.rng.int(list.length)]);

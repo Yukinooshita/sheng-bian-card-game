@@ -8,11 +8,11 @@
 module.exports = {
 
   // 乙坂步未：弃掉时手牌 ≤6 给 1 张单位 +10/+10，否则再弃 1
-  x_charlotte_1: { effects: { onDiscard: [{ op: 'discardStepBuff', hand: 6 }] } },
+  x_charlotte_1: { effects: { onDiscarded: [{ op: 'discardStepBuff', hand: 6 }] } },
   // 乙坂隼翼：弃掉时抽到 6；部署弃 1 压制 1
   x_charlotte_2: {
     effects: {
-      onDiscard: [{ op: 'drawTo', value: 6 }],
+      onDiscarded: [{ op: 'drawTo', value: 6 }],
       onDeploy: [
         { op: 'discardRandom', value: 1 },
         { op: 'suppress', value: 1, target: 'enemyUnitRandom' }
@@ -33,7 +33,7 @@ module.exports = {
         { op: 'copyEnemyDevices' },
         { op: 'discardAllHand' }
       ],
-      onDiscard: [{ op: 'yuuDiscard', value: 25 }]
+      onDiscarded: [{ op: 'yuuDiscard', value: 25 }]
     }
   },
   // 夺取：弃 1，压制 1 张，复制敌方装置
@@ -45,8 +45,11 @@ module.exports = {
       { op: 'copyEnemyDevices' }
     ]
   },
-  // 星之海学园：双方弃光手牌抽 6，放逐敌方 ≤Ⅱ，否则己方 +10/+10
-  x_charlotte_c2: { effects: [{ op: 'starAcademy', draw: 6 }] },
+  // 星之海学园：使用时双方弃光手牌抽 6；弃掉时放逐敌方 ≤Ⅱ，否则己方 +10/+10
+  x_charlotte_c2: {
+    effects: [{ op: 'discardAllBothDraw', value: 6 }],
+    discardEffects: [{ op: 'starAcademy' }]
+  },
   // Charlotte：放逐所有敌方单位，下回合 +1 AP
   x_charlotte_c3: {
     effects: [
