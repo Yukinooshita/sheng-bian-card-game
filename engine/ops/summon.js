@@ -120,9 +120,9 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 本回合 Ⅱ 级单位部署/攻击不消耗行动点（贝斯笑话）
+    // 本回合施放者己方 Ⅱ 级单位部署/攻击不消耗行动点（贝斯笑话）
     case 'freeLevel2': {
-      this.freeLevel2 = true;
+      this.freeLevel2Pid = pid;
       this.log('本回合 Ⅱ 级单位的部署与攻击不消耗行动点。');
       break;
     }

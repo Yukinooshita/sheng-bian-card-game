@@ -74,7 +74,7 @@ module.exports = {
       first: this.first,
       winner: this.winner,
       slots: Math.max(this.cfg.fieldSlots, this.me(pid).field.length, this.foe(pid).field.length),
-      freeLevel2: !!this.freeLevel2,
+      freeLevel2: this.freeLevel2Pid === pid,
       soleAll: !!this.soleAll,
       me: this.playerView(this.me(pid), true),
       foe: this.playerView(this.foe(pid), false),
@@ -90,6 +90,7 @@ module.exports = {
     // 待选里可能带敌方手牌快照（查看手牌类 pending），观战视角一律清空
     v.me.pending = [];
     v.yourTurn = false;
+    v.freeLevel2 = false;
     v.spectator = true;
     return v;
   }

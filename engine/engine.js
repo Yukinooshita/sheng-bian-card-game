@@ -50,6 +50,7 @@ class Game {
     this.returns = [];      // 被“除外”等待返回的单位
     this.soleAll = false;   // 所有单位视为“唯一单位”（下北泽的暑假）
     this.soleAllUntil = 0;
+    this.freeLevel2Pid = null; // 本回合 Ⅱ 级单位部署/攻击免费的施放方（贝斯笑话）
     this.first = this.rng.next() < 0.5 ? 'P1' : 'P2';
     this.active = this.first;
     this.players = {

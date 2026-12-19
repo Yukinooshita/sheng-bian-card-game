@@ -28,6 +28,7 @@ module.exports = {
       returns: this.returns,
       soleAll: this.soleAll,
       soleAllUntil: this.soleAllUntil,
+      freeLevel2Pid: this.freeLevel2Pid,
       logs: this.logs.length,
       deckIds: this.deckIds || null,
       seed: this.seed,
@@ -47,6 +48,7 @@ module.exports = {
     this.returns = s.returns;
     this.soleAll = s.soleAll;
     this.soleAllUntil = s.soleAllUntil;
+    this.freeLevel2Pid = s.freeLevel2Pid || null;
     this.logs = this.logs.slice(0, s.logs);
     // 随机状态必须一起回滚，否则失败的行动已经消耗掉随机数，后续结算就和没点过一样对不上
     if (s.rngState != null) this.rng.restore(s.rngState);

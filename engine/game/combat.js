@@ -144,7 +144,7 @@ module.exports = {
     if (atk.suppress >= 2) fail('压制 2 层，无法攻击');
 
     let cost = atk.kw && atk.kw.immediate ? 0 : this.cfg.attackCost + (atk.suppress || 0);
-    if (this.freeLevel2 && atk.level === 2) cost = 0;
+    if (this.freeLevel2Pid === pid && atk.level === 2) cost = 0;
 
     // 先校验目标，再扣行动点，避免非法操作消耗资源
     const tgt = a.target || {};

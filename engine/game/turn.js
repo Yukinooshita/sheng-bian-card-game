@@ -28,7 +28,7 @@ module.exports = {
     const p = this.me(pid);
     this.turn += 1;
     if (this.soleAll && this.turn > this.soleAllUntil) this.soleAll = false;
-    this.freeLevel2 = false;
+    this.freeLevel2Pid = null;
     p.commandsUsedThisTurn = 0;
     p.ap = Math.max(0, this.cfg.actionPointsPerTurn + (p.nextAp || 0) - (p.apDebt || 0));
     if (p.nextAp) {

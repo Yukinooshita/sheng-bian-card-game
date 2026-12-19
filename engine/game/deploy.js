@@ -45,7 +45,7 @@ module.exports = {
       fail('这个部署槽已有单位');
     }
     let cost = def.kw && def.kw.immediate ? 0 : this.cfg.deployCost;
-    if (this.freeLevel2 && def.level === 2) cost = 0;
+    if (this.freeLevel2Pid === pid && def.level === 2) cost = 0;
     this.payAp(p, cost);
     p.hand.splice(i, 1);
     const unit = this.placeUnit(pid, card, card.cid);
