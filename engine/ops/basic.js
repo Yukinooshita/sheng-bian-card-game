@@ -56,8 +56,16 @@ module.exports = function (pid, source, e, ctx, t) {
       t.units.forEach((u) => {
         if (e.atk) { u.atkMod += this.r5(e.atk); this.log(`${u.name} 永久攻击 +${e.atk}`); }
         if (e.hp) { u.hpMod += e.hp; this.log(`${u.name} 永久血量 +${e.hp}`); }
-        // 改等级同样受 995 上限约束；攻/血由 recalcAll 统一截断
-        if (e.level) u.level = capNum(e.level > 0 ? e.level : u.level + e.level, max);
+        // 改等级同样受 995 上限约束；正数设为指定等级时装备提供的等级仍在其上累加
+        if (e.level) {
+          if (e.level > 0) {
+            const eqLv = (u.equip || []).reduce((n, eq) => n + (Number(eq.levelBonus) || 0), 0);
+            u.level = capNum(e.level + eqLv, max);
+            u._equipLv = Math.max(0, u.level - e.level);
+          } else {
+            u.level = capNum(u.level + e.level, max);
+          }
+        }
       });
       this.recalcAll();
       break;

@@ -8,7 +8,8 @@ const batches = [
   require('./mechanics/batch1'),
   require('./mechanics/batch2'),
   require('./mechanics/batch3'),
-  require('./mechanics/batch4')
+  require('./mechanics/batch4'),
+  require('./mechanics/blackrock')
 ];
 const t = createHarness({ deckSize: 30 });
 batches.forEach((run) => run(t));

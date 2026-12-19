@@ -53,6 +53,15 @@ module.exports = {
     ['P1', 'P2'].forEach((pid) => {
       this.me(pid).field.forEach((u) => {
         if (!u) return;
+        // 装备提供的等级（levelBonus）按差值累加到当前等级，不重算直接赋值的旧等级
+        // _equipLv 记录“实际已计入当前等级”的装备等级，封顶时不虚记，移除时才能准确回退
+        const eqLv = (u.equip || []).reduce((n, e) => n + (Number(e.levelBonus) || 0), 0);
+        const prevEq = u._equipLv || 0;
+        if (eqLv !== prevEq) {
+          const before = u.level;
+          u.level = capNum(u.level + (eqLv - prevEq), max);
+          u._equipLv = prevEq + (u.level - before);
+        }
         const perm = this.permBonus(pid, u.cardId, u.level);
         u.atk = u.baseAtk + u.atkMod + perm.atk;
         u.hpMax = u.baseHp + u.hpMod + perm.hp;
@@ -91,6 +100,13 @@ module.exports = {
     ['P1', 'P2'].forEach((pid) => {
       this.me(pid).devices.forEach((d) => {
         if (!d || d.dead) return;
+        const dEqLv = (d.equip || []).reduce((n, e) => n + (Number(e.levelBonus) || 0), 0);
+        const dPrevEq = d._equipLv || 0;
+        if (dEqLv !== dPrevEq) {
+          const dBefore = d.level;
+          d.level = capNum(d.level + (dEqLv - dPrevEq), max);
+          d._equipLv = dPrevEq + (d.level - dBefore);
+        }
         const dp = this.permBonus(pid, d.cardId, d.level);
         d.atk = d.baseAtk + (d.atkMod || 0) + dp.atk;
         d.hpMax = d.baseHp + (d.hpMod || 0) + dp.hp;
