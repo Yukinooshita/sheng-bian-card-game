@@ -60,6 +60,17 @@ module.exports = function run(t) {
       '施放方当前等级 Ⅱ 的单位攻击（含 1 层压制额外费用）应 0 费：' + (r.error || ''));
   }
 
+  { // 攻击玩家与攻击单位同样 0 费（费用判定按当前等级，与攻击目标无关）
+    const g = fresh();
+    const u = put(g, 'P1', 'u_op_2', 0); // 超新星 Ⅱ
+    g.me('P2').life = 50; // 避免一次性打死玩家提前结束对局
+    g.me('P1').ap = 1;
+    ok(castBass(g).ok, '贝斯笑话应可用');
+    const r = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'player' } });
+    ok(r.ok && g.me('P1').ap === 1 && g.me('P2').life === 48,
+      '施放方当前等级 Ⅱ 的单位攻击玩家也应 0 费（不扣行动点；玩家伤害按等级 2 点）：' + (r.error || ''));
+  }
+
   { // 等级按当前等级：原 Ⅱ 被改为 Ⅲ → 攻击不免费
     const g = fresh();
     const u = put(g, 'P1', 'u_op_2', 0);
@@ -166,4 +177,8 @@ module.exports = function run(t) {
     ok(g.freeLevel2Pid === null && g.view('P1').freeLevel2 === false,
       'restore 到施放前快照应清除 freeLevel2Pid');
   }
+
+  // spec 六·13 的前端口径只做说明、不加断言（前端运行属 ui 档，engine/cards 档不启浏览器）：
+  // public/js/actions.js 的 deployCost 在 S.view.freeLevel2 为真且 cd.type === 'unit' 且 (cd.level || 1) === 2 时
+  // 返回 0，与 view(pid).freeLevel2 只对施放者为真的口径一致；该预览已在 bocchi-04（ui 卡）验证，实际判定仍由服务器。
 };

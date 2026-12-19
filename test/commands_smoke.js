@@ -10,6 +10,8 @@ const DB = require('../engine/cards');
 const CARDS = DB.cards;
 let checked = 0;
 const errors = [];
+// 记录每张指令被扫描的次数，末尾核对指定指令确实覆盖到（见文件尾的孤独摇滚三条）
+const attempted = new Map();
 
 function deck(id, units, cmds) {
   return { id, name: id, units, commands: cmds || [], desc: '' };
@@ -99,6 +101,7 @@ function tryCommand(cid, targetMode) {
     }
   }
   checked++;
+  attempted.set(cid, (attempted.get(cid) || 0) + 1);
   let r;
   try {
     r = g.action('P1', action);
@@ -174,6 +177,17 @@ console.log(
   `扫描 ${checked} 次指令使用，涉及 ${commands.length} 张可主动使用的指令卡` +
     (passive.length ? `；另有 ${passive.length} 张被动触发的指令卡（${passive.map((c) => CARDS[c].name).join('、')}）核对为“打出不结算”` : '')
 );
+// 孤独摇滚三条指令必须真的被使用到：卡面没有 effects 的指令会落到 passive 分支，
+// 这里显式核对，避免以后改动把它们悄悄变成「打出不结算」而冒烟仍然通过。
+// 阴暗地爬行是“任意一方单位 + 跳过此效果”，要覆盖敌方目标、己方目标与跳过三种用法。
+const mustCover = { c_boc_1: 3, c_boc_2: 1, c_boc_3: 1 };
+Object.keys(mustCover).forEach((cid) => {
+  const n = attempted.get(cid) || 0;
+  console.log(`  · ${cid} ${CARDS[cid].name}：扫描 ${n} 次`);
+  if (n < mustCover[cid]) {
+    errors.push([cid, CARDS[cid].name, `应至少扫描 ${mustCover[cid]} 次，实际 ${n} 次`]);
+  }
+});
 if (errors.length) {
   const uniq = [];
   const seen = new Set();

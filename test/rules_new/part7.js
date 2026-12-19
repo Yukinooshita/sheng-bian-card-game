@@ -189,4 +189,44 @@ module.exports = function run(t) {
     ok(g.isCommandImmune('P2', dev, { command: true }) === false,
       '撤销后装置不再免疫敌方指令');
   }
+  console.log('— 断言 12 补充：完全压制的全局最高等级判定含装置（下北泽的暑假） —');
+  {
+    // 双方合并后的当前最高等级由装置给出（己方 Ⅳ 装置 vs 双方 Ⅲ/Ⅰ 单位），只完全压制该装置 2 层。
+    // 若装置没被算进在场单位，全局最高会变成 Ⅲ，喜多会被压制、装置反而没事。
+    const g = fresh();
+    const dev = putDevice(g, 'P1', 'x_gqux_8'); // 红彗星 Ⅳ 装置
+    const ownLow = put(g, 'P1', 'u_yan_1', 0);  // Ⅰ
+    const foeMid = put(g, 'P2', 'u_boc_4', 0);  // 喜多郁代 Ⅲ
+    g.me('P1').ap = 5;
+    g.me('P1').hand = [];
+    const r = g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_boc_3') });
+    ok(r.ok && dev.level === 4 && g.me('P1').devices[0].suppress === 2,
+      '装置作为全局当前最高等级时应被完全压制 2 层，实际 ' +
+      (g.me('P1').devices[0] || {}).suppress + '：' + (r.error || ''));
+    ok(ownLow.suppress === 0 && foeMid.suppress === 0,
+      '低于最高等级的双方单位不被压制，实际 ' + ownLow.suppress + '/' + foeMid.suppress);
+  }
+
+  console.log('— 断言 3 补充：压制目标池按通用隐匿判定排除（非交互随机同一池） —');
+  {
+    // P2 有非隐匿友军时隐匿单位不可选，随机池里也不该出现它。
+    // 池顺序为 P1 在场 → P1 装置 → P2 在场；若隐匿没被排除，下标 1 会落在隐匿单位上。
+    const g = fresh();
+    put(g, 'P2', 'u_ying_1', 0); // 影刺 Ⅰ 隐匿
+    put(g, 'P2', 'u_yan_1', 1);  // 焰苗 Ⅰ 非隐匿
+    const mat = put(g, 'P1', 'u_boc_4', 0); // 喜多 Ⅲ 作为虹夏的升变材料
+    const seq = [1, 1];
+    const orig = g.rng.int.bind(g.rng);
+    g.rng.int = (n) => {
+      const v = seq.length ? seq.shift() : orig(n);
+      return Math.min(Math.max(0, v), Math.max(0, n - 1));
+    };
+    const r = g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_5'), materials: [mat.uid] });
+    g.rng.int = orig;
+    ok(r.ok && g.me('P2').field[0].suppress === 0,
+      '非交互随机不应选到不可选的隐匿单位，实际隐匿单位压制 ' + g.me('P2').field[0].suppress + ' 层');
+    ok(g.me('P2').field[1].suppress === 2 && g.me('P1').field[0].suppress === 0,
+      '下标 1 应落在 P2 的非隐匿单位（两次都选它叠 2 层），实际 ' +
+      g.me('P2').field[1].suppress + ' / 虹夏 ' + g.me('P1').field[0].suppress);
+  }
 };

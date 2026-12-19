@@ -180,6 +180,17 @@ module.exports = function run(t) {
     const atkR = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'player' } });
     ok(atkR.ok && u.stunned === false && u.flashSelfStunUsed === true, '获得免疫眩晕时自晕被免疫，但仍标记本次部署已触发');
   }
+  { // 同一回合只触发一次：首击自晕并记下 stunUntil；清掉眩晕后本回合再攻击一次（眩晕单位本不能攻击，
+    // 这里模拟“本回合内被解除眩晕”），不得再触发、不得把到期回合改晚。
+    const g = fresh(); const def = putHp(g, 'P2', 'u_yan_1', 0, 200); const { u } = deployGuang(g);
+    u.maxAttacks = 2; u.attacksLeft = 2;
+    g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'unit', uid: def.uid } });
+    const until = u.stunUntil; u.stunned = false; // until 由首击写下，第二次攻击不得改动它
+    const r2 = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'unit', uid: def.uid } });
+    const hits = g.logs.filter((e) => String(e.text).indexOf('攻击后眩晕自身') >= 0).length;
+    ok(r2.ok && u.flashSelfStunUsed === true && u.stunned === false && u.stunUntil === until && hits === 1 && until > 0,
+      '同一回合第二次攻击不应再次触发闪击自晕（日志应 1 次、stunUntil 不变），实际日志 ' + hits + ' 次：' + (r2.error || ''));
+  }
   { const g = fresh();
     const def = putHp(g, 'P2', 'u_yan_1', 0, 200);
     const { u } = deployGuang(g);
@@ -206,15 +217,13 @@ module.exports = function run(t) {
 
   console.log('— 断言 8：喜多郁代（Ⅲ 30/30 耐久 2 迅速） —');
   { const d = CARDS.u_boc_4;
-    ok(d.atk === 30 && d.hp === 30 && d.level === 3 && d.dur === 2 && d.kw && d.kw.swift && !d.effects,
-      '喜多应为 Ⅲ 30/30 耐久 2 迅速且无额外效果');
+    ok(d.atk === 30 && d.hp === 30 && d.level === 3 && d.dur === 2 && d.kw && d.kw.swift && !d.effects, '喜多应为 Ⅲ 30/30 耐久 2 迅速且无额外效果');
     const g = fresh();
     const k = put(g, 'P2', 'u_boc_4', 0);
     g.endTurn('P1');
     ok(k.dur === 1 && !k.dead, '第一次回合开始耐久 2→1');
     g.endTurn('P2'); g.endTurn('P1');
-    ok(k.dead === true && g.me('P2').field[0] === null && g.me('P2').discard.indexOf('u_boc_4') >= 0,
-      '耐久掉到 0 应阵亡进入弃牌区');
+    ok(k.dead === true && g.me('P2').field[0] === null && g.me('P2').discard.indexOf('u_boc_4') >= 0, '耐久掉到 0 应阵亡进入弃牌区');
   }
 
   console.log('— 断言 9：伊地知虹夏（双方单位与装置、血量追问、隐匿/不可压制） —');
@@ -227,8 +236,7 @@ module.exports = function run(t) {
     ok(p2.ok && g.me('P1').field[1].suppress === 2 && g.me('P1').pending.length === 0, '第二次可重复选同一张叠到 2 层且不再追问：' + (p2.error || '')); }
   { const g = fresh({ interactive: true }); const dev = putDevice(g, 'P1', 'x_gqux_12'); // 己方装置 60 血
     const r = upgradeHiro(g), pick = g.action('P1', { type: 'suppressPick', uid: dev.uid });
-    ok(r.ok && pick.ok && g.me('P1').devices[0].suppress === 1 && g.me('P1').pending.length === 0,
-      '可选择己方装置压制 1 层（60 血不低于虹夏，不挂起第二次）：' + ((pick && pick.error) || '')); }
+    ok(r.ok && pick.ok && g.me('P1').devices[0].suppress === 1 && g.me('P1').pending.length === 0, '可选择己方装置压制 1 层（60 血不低于虹夏，不挂起第二次）：' + ((pick && pick.error) || '')); }
   { const g = fresh({ interactive: true }); const e = putHp(g, 'P2', 'u_yan_1', 0, 45); // 等于虹夏 45 血
     const r = upgradeHiro(g), pick = g.action('P1', { type: 'suppressPick', uid: e.uid });
     ok(r.ok && pick.ok && g.foe('P1').field[0].suppress === 1 && g.me('P1').pending.length === 0,
@@ -283,18 +291,16 @@ module.exports = function run(t) {
     const restore = forceInts(g, [0]), r = upgradeHiro(g);
     restore();
     ok(r.ok && g.me('P1').field[0].suppress === 1 && g.me('P2').field[0].suppress === 0, '非交互可随机选到己方虹夏自身并压制 1 层'); }
+  // 目标池按通用隐匿判定排除、以及完全压制按装置取全局最高等级的覆盖，属于「装置算在场单位 / 隐匿口径」的通用判定，放在 part7 的断言 12、3 补充里。
 
   console.log('— 断言 10：后藤一里（唯一 +50/+50 与条件隐匿） —');
   { const g = fresh();
     const b = put(g, 'P1', 'u_boc_6', 0);
-    ok(b.atk === 80 && b.hpMax === 80 && !g.view('P1').me.field[0].kw.stealth,
-      '唯一时后藤应 80/80 且视图无隐匿，实际 ' + b.atk + '/' + b.hpMax);
+    ok(b.atk === 80 && b.hpMax === 80 && !g.view('P1').me.field[0].kw.stealth, '唯一时后藤应 80/80 且视图无隐匿，实际 ' + b.atk + '/' + b.hpMax);
     put(g, 'P1', 'u_ying_1', 1); // 其它隐匿友军不计入唯一
-    ok(b.atk === 80 && b.hpMax === 80 && !g.view('P1').me.field[0].kw.stealth,
-      '其它隐匿友军不计入唯一，后藤仍 80/80 且无隐匿，实际 ' + b.atk + '/' + b.hpMax);
+    ok(b.atk === 80 && b.hpMax === 80 && !g.view('P1').me.field[0].kw.stealth, '其它隐匿友军不计入唯一，后藤仍 80/80 且无隐匿，实际 ' + b.atk + '/' + b.hpMax);
     const ally = put(g, 'P1', 'u_yan_1', 2);
-    ok(b.atk === 30 && b.hpMax === 30 && b.hp === 30 && g.view('P1').me.field[0].kw.stealth === true,
-      '有非隐匿友军时后藤回到 30/30 且视图显示隐匿，实际 ' + b.atk + '/' + b.hpMax);
+    ok(b.atk === 30 && b.hpMax === 30 && b.hp === 30 && g.view('P1').me.field[0].kw.stealth === true, '有非隐匿友军时后藤回到 30/30 且视图显示隐匿，实际 ' + b.atk + '/' + b.hpMax);
     g.damageUnit(b, 10, {});
     ok(b.hp === 20 && b.hpMax === 30, '非唯一 30 上限受伤 10 后应为 20/30，实际 ' + b.hp + '/' + b.hpMax);
     g.killUnit(ally, true);
@@ -312,8 +318,7 @@ module.exports = function run(t) {
     g.soleAll = true;
     g.recalcAll();
     ok(ryo.atk === 30 && ryo.hpMax === 40, 'soleAll 期间山田凉视为唯一 30/40');
-    ok(b.atk === 80 && b.hpMax === 80 && !b.kw.stealth && g.view('P1').me.field[1].kw.stealth !== true,
-      'soleAll 期间后藤视为唯一：80/80、无隐匿且视图不显示隐匿');
+    ok(b.atk === 80 && b.hpMax === 80 && !b.kw.stealth && g.view('P1').me.field[1].kw.stealth !== true, 'soleAll 期间后藤视为唯一：80/80、无隐匿且视图不显示隐匿');
     g.soleAll = false;
     g.recalcAll();
     ok(ryo.atk === 30 && ryo.hpMax === 40 && b.atk === 30 && b.hpMax === 30 && b.kw.stealth === true, 'soleAll 解除后回到山田凉 30/40、后藤 30/30 隐匿');
@@ -422,6 +427,7 @@ module.exports = function run(t) {
       uP1.suppress + '/' + uP2.suppress + '/' + g.me('P2').devices[0].suppress);
     ok(lowP1.suppress === 0 && g.me('P2').field[2].suppress === 0, '低于当前最高等级的Ⅰ级单位与改到Ⅱ级的后藤不被压制');
   }
+  // 装置作为全局当前最高等级的覆盖在 part7「断言 12 补充」。
   { const g = fresh();
     const un = put(g, 'P1', 'u_yuyu_1', 0);
     un.level = 5; // 不可压制且当前最高

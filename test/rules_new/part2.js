@@ -196,7 +196,7 @@ module.exports = function run(t) {
     ok(r2.ok && wei.dmg === 0 && wei.hp === hp0, '平泽唯光环的 immuneCmd 同样免疫敌方指令效果：' + (r2.error || ''));
   }
 
-  console.log('— 贝斯笑话：Ⅱ 级攻击免费 —');
+  console.log('— 贝斯笑话：Ⅱ 级攻击免费（仅施放方，施放方/当前等级/升变等边界见 part9） —');
   {
     const g = fresh();
     const u = put(g, 'P1', 'u_mad_2', 0);  // 沙耶香 Ⅱ
@@ -206,6 +206,10 @@ module.exports = function run(t) {
     g.me('P1').ap = 0;
     const r = g.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'unit', uid: foe.uid } });
     ok(r.ok, '0 行动点也应能攻击');
+    // 旧断言只验证施放方自己 0 费攻击；新规则把「全局布尔」改为「记录施放方」，
+    // 因此在这里再钉住对手视图为假，避免以后回退成双方都免费。
+    ok(g.view('P1').freeLevel2 === true && g.view('P2').freeLevel2 === false,
+      '贝斯笑话只对施放方生效：P1 视图为真、P2 视图为假');
   }
 
   console.log('— 进入弃牌区触发（晓美焰） —');
