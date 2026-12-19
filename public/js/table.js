@@ -27,6 +27,8 @@
   const onFoeUnit = function () { return SB.onFoeUnit.apply(this, arguments); };
   const attackPlayer = function () { return SB.attackPlayer.apply(this, arguments); };
   const renderOverlay = function () { return SB.renderOverlay.apply(this, arguments); };
+  const renderDevices = function () { return SB.renderDevices.apply(this, arguments); };
+  const commandCost = function () { return SB.commandCost.apply(this, arguments); };
 
   /* ---------------- 牌桌渲染 ---------------- */
 
@@ -45,6 +47,7 @@
     if (v.spectator) S.watch = true;
     if (!v.yourTurn && v.phase === 'play') { if (S.sel || S.cmd) clearSel(); }
     if (S.sel && S.sel.type === 'equipUnit' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
+    if (S.sel && S.sel.type === 'specialUpgrade' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
     const prev = S.prev;
 
     $('myName').textContent = v.me.name;
@@ -158,13 +161,12 @@
 
   function unitDef(u) { return def(u.cardId); }
 
-  /* 指令选目标时的限制：不可压制 / 不受敌方指令影响（真正判定在服务器） */
+  /* 指令选目标时的限制：不可压制（真正判定在服务器） */
   function cmdTargetBlock(cd, u, isOwn) {
     if (!cd || !u) return '';
     const chosen = (Array.isArray(cd.effects) ? cd.effects : []).filter((e) => e.target === 'chosen');
     const suppressOnly = chosen.length > 0 && chosen.every((e) => String(e.op).indexOf('suppress') === 0);
     if (suppressOnly && u.kw && u.kw.unsuppressible) return '该单位不可被压制';
-    if (!isOwn && u.kw && u.kw.immuneCmd) return '该单位不受敌方指令影响';
     return '';
   }
 
@@ -174,7 +176,7 @@
     return effs.some((e) => e.target === 'chosen') && effs.some((e) => e.target !== 'chosen');
   }
 
-  /* 场上有没有这张指令的合法目标 */
+  /* 场上有没有这张指令的合法目标（deviceTargets 时含双方装置） */
   function commandAnyTarget(cd) {
     const v = S.view;
     if (!v || !cd) return false;
@@ -185,9 +187,11 @@
         return visible && !cmdTargetBlock(cd, u, false);
       });
       if (someone) return true;
+      if (cd.deviceTargets && (v.foe.devices || []).some((d) => d && !cmdTargetBlock(cd, d, false))) return true;
     }
     if (cd.target === 'allyUnit' || cd.target === 'unit') {
-      return v.me.field.filter(Boolean).some((u) => !cmdTargetBlock(cd, u, true));
+      if (v.me.field.filter(Boolean).some((u) => !cmdTargetBlock(cd, u, true))) return true;
+      if (cd.deviceTargets && (v.me.devices || []).some((d) => d && !cmdTargetBlock(cd, d, true))) return true;
     }
     return false;
   }
@@ -217,7 +221,9 @@
     const equipMode = !!(S.sel && S.sel.type === 'equipUnit' && v.yourTurn && v.phase === 'play');
     const attachMode = !!(S.sel && S.sel.type === 'attachDev' && v.yourTurn && v.phase === 'play');
     const equipSrc = equipMode ? v.me.field.find((x) => x && x.uid === S.sel.uid) : null;
-    const equipMin = equipSrc ? ((def(equipSrc.cardId).kw || {}).equipMinLevel || 2) : 2;
+    const equipKw = equipSrc ? (def(equipSrc.cardId).kw || {}) : {};
+    const equipMin = equipKw.equipMinLevel || 2;
+    const equipAnySide = !!(equipSrc && equipKw.equipAnySide);
 
     for (let slot = 0; slot < v.slots; slot++) {
       const u = data[slot];
@@ -239,7 +245,12 @@
       if (v.spectator) {
         card.onclick = (ev) => { ev.stopPropagation(); unitInfo(u); };
       } else if (!isMe) {
-        if (cmdActive) {
+        if (equipMode && equipAnySide) {
+          const canHost = !!equipSrc && u.level >= equipMin;
+          if (canHost) card.classList.add('targetable');
+          else card.classList.add('dim');
+          card.onclick = (ev) => { ev.stopPropagation(); doEquip(u.uid, canHost, false); };
+        } else if (cmdActive) {
           if (!cmdWantsFoe) {
             card.classList.add('dim');
             card.onclick = (ev) => { ev.stopPropagation(); toast('这个指令需要选择己方单位', true); };
@@ -372,7 +383,7 @@
     if (!v || !v.yourTurn || v.phase !== 'play') return false;
     const ap = v.me.ap;
     if (cd.type === 'command') {
-      if (ap < (cd.cost || 0)) return false;
+      if (ap < commandCost(cd)) return false;
       if (cd.require && cd.require.ownHasLevelAtLeast) {
         return v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast);
       }
@@ -383,30 +394,6 @@
     if (cd.kw && cd.kw.directDeploy) return ap >= deployCost(cd);
     if (cd.kw && cd.kw.directDeployIfSole) return soleOnField() && ap >= deployCost(cd);
     return ap >= (S.cfg.upgradeCost || 0) && recipeReady(cd);
-  }
-
-  /* 装置区：不占部署槽，单独一行小卡；点开看详情/装备 */
-  function renderDevices(side) {
-    const v = S.view;
-    const isMe = side === 'me';
-    const list = (isMe ? v.me.devices : v.foe.devices) || [];
-    const wrap = $(isMe ? 'myDevices' : 'foeDevices');
-    wrap.innerHTML = '';
-    wrap.classList.toggle('hidden', !list.length);
-    if (!list.length) return;
-    wrap.appendChild(E('span', 'dev-label', isMe ? '装置' : '对方装置'));
-    list.forEach((u) => {
-      const card = buildCard(unitDef(u), u, {});
-      card.classList.add('dev-card');
-      card.dataset.uid = u.uid;
-      card.appendChild(E('span', 'dev-dur', '耐 ' + u.dur));
-      card.onclick = (ev) => {
-        ev.stopPropagation();
-        if (pendingList().length) { toast('先完成上面的选择', true); return; }
-        openUnitInfo(u);
-      };
-      wrap.appendChild(card);
-    });
   }
 
   function renderHand() {
@@ -443,6 +430,13 @@
       const ready = S.view.phase === 'play' && handReady(cd);
       if (ready) extra.ready = true;
       if (S.view.phase === 'play' && S.view.yourTurn && cd.type === 'command' && !ready) extra.dim = true;
+      // 超新星特殊升变选牌态：只有目标等级的 4 级单位牌高亮可选，其余手牌变暗
+      if (S.sel && S.sel.type === 'specialUpgrade') {
+        const src = v.me.field.find((x) => x && x.uid === S.sel.uid);
+        const su = src ? def(src.cardId).specialUpgrade : null;
+        if (su && cd.type === 'unit' && cd.level === su.level) { extra.targetable = true; extra.dim = false; }
+        else extra.dim = true;
+      }
       const card = buildCard(cd, null, extra);
       if (hc.atkBuff) card.appendChild(E('span', 'hb-buff', '+' + hc.atkBuff + '/+' + (hc.hpBuff || 0)));
       card.dataset.hand = i;
@@ -459,5 +453,5 @@
   }
 
 
-  Object.assign(SB, { apPips, renderTable, snapshot, floatAt, popFeedback, unitDef, cmdTargetBlock, canSkipCommandTarget, commandAnyTarget, cmdCard, renderField, levelOfHand, soleOnField, handDeployMode, handCard, recipeReady, handReady, renderDevices, renderHand });
+  Object.assign(SB, { apPips, renderTable, snapshot, floatAt, popFeedback, unitDef, cmdTargetBlock, canSkipCommandTarget, commandAnyTarget, cmdCard, renderField, levelOfHand, soleOnField, handDeployMode, handCard, recipeReady, handReady, renderHand });
 })(window.SB = window.SB || {});

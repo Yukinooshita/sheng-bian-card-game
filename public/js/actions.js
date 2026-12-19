@@ -1,7 +1,7 @@
 'use strict';
 /** 选择与行动 */
 (function (SB) {
-  const { S } = SB;
+  const { S, ROMAN } = SB;
 
   // core 已先加载，可直接解构基础函数
   const { toast, def } = SB;
@@ -73,12 +73,29 @@
     return true;
   }
 
+  /* 指令当前实际费用（costIf / costMinusIf：只看己方场上单位与装置，含被眩晕，不叠加） */
+  function commandCost(cd) {
+    let cost = cd.cost || 0;
+    const v = S.view;
+    if (!v) return cost;
+    if (cd.costIf && cd.costIf.level && v.me.field.some((u) => u && u.level >= cd.costIf.level)) {
+      cost = cd.costIf.cost;
+    }
+    if (cd.costMinusIf && cd.costMinusIf.level) {
+      const need = cd.costMinusIf.level;
+      const has = v.me.field.some((u) => u && u.level >= need) || (v.me.devices || []).some((d) => d && d.level >= need);
+      if (has) cost = Math.max(0, cost - (cd.costMinusIf.minus == null ? 1 : cd.costMinusIf.minus));
+    }
+    return cost;
+  }
+
   /* 这张手牌现在为什么不能选中（能选就返回空串） */
   function handSelectBlock(cd) {
     const v = S.view;
     const ap = v.me.ap;
     if (cd.type === 'command') {
-      if (ap < (cd.cost || 0)) return '行动点不够（需要 ' + (cd.cost || 0) + '）';
+      const cost = commandCost(cd);
+      if (ap < cost) return '行动点不够（需要 ' + cost + '）';
       if (cd.require && cd.require.ownHasLevelAtLeast &&
           !v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast)) {
         return '需要场上有 ' + cd.require.ownHasLevelAtLeast + ' 级及以上的单位';
@@ -143,6 +160,22 @@
     if (pend) {
       if (pend.kind !== 'discard') { toast('先完成上面的选择', true); return; }
       togglePickCard(i, pend);
+      return;
+    }
+
+    // 超新星特殊升变：点手牌中的目标等级单位牌直接发动作
+    if (S.sel && S.sel.type === 'specialUpgrade') {
+      const src = v.me.field.find((x) => x && x.uid === S.sel.uid);
+      const su = src ? def(src.cardId).specialUpgrade : null;
+      const hc = v.me.hand[i];
+      const cd = hc ? def(hc.cid) : null;
+      if (!su || !cd || cd.type !== 'unit' || cd.level !== su.level) {
+        toast('请选择一张手牌中的 ' + (su ? (ROMAN[su.level] || su.level) : '目标') + ' 级单位牌', true);
+        return;
+      }
+      const uid = S.sel.uid;
+      clearSel();
+      send({ t: 'action', action: { type: 'specialUpgrade', uid, hand: i } });
       return;
     }
 
@@ -267,8 +300,23 @@
     send({ t: 'action', action: { type: 'equip', uid: srcUid, host: hostUid } });
   }
 
+  function fieldOrDevice(v, side, uid) {
+    const pl = side === 'me' ? v.me : v.foe;
+    return (pl.field || []).find((x) => x && x.uid === uid) ||
+      (pl.devices || []).find((x) => x && x.uid === uid) || null;
+  }
+
   function onMyUnit(uid) {
     if (pendingList().length) { toast('先完成上面的选择', true); return; }
+    if (S.sel && S.sel.type === 'equipUnit') {
+      const src = S.view.me.field.find((x) => x && x.uid === S.sel.uid);
+      const min = src ? ((def(src.cardId).kw || {}).equipMinLevel || 2) : 2;
+      const host = fieldOrDevice(S.view, 'me', uid);
+      const isSelf = !!(src && uid === src.uid);
+      const canHost = !!(src && host && !isSelf && host.level >= min);
+      doEquip(uid, canHost, isSelf);
+      return;
+    }
     if (S.sel && S.sel.type === 'attachDev') {
       const devUid = S.sel.uid;
       clearSel();
@@ -304,6 +352,16 @@
 
   function onFoeUnit(uid) {
     if (pendingList().length) { toast('先完成上面的选择', true); return; }
+    if (S.sel && S.sel.type === 'equipUnit') {
+      const src = S.view.me.field.find((x) => x && x.uid === S.sel.uid);
+      const kw = src ? (def(src.cardId).kw || {}) : {};
+      if (!src || !kw.equipAnySide) { toast('这个单位只能装备给己方单位', true); return; }
+      const min = kw.equipMinLevel || 2;
+      const host = fieldOrDevice(S.view, 'foe', uid);
+      const canHost = !!(host && host.level >= min);
+      doEquip(uid, canHost, false);
+      return;
+    }
     if (S.cmd) {
       const i = S.cmd.i;
       const kind = S.cmd.kind;
@@ -326,5 +384,5 @@
   }
 
 
-  Object.assign(SB, { clearSel, selectedMats, matchRecipe, deployCost, canAttackNow, canAttackPlayer, handSelectBlock, togglePickCard, onHandClick, castCommand, playCommand, tryDeploy, toggleMat, doUpgrade, doEquip, onMyUnit, onFoeUnit, attackPlayer });
+  Object.assign(SB, { clearSel, selectedMats, matchRecipe, deployCost, commandCost, canAttackNow, canAttackPlayer, handSelectBlock, togglePickCard, onHandClick, castCommand, playCommand, tryDeploy, toggleMat, doUpgrade, doEquip, onMyUnit, onFoeUnit, attackPlayer });
 })(window.SB = window.SB || {});

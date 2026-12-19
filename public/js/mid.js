@@ -163,7 +163,9 @@
                 ? ('选择 1 张手牌放入墓地（' + (pend.reason || '效果') + '）：这一步不能取消。')
                 : pend.kind === 'graveUnitPick'
                   ? ('从己方阵亡区选择 1 张单位加入手牌（' + (pend.reason || '效果') + '）：这一步不能取消。')
-                  : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
+                  : pend.kind === 'viewHandBottomPick'
+                    ? ('查看敌方手牌（' + (pend.reason || '见闻色') + '）：点下方一张牌把它放回敌方牌库底，或点“放弃此步”；选定后不可撤回。')
+                    : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
       $('hintBar').textContent = hint;
       return;
     }
@@ -182,8 +184,16 @@
     } else if (S.sel && S.sel.type === 'equipUnit') {
       const src = v.me.field.find((x) => x && x.uid === S.sel.uid);
       const sd = src ? def(src.cardId) : null;
-      const min = sd ? ((sd.kw || {}).equipMinLevel || 2) : 2;
-      hint = '点一个 ' + min + ' 级及以上的己方场上单位，把【' + (sd ? sd.name : '装备') + '】装备上去；Esc / 右键取消。';
+      const kw = sd ? (sd.kw || {}) : {};
+      const min = kw.equipMinLevel || 2;
+      hint = kw.equipAnySide
+        ? '点一个 ' + min + ' 级及以上的场上单位（含敌方与装置），把【' + (sd ? sd.name : '装备') + '】装备上去；Esc / 右键取消。'
+        : '点一个 ' + min + ' 级及以上的己方场上单位，把【' + (sd ? sd.name : '装备') + '】装备上去；Esc / 右键取消。';
+    } else if (S.sel && S.sel.type === 'specialUpgrade') {
+      const src = v.me.field.find((x) => x && x.uid === S.sel.uid);
+      const su = src ? def(src.cardId).specialUpgrade : null;
+      const lv = su ? (ROMAN[su.level] || su.level) : '目标';
+      hint = '点一张手牌中的 ' + lv + ' 级单位完成升变；Esc 取消。';
     } else if (S.cmd) {
       const cd = cmdCard();
       const where = S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd.kind === 'unit' ? '场上单位' : '己方单位');

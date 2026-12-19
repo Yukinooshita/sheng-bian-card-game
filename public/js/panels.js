@@ -16,6 +16,7 @@
   const matchRecipe = function () { return SB.matchRecipe.apply(this, arguments); };
   const deployCost = function () { return SB.deployCost.apply(this, arguments); };
   const togglePickCard = function () { return SB.togglePickCard.apply(this, arguments); };
+  const commandCost = function () { return SB.commandCost.apply(this, arguments); };
 
   /* ---------------- 需要玩家自己选：弃牌 / 扣己方血 ---------------- */
 
@@ -52,7 +53,8 @@
       repairPick: '选择要修复的单位',
       immediateAttackPick: '选择立即攻击目标',
       handToGravePick: '选择要放入墓地的手牌',
-      graveUnitPick: '从墓地选择单位'
+      graveUnitPick: '从墓地选择单位',
+      viewHandBottomPick: '查看敌方手牌'
     };
     $('pickTitle').textContent = titles[item.kind] || '选择';
     $('pickRule').textContent =
@@ -66,7 +68,9 @@
               ? '规则：必须完成这次立即攻击，不能跳过或做其它操作'
               : item.kind === 'handToGravePick' || item.kind === 'graveUnitPick'
                 ? '规则：每一步都不能取消或撤回'
-                : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
+                : item.kind === 'viewHandBottomPick'
+                  ? '规则：选中的牌加入敌方牌库底；选定后不可撤回，也可以放弃此步'
+                  : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
     const body = $('pickBody');
     body.innerHTML = '';
 
@@ -200,6 +204,33 @@
       return;
     }
 
+    // 见闻色：查看敌方手牌，点 1 张放回其牌库底，或放弃此步
+    if (item.kind === 'viewHandBottomPick') {
+      $('pickTip').textContent = (item.reason || '查看敌方手牌') + '（选定后不可撤回）';
+      const cards = Array.isArray(item.cards) ? item.cards : [];
+      cards.forEach((c, i) => {
+        const cd = def(c.cid);
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
+        pill.appendChild(E('span', 'pp-name', cd.name));
+        if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
+        else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'viewHandBottomPick', index: i } });
+        };
+        body.appendChild(pill);
+      });
+      const skipBtn = E('button', 'btn ghost small pick-confirm', '放弃此步');
+      skipBtn.title = '不移动敌方手牌，直接结束这张指令';
+      skipBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        send({ t: 'action', action: { type: 'viewHandBottomPick', skip: true } });
+      };
+      body.appendChild(skipBtn);
+      return;
+    }
+
     // 选择压制的敌方单位（虹夏）：点敌方单位，或跳过本次压制
     if (item.kind === 'suppress') {
       $('pickTip').textContent = item.reason || '选择要压制的敌方单位';
@@ -311,7 +342,7 @@
       return '已选中：点中栏的「打出」打出这张指令，Esc 取消。';
     }
     if (cd.type === 'command') {
-      const cost = cd.cost || 0;
+      const cost = commandCost(cd);
       return v.me.ap < cost
         ? ('费用 ' + cost + '，行动点不够（现在 ' + v.me.ap + '）。')
         : ('费用 ' + cost + '：可以直接打出。');
@@ -367,7 +398,7 @@
     head.appendChild(E('span', 'cd-name', src.cd.name));
     const bits = [];
     if (src.cd.type === 'command') {
-      bits.push('指令', '费用 ' + (src.cd.cost == null ? 0 : src.cd.cost));
+      bits.push('指令', '费用 ' + commandCost(src.cd));
     } else {
       const lv = src.unit ? src.unit.level : (src.cd.level || 1);
       const atk = src.unit ? src.unit.atk : (src.cd.atk || 0);

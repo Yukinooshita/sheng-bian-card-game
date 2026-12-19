@@ -19,7 +19,7 @@
     local: false,     // 没有服务器，规则直接在浏览器里跑（离线单机版）
     code: '',
     lobby: null,
-    sel: null,        // {type:'hand', i} | {type:'attack', uid} | {type:'equipUnit', uid}
+    sel: null,        // {type:'hand', i} | {type:'attack', uid} | {type:'equipUnit', uid} | {type:'attachDev', uid} | {type:'specialUpgrade', uid}
     mats: [],         // 升变材料 uid
     cmd: null,        // {i, kind:'enemyUnit'|'allyUnit'}
     mulliganSel: new Set(),

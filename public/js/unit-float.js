@@ -114,6 +114,27 @@
     return '';
   }
 
+  /* 现在为什么不能特殊升变（能升变就返回空串；只做提示，真正判定在服务器） */
+  function specialUpgradeBlock(u, d) {
+    const v = S.view;
+    if (!v || v.phase !== 'play') return '对局还没开始';
+    if (!v.yourTurn) return '现在不是你的回合';
+    const su = d && d.specialUpgrade;
+    if (!su) return '这个单位没有特殊升变';
+    if (u.stunned) return '眩晕中';
+    if ((u.pressure || 0) >= 2) return '遏制 2 层，无法升变';
+    if (u.noUpgrade) return '本回合无法参与升变';
+    const lvName = ROMAN[su.level] || su.level;
+    const hasTarget = (v.me.hand || []).some((h) => {
+      const hd = def(h.cid);
+      return hd.type === 'unit' && hd.level === su.level;
+    });
+    if (!hasTarget) return '手牌里没有 ' + lvName + ' 级单位牌';
+    const cost = (su.cost || 0) + Math.max(0, u.pressure || 0);
+    if (v.me.ap < cost) return '行动点不够（需要 ' + cost + '）';
+    return '';
+  }
+
   /* 打开悬浮详情窗：先关掉遮罩弹层（全局单弹窗），再按最新 view 画面 */
   function openUnitInfo(u) {
     if (!u) return;
@@ -191,18 +212,46 @@
     }
     if (!isDevice && own && d.kw && d.kw.equip && inPlay) {
       const minLv = d.kw.equipMinLevel || 2;
-      const hasHost = v.me.field.some((x) => x && x.uid !== u.uid && x.level >= minLv);
-      const b = E('button', 'btn primary small', hasHost ? '装备到己方单位' : ('装备到己方单位（需 ' + minLv + ' 级单位）'));
-      b.title = hasHost ? '选择场上另一个 ' + minLv + ' 级及以上的己方单位作为宿主' : '场上没有另一个 ' + minLv + ' 级及以上的己方单位';
+      const anySide = !!d.kw.equipAnySide;
+      const hosts = anySide
+        ? v.me.field.concat(v.me.devices || [], v.foe.field, v.foe.devices || [])
+        : v.me.field;
+      const hasHost = hosts.some((x) => x && x.uid !== u.uid && x.level >= minLv);
+      const label = anySide ? '装备到场上单位' : '装备到己方单位';
+      const b = E('button', 'btn primary small', hasHost ? label : (label + '（需 ' + minLv + ' 级单位）'));
+      b.title = hasHost
+        ? (anySide ? '选择场上另一个 ' + minLv + ' 级及以上的单位（含敌方与装置）作为宿主' : '选择场上另一个 ' + minLv + ' 级及以上的己方单位作为宿主')
+        : '场上没有另一个 ' + minLv + ' 级及以上的单位';
       b.disabled = !hasHost;
       b.onclick = (ev) => {
         ev.stopPropagation();
-        if (!hasHost) { toast('需要场上另有 ' + minLv + ' 级及以上的己方单位才能装备', true); return; }
+        if (!hasHost) { toast('需要场上另有 ' + minLv + ' 级及以上的单位才能装备', true); return; }
         closeUnitFloat();
         clearSel();
         S.sel = { type: 'equipUnit', uid: u.uid };
         renderTable();
-        toast('点一个 ' + minLv + ' 级及以上的己方单位，把【' + d.name + '】装备上去');
+        toast(anySide
+          ? '点一个 ' + minLv + ' 级及以上的场上单位（含敌方与装置），把【' + d.name + '】装备上去'
+          : '点一个 ' + minLv + ' 级及以上的己方单位，把【' + d.name + '】装备上去');
+      };
+      row.appendChild(b);
+    }
+    if (!isDevice && own && d.specialUpgrade && inPlay) {
+      const su = d.specialUpgrade;
+      const cost = (su.cost || 0) + Math.max(0, u.pressure || 0);
+      const lvName = ROMAN[su.level] || su.level;
+      const spWhy = specialUpgradeBlock(u, d);
+      const b = E('button', 'btn primary small', '升变为' + lvName + '（' + cost + ' 行动点）');
+      b.title = spWhy || '选择手牌中的 ' + lvName + ' 级单位牌，把【' + d.name + '】升变上去';
+      b.disabled = !!spWhy;
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        if (spWhy) { toast(spWhy, true); return; }
+        closeUnitFloat();
+        clearSel();
+        S.sel = { type: 'specialUpgrade', uid: u.uid };
+        renderTable();
+        toast('点一张手牌中的 ' + lvName + ' 级单位完成升变；Esc / 右键取消');
       };
       row.appendChild(b);
     }
@@ -242,5 +291,5 @@
   }
 
 
-  Object.assign(SB, { FLOAT_POS_KEY, floatOpen, readFloatPos, moveUnitFloat, placeUnitFloat, closeUnitFloat, locateUnit, unitInfo, inherentBlock, openUnitInfo, renderUnitFloat });
+  Object.assign(SB, { FLOAT_POS_KEY, floatOpen, readFloatPos, moveUnitFloat, placeUnitFloat, closeUnitFloat, locateUnit, unitInfo, inherentBlock, specialUpgradeBlock, openUnitInfo, renderUnitFloat });
 })(window.SB = window.SB || {});
