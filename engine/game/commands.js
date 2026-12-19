@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, cidOf, zoneEntry } = require('../shared');
 
 module.exports = {
 
@@ -145,7 +145,8 @@ module.exports = {
     });
     uniq.forEach((i) => {
       const card = p.hand[i];
-      if (card) p.discard.push(card.cid);
+      // 换掉的手牌进弃牌区时保留格挡标记
+      if (card) p.discard.push(zoneEntry(card.cid, card.block));
     });
     p.hand = p.hand.filter((c, i) => !uniq.includes(i));
     this.draw(pid, uniq.length, '换牌');
@@ -261,7 +262,8 @@ module.exports = {
     this.log(`${p.name} 使用指令 ${def.name}（第 ${cmdIndex} 张）。`);
     if (skipTarget) this.log(`${p.name} 跳过 ${def.name} 的选目标效果。`);
     const twice = this.ownHasKw(pid, 'doubleZeroCommand') && (def.cost || 0) === 0;
-    const cmdMeta = { cid: inst.cid, name: def.name, cmdIndex, skipTarget };
+    // 指令元信息带上手牌条目的格挡标记，暂停恢复后 finishCommandCard 才能保留 {cid, block:true}
+    const cmdMeta = { cid: inst.cid, name: def.name, cmdIndex, skipTarget, block: !!inst.block };
     let paused = false;
     const loops = twice ? 2 : 1;
     outer:
@@ -295,11 +297,11 @@ module.exports = {
     inst.uses += 1;
     const used = (p.commandUses[inst.cid] = (p.commandUses[inst.cid] || 0) + 1);
     if (used >= this.cfg.commandUsesBeforeExile || def.once) {
-      p.exile.push(inst.cid);
+      p.exile.push(zoneEntry(inst.cid, inst.block));
       this.fireCard(pid, inst.cid, 'onExile');
       this.log(`${def.name} ${def.once ? '一次性，使用后除外' : '第 ' + used + ' 次使用，除外'}。`);
     } else {
-      p.discard.push(inst.cid);
+      p.discard.push(zoneEntry(inst.cid, inst.block));
     }
     // 指令附带“结束回合”（一切都会结束 / K-ON / 茶）
     if (effects.some((e) => e.endTurn) && !this.over) {
@@ -342,7 +344,9 @@ module.exports = {
   doDeathrattle(pid, a) {
     const p = this.me(pid);
     const i = Number(a.grave);
-    const cid = p.grave[i];
+    // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象
+    const raw = p.grave[i];
+    const cid = cidOf(raw);
     if (!cid) fail('阵亡区没有这张牌');
     const def = CARDS[cid];
     if (!def.effects || !def.effects.onDeath) fail('这张牌没有亡计');
@@ -357,7 +361,7 @@ module.exports = {
       });
     }
     this.sweepDead();
-    p.exile.push(cid);
+    p.exile.push(zoneEntry(cid, raw && raw.block));
     this.log(`${def.name} 发动后除外。`);
     return { ok: true };
   }

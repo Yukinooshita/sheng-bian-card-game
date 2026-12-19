@@ -9,7 +9,8 @@ const parts = [
   require('./rules_new/part2'),
   require('./rules_new/part3'),
   require('./rules_new/part4'),
-  require('./rules_new/part5')
+  require('./rules_new/part5'),
+  require('./rules_new/part5b')
 ];
 const t = createHarness({ deckSize: 20 });
 parts.forEach((run) => run(t));

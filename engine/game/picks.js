@@ -8,7 +8,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { fail } = require('../shared');
+const { fail, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -66,9 +66,14 @@ module.exports = {
     if (!(i >= 0 && i < p.hand.length)) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
     const card = p.hand.splice(i, 1)[0];
-    this.toGrave(pid, card.cid);
+    // 手牌进墓地保留格挡标记
+    this.toGrave(pid, card.cid, null, card.block);
     this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
-    const hasUnit = p.grave.some((cid) => CARDS[cid] && CARDS[cid].type === 'unit');
+    // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象
+    const hasUnit = p.grave.some((raw) => {
+      const cid = cidOf(raw);
+      return CARDS[cid] && CARDS[cid].type === 'unit';
+    });
     if (!hasUnit) {
       this.log('己方墓地没有单位牌，奇迹与魔法后半跳过。');
       return this.finishCommandCard(pid, item.cmd);
@@ -88,13 +93,15 @@ module.exports = {
     const item = (p.pending || []).find((x) => x.kind === 'graveUnitPick');
     if (!item) fail('现在没有要选择的墓地单位');
     const idx = Number(a.index);
-    const cid = p.grave[idx];
+    // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象：取出时保留格挡标记回手
+    const raw = p.grave[idx];
+    const cid = cidOf(raw);
     if (!(idx >= 0 && idx < p.grave.length) || !cid) fail('选择不合法');
     const d = CARDS[cid];
     if (!d || d.type !== 'unit') fail('只能选择单位牌');
     p.pending = p.pending.filter((x) => x !== item);
     p.grave.splice(idx, 1);
-    p.hand.push({ cid, uses: 0 });
+    p.hand.push(handEntry(cid, raw && raw.block));
     this.addPermRule(pid, { mode: 'levelEq', level: d.level, atk: 10, hp: 10 });
     this.log(`${p.name} 从墓地选择 ${d.name} 加入手牌；己方等级 ${d.level} 的单位永久 +10/+10（奇迹与魔法）。`);
     return this.finishCommandCard(pid, item.cmd);
@@ -108,11 +115,11 @@ module.exports = {
     const def = CARDS[cmd.cid];
     const used = (p.commandUses[cmd.cid] = (p.commandUses[cmd.cid] || 0) + 1);
     if (used >= this.cfg.commandUsesBeforeExile || (def && def.once)) {
-      p.exile.push(cmd.cid);
+      p.exile.push(zoneEntry(cmd.cid, cmd.block));
       this.fireCard(pid, cmd.cid, 'onExile');
       this.log(`${def.name} ${def.once ? '一次性，使用后除外' : '第 ' + used + ' 次使用，除外'}。`);
     } else {
-      p.discard.push(cmd.cid);
+      p.discard.push(zoneEntry(cmd.cid, cmd.block));
     }
     return { ok: true };
   },

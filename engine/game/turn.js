@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -60,17 +60,32 @@ module.exports = {
     // 被“除外”的单位到点返回
     const due = (this.returns || []).filter((r) => r.owner === pid && this.turn >= r.turn);
     this.returns = (this.returns || []).filter((r) => !(r.owner === pid && this.turn >= r.turn));
+    const returned = [];
     due.forEach((r) => {
       const slot = p.field.findIndex((u) => !u);
       if (slot < 0) {
-        this.toDiscard(pid, r.cid, '除外后没有空槽可回');
+        this.toDiscard(pid, r.cid, '除外后没有空槽可回', r.block);
         return;
       }
       const unit = this.makeUnit(r.cid, pid);
+      // 除外返回保留格挡标记（离场后恢复可用）
+      if (r.block) unit.blockGranted = true;
       if (r.stun) this.addStun(unit, 1, otherOf(pid));
       p.field[slot] = unit;
+      returned.push(unit);
       this.log(`${unit.name} 结束除外，回到第 ${slot + 1} 槽${r.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`);
     });
+    // 从场外回到场上同样算部署：先重算，再按 doDeploy/doUpgrade 的顺序触发部署时与部署后
+    if (returned.length) {
+      this.recalcAll();
+      for (const unit of returned) {
+        this.fire(unit, 'onDeploy', {});
+        this.afterDeploy(pid, unit, CARDS[unit.cardId]);
+        // afterDeploy 可能触发“部署后结束回合”（平泽唯）：回合已切给对方时本次 beginTurn 立即收尾，
+        // 不再继续抽牌/耐久/回合开始效果，避免在对方回合里重复结算
+        if (this.active !== pid) return;
+      }
+    }
 
     // 回合开始顺序（2026-12-18 确认）：抽牌 -> 耐久 -1 -> 回合开始时效果
     if (this.turn >= this.cfg.drawStartFromTurn) {
@@ -97,6 +112,8 @@ module.exports = {
     if (p.devices.length) {
       p.devices.slice().forEach((d) => {
         if (!d || d.dead) return;
+        // 眩晕装置在回合开始时不掉耐久
+        if (d.stunned) return;
         this.loseDeviceDur(d, this.cfg.durabilityDecayPerTurn);
       });
     }
@@ -124,14 +141,16 @@ module.exports = {
     if (!n) return;
     units.forEach((u) => {
       p.field[p.field.findIndex((x) => x === u)] = null;
-      (u.equip || []).forEach((e) => this.toDiscard(pid, e.cid, '漫无止境的八月'));
+      // 装备按主人进弃牌区并保留格挡标记；单位进牌库保留格挡标记
+      (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '漫无止境的八月', e.block));
+      u.equip = [];
       u.dead = true;
-      p.deck.push(u.cardId);
+      p.deck.push(zoneEntry(u.cardId, u.blockGranted));
     });
     for (let k = 0; k < n; k++) {
-      const cid = p.discard.pop();
-      if (!cid) break;
-      p.hand.push({ cid, uses: 0 });
+      const entry = p.discard.pop();
+      if (!entry) break;
+      p.hand.push(handEntry(cidOf(entry), entry && entry.block));
     }
     this.discardRandom(pid, n);
     this.log(`漫无止境的八月：${p.name} 场上 ${n} 个单位回到牌库顶，召回并弃掉 ${n} 张。`);
@@ -201,8 +220,8 @@ module.exports = {
       p.pendingExile.slice().forEach((cid) => {
         const hi = p.hand.findIndex((h) => h.cid === cid);
         if (hi < 0) return;
-        p.hand.splice(hi, 1);
-        p.exile.push(cid);
+        const h = p.hand.splice(hi, 1)[0];
+        p.exile.push(zoneEntry(h.cid, h.block));
         this.log(`${CARDS[cid] ? CARDS[cid].name : cid} 到点被除外。`);
       });
       p.pendingExile = [];

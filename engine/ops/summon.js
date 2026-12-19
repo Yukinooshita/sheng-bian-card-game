@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, capNum } = require('../shared');
+const { otherOf, fail, shuffle, capNum, zoneEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -38,20 +38,24 @@ module.exports = function (pid, source, e, ctx, t) {
           if (!u) return;
           qp.field[slot] = null;
           u.dead = true;
-          items.push({ owner: q, cid: u.cardId, kind: 'unit' });
-          (u.equip || []).forEach((eq) => items.push({ owner: q, cid: eq.cid, kind: 'equip' }));
+          items.push({ owner: q, cid: u.cardId, kind: 'unit', block: !!u.blockGranted });
+          // 装备按装备主人与自身格挡标记入弃牌区
+          (u.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block }));
           u.equip = [];
         });
         // 装置视为位于槽 1..n 之后的额外部署槽队列
         qp.devices.slice().forEach((d) => {
           if (!d) return;
           d.dead = true;
-          items.push({ owner: q, cid: d.cardId, kind: 'device' });
+          items.push({ owner: q, cid: d.cardId, kind: 'device', block: !!d.blockGranted });
+          // 装置身上的装备同样按主人与格挡标记收进 items 并清空
+          (d.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block }));
+          d.equip = [];
         });
         qp.devices = [];
       });
       const total = items.filter((x) => x.kind !== 'equip').length;
-      items.forEach((x) => { this.me(x.owner).discard.push(x.cid); });
+      items.forEach((x) => { this.me(x.owner).discard.push(zoneEntry(x.cid, x.block)); });
       sides.forEach((q) => { this.log(`${this.me(q).name} 场上单位被魔女之夜送入弃牌区。`); });
       this.recalcAll();
       // 后发先至：按收集顺序的逆序结算“进入弃牌区时”
@@ -84,7 +88,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!fp.hand.length) break;
       const i = this.rng.int(fp.hand.length);
       const card = fp.hand.splice(i, 1)[0];
-      fp.deck.unshift(card.cid);
+      // 放回牌库底保留格挡标记
+      fp.deck.unshift(zoneEntry(card.cid, card.block));
       this.log(`${fp.name} 的 1 张手牌被放回牌库底（${CARDS[card.cid].name}）。`);
       break;
     }

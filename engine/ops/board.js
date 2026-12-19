@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -46,7 +46,11 @@ module.exports = function (pid, source, e, ctx, t) {
         const idx = p.field.findIndex((x) => x && x.uid === u.uid);
         if (idx >= 0) {
           p.field[idx] = null;
-          p.hand.push({ cid: u.cardId, uses: 0 });
+          // 装备随宿主离场：按装备主人进弃牌区并保留格挡标记
+          (u.equip || []).forEach((eq) => this.toDiscard(eq.owner || u.owner, eq.cid, '装备随主人离场', eq.block));
+          u.equip = [];
+          // 返回手牌保留格挡标记
+          p.hand.push(handEntry(u.cardId, u.blockGranted));
           u.dead = true;
           this.log(`${u.name} 被返回手牌。`);
           this.recalcAll();
@@ -63,7 +67,11 @@ module.exports = function (pid, source, e, ctx, t) {
         const idx = p.field.findIndex((x) => x && x.uid === u.uid);
         if (idx < 0) return;
         p.field[idx] = null;
-        p.hand.push({ cid: u.cardId, uses: 0 });
+        // 装备随宿主离场：按装备主人进弃牌区并保留格挡标记
+        (u.equip || []).forEach((eq) => this.toDiscard(eq.owner || u.owner, eq.cid, '装备随主人离场', eq.block));
+        u.equip = [];
+        // 返回手牌保留格挡标记
+        p.hand.push(handEntry(u.cardId, u.blockGranted));
         u.dead = true;
         this.log(`${u.name} 被返回手牌。`);
         this.discardRandom(owner, lv, '被返回手牌');
@@ -88,9 +96,16 @@ module.exports = function (pid, source, e, ctx, t) {
       const slot = fp.field.findIndex((x) => x === target);
       if (slot < 0) break;
       fp.field[slot] = null;
+      // 装备随宿主离场：按装备主人进弃牌区并保留格挡标记
+      (target.equip || []).forEach((eq) => this.toDiscard(eq.owner || target.owner, eq.cid, '装备随主人离场', eq.block));
+      target.equip = [];
       target.dead = true;
       this.returns = this.returns || [];
-      this.returns.push({ owner: target.owner, cid: target.cardId, slot, turn: this.turn + 1, stun: target.level >= 4 });
+      // 返回队列记录格挡标记，下次入场时由 turn.js 赋给新单位的 blockGranted
+      this.returns.push({
+        owner: target.owner, cid: target.cardId, slot, turn: this.turn + 1,
+        stun: target.level >= 4, block: !!target.blockGranted
+      });
       this.log(`${target.name} 被除外，将在其主人下个回合开始时返回。`);
       this.recalcAll();
       break;

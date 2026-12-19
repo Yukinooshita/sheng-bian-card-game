@@ -8,6 +8,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
+const { cidOf, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -104,7 +105,11 @@ module.exports = function (pid, source, e, ctx, t) {
           this._pause = { kind: 'handToGravePick', reason: '奇迹与魔法：选择 1 张手牌放入墓地' };
           break;
         }
-        const hasUnit = p.grave.some((cid) => CARDS[cid] && CARDS[cid].type === 'unit');
+        // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象
+        const hasUnit = p.grave.some((entry) => {
+          const cid = cidOf(entry);
+          return CARDS[cid] && CARDS[cid].type === 'unit';
+        });
         if (hasUnit) {
           this._pause = { kind: 'graveUnitPick', reason: '奇迹与魔法：从己方阵亡区选择 1 张单位加入手牌' };
           break;
@@ -116,18 +121,24 @@ module.exports = function (pid, source, e, ctx, t) {
       if (p.hand.length) {
         const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
-        this.toGrave(pid, card.cid);
+        // 手牌进墓地保留格挡标记
+        this.toGrave(pid, card.cid, null, card.block);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
       }
       const idxs = [];
-      p.grave.forEach((cid, idx) => { if (CARDS[cid] && CARDS[cid].type === 'unit') idxs.push(idx); });
+      p.grave.forEach((entry, idx) => {
+        const cid = cidOf(entry);
+        if (CARDS[cid] && CARDS[cid].type === 'unit') idxs.push(idx);
+      });
       if (!idxs.length) {
         this.log('己方墓地没有单位牌，奇迹与魔法后半跳过。');
         break;
       }
       const at = idxs[this.rng.int(idxs.length)];
-      const cid = p.grave.splice(at, 1)[0];
-      p.hand.push({ cid, uses: 0 });
+      // 墓地对象回手保留格挡标记
+      const raw = p.grave.splice(at, 1)[0];
+      const cid = cidOf(raw);
+      p.hand.push(handEntry(cid, raw && raw.block));
       const d = CARDS[cid];
       this.addPermRule(pid, { mode: 'levelEq', level: d.level, atk: 10, hp: 10 });
       this.log(`${p.name} 从墓地选择 ${d.name} 加入手牌；己方等级 ${d.level} 的单位永久 +10/+10（奇迹与魔法）。`);

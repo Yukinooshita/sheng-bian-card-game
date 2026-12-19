@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, zoneEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -59,7 +59,8 @@ module.exports = function (pid, source, e, ctx, t) {
         while (p.hand.length > (e.value || 2)) {
           const i = this.rng.int(p.hand.length);
           const card = p.hand.splice(i, 1)[0];
-          this.toGrave(q, card.cid);
+          // 手牌进阵亡区保留格挡标记
+          this.toGrave(q, card.cid, null, card.block);
           this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
         }
       });
@@ -79,7 +80,8 @@ module.exports = function (pid, source, e, ctx, t) {
         if (!p.hand.length) break;
         const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
-        this.toGrave(pid, card.cid);
+        // 手牌进阵亡区保留格挡标记
+        this.toGrave(pid, card.cid, null, card.block);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
       }
       break;
@@ -91,7 +93,9 @@ module.exports = function (pid, source, e, ctx, t) {
       for (let i = p.hand.length - 1; i >= 0; i--) {
         const d = CARDS[p.hand[i].cid];
         if (d && d.type === 'command') {
-          p.discard.push(p.hand.splice(i, 1)[0].cid);
+          const card = p.hand.splice(i, 1)[0];
+          // 指令手牌进弃牌区保留格挡标记
+          p.discard.push(zoneEntry(card.cid, card.block));
           n += 1;
         }
       }
