@@ -45,7 +45,7 @@
 | `engine/cards_extra.js` | 19 套扩展卡组的**卡面数据**（卡名/等级/攻血/耐久/文字/静态关键词），数据里保留 `wip: true`，加载时由 `readyDecks` 统一去掉 | 改卡面数据；不要在这里写机制 |
 | `engine/wiring/*.js` | 每套卡组一个**机制接线文件**：按卡 id 写 effects/aura/kw/target/maxUses（纯数据） | 给某张卡接机制 |
 | `engine/effects_extra.js` | 合并 19 个接线文件；`readyDecks` 列出已接线的卡组（现在 19 套全部在列），`deckParts` 给界面显示机制清单 | 把某套从“实验”转正或加机制标签 |
-| `engine/engine.js` | 装配层：`Game` 构造函数 + 把 `game/*` 装到原型上（约 84 行，不要往里写规则） | 改对局的内存结构 |
+| `engine/engine.js` | 装配层：`Game` 构造函数 + 把 `game/*` 装到原型上（87 行，不要往里写规则） | 改对局的内存结构 |
 | `engine/rng.js` | 可复现随机源：洗牌、先手、随机目标都走它；种子与随机状态进快照 | 加随机逻辑时（不要用 `Math.random`） |
 | `engine/record.js` | 按记录重放：种子 + 卡组 + 动作序列 → 同一状态 | 改记录格式或 `action()` 时 |
 | `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `picks` 多步选择 / `recalc` 光环重算 / `view` 视角 | 加/改机制、修判定 bug |
@@ -56,7 +56,7 @@
 | `public/sw.js` `manifest.webmanifest` | Service Worker 离线缓存（联网取最新、断网回退缓存）与添加到主屏幕 | 改离线缓存策略 |
 | `.github/workflows/pages.yml` | push main 时把 `public/` 与 `engine/` 组装到 `_site/` 发布 GitHub Pages（不打包、不生成代码；静态页自动走公共中继联机，连不上中继退回离线单机） | 改静态部署 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
-| `test/rules_new.js` + `test/rules_new/part*.js` | 623 条新卡组/新机制断言（入口 + part1~6b 分段模块） | 新机制改动必须同步补 |
+| `test/rules_new.js` + `test/rules_new/part*.js` | 824 条新卡组/新机制断言（入口 + part1~part9 分段模块） | 新机制改动必须同步补 |
 | `test/mechanics.js` + `test/mechanics/batch*.js` | 216 条卡组机制断言（入口 + 四批模块，覆盖 27 套卡组） | 改 `effects_extra.js` 或 `engine/wiring/*` 必须同步补 |
 | `test/harness.js` | 规则/机制断言公共夹具：计数、默认对局、摆单位、塞手牌 | 改 `fresh/put/giveHand` 约定时 |
 | `test/arch.js` | 架构守卫：op 全部有实现、文件/模块行数上限（含前端与测试拆分模块）、`engine/` 里没有 `Math.random` | 改引擎、卡池或拆分模块时必须绿 |
@@ -93,7 +93,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe tools\check.js                      # 工程自检（编码 / 语法 / 引用 / 密钥）
 .\runtime\node.exe test\arch.js                        # 架构守卫（op / 行数上限 / 随机源）
 .\runtime\node.exe test\rules.js                       # 41 条基础断言
-.\runtime\node.exe test\rules_new.js                   # 623 条新机制断言
+.\runtime\node.exe test\rules_new.js                   # 824 条新机制断言
 .\runtime\node.exe test\mechanics.js                   # 216 条卡组机制断言
 .\runtime\node.exe test\fixes.js                       # 70 条修复断言
 .\runtime\node.exe test\commands_smoke.js              # 87 张指令逐张冒烟

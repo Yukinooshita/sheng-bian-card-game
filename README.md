@@ -24,7 +24,7 @@
 
 ![单机](docs/screenshots/solo.webp)
 
-- **引擎按职责拆开**：`engine.js` 只做装配（84 行），规则在 `engine/game/*`（14 个模块），144 个效果 op 在 `engine/ops/*`（13 个模块），19 套卡组的接线在 `engine/wiring/*`（一套一个文件）；`test/arch.js` 守着"op 都有实现、单文件不超 400 行、接线表不被合并回巨型对象"
+- **引擎按职责拆开**：`engine.js` 只做装配（87 行），规则在 `engine/game/*`（14 个模块），147 个效果 op 在 `engine/ops/*`（14 个模块），19 套卡组的接线在 `engine/wiring/*`（一套一个文件）；`test/arch.js` 守着"op 都有实现、单文件不超 400 行、接线表不被合并回巨型对象"
 - **弃牌看得见**：需要弃牌时手牌上方滑出选择条，选中的牌弹一下、确认后飞进弃牌区，右侧「弃」的数字同时亮起；右上角写明这次是谁的效果、要弃几张
 - **顺手一点的界面**：大厅卡组可搜索，每套能先「看卡表」不选也能看；牌桌的战报能收起、右上角随时「返回大厅」，选中能直出的单位（Ⅰ 级 / 不占槽 / 非唯一最高）都会多一个「放到空槽」按钮，手牌里的累积加成（+20/+20 这类）直接标在卡角上；需要选目标的指令会高亮所有可选单位（包括"任意一方单位"的卡）
 - **每局都能重演**：对局自带一个种子，同一个种子 + 同一串出牌顺序，走出来的局面和指纹一定一样；`game.record()` 只存「种子 + 卡组 + 动作」（一局几 KB），`replay()` 能从头重跑到最后一步，报 bug 时贴种子就能精确复现
@@ -200,7 +200,7 @@ node server.js 8080      # 或 npm start
 │                        local / net / lobby / table / table-devices / panels / mid / actions / overlays
 ├─ test/
 │  ├─ rules.js           基础规则 41 条断言
-│  ├─ rules_new.js       新卡组/新机制断言入口（rules_new/part1~6b）
+│  ├─ rules_new.js       新卡组/新机制断言入口（rules_new/part1~part9）
 │  ├─ mechanics.js       27 套卡组机制断言入口（mechanics/batch1~4）
 │  ├─ harness.js         规则/机制断言公共夹具
 │  ├─ arch.js            架构守卫：op 全部有实现、单文件行数上限
@@ -244,7 +244,7 @@ node server.js 8080      # 或 npm start
 | 数据 | `engine/cards.js`、`cards_extra.js` | 卡面（名称/等级/攻血/关键词文案）、卡组构成 | 任何 if / 结算逻辑 |
 | 数值 | `engine/config.js` | 生命、行动点、槽位、抽牌数、耐久、升变配方 | 某张卡的例外 |
 | 接线 | `engine/effects_extra.js` + `engine/wiring/*`（19 个卡组一个文件） | 把卡面翻译成 op 列表：`{op:'damage', value:20, target:'chosen'}` | 结算实现 |
-| 装配 | `engine/engine.js`（84 行） | `Game` 构造函数 + 把 `game/*` 装到原型上 | 具体规则 |
+| 装配 | `engine/engine.js`（87 行） | `Game` 构造函数 + 把 `game/*` 装到原型上 | 具体规则 |
 | 决策 | `engine/game/commands.js` | `action()` 入口：轮到谁、够不够费、有没有待选择 | 伤害怎么算 |
 | 状态 | `engine/game/state.js` | `snapshot` / `restore`（出错整局回滚） | 业务判断 |
 | 结算 | `engine/game/{cards,combat,units,device,deploy,turn}.js` | 抽弃牌、伤害与攻击、进场离场、装置、部署升变、回合流转 | 某张卡的组合 |
@@ -330,7 +330,7 @@ node test/arch.js              # 架构守卫：op 都有实现 / 前后端与�
 node test/deterministic.js     # 16 条：同种子同指纹、失败回滚不消耗随机数
 node test/replay.js            # 24 条：整局重放、悔棋前缀、篡改检测、新 pending 动作
 node test/rules.js             # 41 条基础规则
-node test/rules_new.js         # 623 条新机制
+node test/rules_new.js         # 824 条新机制
 node test/mechanics.js         # 216 条卡组机制（四批）
 node test/fixes.js             # 70 条修复断言（含：指令失败不扣行动点）
 node test/commands_smoke.js    # 87 张指令卡逐张使用不报错
@@ -347,7 +347,7 @@ Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cd
 
 CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo / local / relay（`.github/workflows/test.yml`）。
 
-当前状态：`125 项架构检查 + 16 + 24 + 41 + 623 + 216 + 70 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 100 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
+当前状态：`128 项架构检查 + 16 + 24 + 41 + 824 + 216 + 70 条断言通过`、`87 张指令逐张使用无异常`、`27 套卡组 40 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 27 套卡组（全部正式），269 张卡。
 
 ---
 

@@ -3,7 +3,7 @@
 > 定位：BRT 的基础概念、游戏规则、术语与通用细则的唯一来源；不记录具体卡牌的效果断言。
 > 同级文档：[BRT效果描述语法.md](BRT效果描述语法.md)（通用措辞解读）· [BRT卡牌效果特判.md](BRT卡牌效果特判.md)（单卡 / 场景特判）。
 > 解读优先级：特判 > 语法 > 本文件。
-> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿；已对照现行规则与引擎校正。
+> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿、2026-12-19 孤独摇滚确认稿；已对照现行规则与引擎校正。
 > 说明：文末附录是原型实现说明（非规则），改代码时参考。
 
 ---
@@ -83,7 +83,7 @@
 18. **返回**：若是场上单位，加入手牌；若是手牌，加入卡组底。
 19. **迅速**：可在部署同回合攻击敌方单位（不能攻击玩家）。
 20. **闪击**：可在部署同回合攻击敌方单位与玩家（与迅速的唯一区别是能攻击玩家）。
-21. **装置**：用于单位。无法升变，不占用部署槽，无法攻击，不替代玩家承受攻击，耐久耗尽阵亡；装置算场上单位。
+21. **装置**：带有「装置」关键词的单位。装置区是场上用于放置不占用部署槽的单位的区域；装置在场上，算场上单位。装置无法升变，不占用部署槽，无法攻击，不替代玩家承受攻击，耐久耗尽阵亡。卡面未特别限定的「单位」「场上单位」「己方场上单位」等范围、条件、计数与目标判定均包括装置。
 22. **群攻**：对敌方每个单位造成等于本单位攻击力的伤害。
 23. **战吼**：部署及回合开始后。
 24. **放逐**：除外，回合开始时召回。
@@ -131,8 +131,8 @@
 | 关键词 / 规则 | 现状 | 位置 / 备注 |
 | --- | --- | --- |
 | 装备（第 3 条） | 已实现：带 `kw.equip` 的单位可装备到符合条件的宿主（默认己方场上单位；`equipAnySide` 可含敌方与装置，排除自己；被眩晕时不可装备），不消耗行动点；装备条目记录主人 `owner` 与格挡标记 `block`，离场按主人进弃牌区；仅带 `inheritEquipOnUpgrade` 的材料升变时装备由新单位继承 | `engine/game/deploy.js` 的 `doEquip` / `doUpgrade`；`engine/game/recalc.js` |
-| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost` |
-| 压制 / 遏制 | 均已实现（状态层数、2 层封顶、每层单独计时）；遏制暂无卡 / 效果负责施加 | `engine/game/status.js` 的 `addSuppress` / `addPressure` |
+| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久。装置区在场：`fieldUnits()`（部署槽 + 装置）驱动 `cond` 条件、光环重算、唯一判定、`suppressChosen` / `suppressAllHighest`、`directDeployIfSole` 与隐匿 `targetable`；但 `resolveTargets` 的 `allEnemyUnits` / `allAllies` / `allUnits` 仍只取部署槽，指令要选装置需卡面 `deviceTargets: true`（武装色、阴暗地爬行；见闻色选己方装置），其余 `target:'unit'` 的 8 张指令不能选装置 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost`；`engine/game/core.js` 的 `fieldUnits`；`engine/game/effects.js` 的 `resolveTargets`；`engine/game/commands.js` 的 `resolveCommandTarget` |
+| 压制 / 遏制 | 均已实现（状态层数、2 层封顶、每层单独计时）；「完全压制」= 施加 2 层压制；遏制暂无卡 / 效果负责施加 | `engine/game/status.js` 的 `addSuppress` / `addPressure` |
 | 放逐（第 24 条） | 已实现为「除外 + 返回队列」：`exileUnit` 可带 `returnTurn`，到点回场；不是统一关键词 | `engine/game/units.js` 的 `exileUnit`；`engine/ops/board.js` 的 `exileReturn`；`engine/game/turn.js` 的返回队列 |
 | 战吼（第 23 条） | 未做成独立关键词：卡面写「战吼」的牌按各卡接线（如 `onDeploy`）处理，未实现通用的「回合开始后」再触发 | `engine/wiring/*` |
 | 召回（第 17 条） | 部分实现：`op:'recall'` 从墓地 / 弃牌区回手牌；「如果可能，将其部署」未实现 | `engine/ops/zones.js` 的 `recall` |
@@ -151,7 +151,7 @@
 | --- | --- | --- |
 | 第 2 页 | 魔法少女小圆 · 圆环 | 阵亡改道、永久成长、进入阵亡区 / 弃牌区 / 升变时触发、修复否则、立即攻击、清场抽牌 |
 | 第 3 页 | 海贼王 · 霸者 | 装备与超新星继承、超新星 1 费直跃 Ⅳ、固有主动技、皇副动态光环、四皇双向眩晕与敌方指令免疫、格挡 |
-| 第 4 页 | 孤独摇滚 · 下北泽 | 唯一单位加成、压制、攻击后自晕、0 消耗指令、完全压制与视为唯一、下回合额外行动点 |
+| 第 4 页 | 孤独摇滚 · 下北泽 | 唯一单位加成（装置计入、忽略其它隐匿）、选择压制（双方含装置）、闪击后自晕、0 消耗指令、完全压制与视为唯一、下回合额外行动点 |
 | 第 6 页 | 结城友奈 · 勇者部 | 等级光环、唯一最高等级、可攻击 2 次 + 下回合欠 1 点行动点、除外后返回 |
 | 第 8 页 | 学院孤岛 · 学园生活部 | 相邻光环、按相邻数量叠加、每回合第 2 张指令减费、衍生物「慈」 |
 
@@ -169,7 +169,7 @@
 | 皇副（海贼 Ⅳ） | 旧版 65/65、按等级不同给自己 +5/+5 | 已重做：60/60；动态光环，己方场上除自己外每有 1 张当前等级 ≥Ⅲ 的单位（含装置），己方场上全体单位（含装置）各 +15/+15 |
 | 四皇（海贼 Ⅴ） | 旧版只眩晕敌方 ≤Ⅱ 1 回合；免疫只挡选目标 | 已重做：部署时眩晕双方场上所有当前等级 ≤Ⅱ 的单位（含装置）2 回合；在场时免疫敌方指令全部效果（可被选中但跳过，不拒绝指令） |
 | 见闻色 / 武装色 / 霸王色（海贼指令） | 旧版缺格挡、随机放牌库底、多抽 / 修复 / 需 Ⅳ 级与只花 1 费等 | 已按 2026-12-19 重做；见闻色含新关键词「格挡」与查看选牌放牌库底；武装色 +50%/+50% + 耐久 +1 + 抽 1；霸王色 3 费、己方场上存在 Ⅴ 时 -1 |
-| 下北泽的暑假（下北泽） | 原稿提及额外部署槽 | 已做完全压制、全员视为唯一、下回合 +2 行动点；额外部署槽未做（当前卡面不再写该条） |
+| 下北泽的暑假（下北泽） | 旧稿：仅压制双方各自最高等级、下回合额外行动点比现在少 1 点、未写视为唯一；原稿已补「所有单位视为唯一单位，直到下回合结束」 | 已按 2026-12-19 确认稿重做：完全压制双方整体当前等级最高的所有单位（含装置与并列全部；跳过不可压制与不受敌方指令影响者）2 层；所有单位视为唯一单位直到下回合结束；施放者下回合开始额外 +3 行动点（可叠加）；额外部署槽不再采用 |
 | 勇者部（友奈） | 原稿含免费部署，需要额外选牌 UI | 当前卡面为：1 个己方单位立即可以再攻击 1 次，抽 1 张牌；免费部署未做 |
 | 犬吠埼树（友奈） | 原稿小注「无法解除被压制单位的压制」语义不明 | 仅实现「自身无法被压制」；小注未做 |
 
@@ -181,11 +181,12 @@
 | 装备（单位） | `kw: { equip: true, equipMinLevel: 2 }`；`engine/game/deploy.js` 的 `doEquip`（不消耗行动点，不占部署槽；目标按卡面；`equipAnySide` 可含敌方与装置；离场装备回主人弃牌区；仅 `inheritEquipOnUpgrade` 单位升变时继承） |
 | 装置装备 | `kw.attach`；`engine/game/deploy.js` 的 `doAttach`，消耗 `config.equipCost`（默认 1）点行动点 |
 | 可攻击 2 次 | `kw: { double: true }`，每回合 `attacksLeft` 从 2 开始 |
-| 唯一单位 | 效果里加 `cond: { sole: true }`，或光环 `selfIfSole` |
+| 唯一单位 | 效果里加 `cond: { sole: true }`，或光环 `selfIfSole`；判定含己方装置、忽略其它带隐匿的己方单位（见 `BRT效果描述语法.md` 三·7）；`soleAll` 期间全场都视为唯一 |
 | 压制 | `{ op: 'suppress', value: 1 }`；攻击消耗 +1 / 层，2 层不能攻击；到释放者另一方的回合结束解除，每层单独计时 |
 | 眩晕多回合 | `{ op: 'stun', value: 2 }` / `stunEnemyAtMost` / `stunAllAtMost` / `stunEnemyAll`；记 `stunUntil` |
 | 格挡 | 关键词 `block`；伤害结算入口消耗一次；跟牌跨区域保留（区域条目携带 `block: true`），离场后恢复；`view.js` 按可用状态暴露 `kw.block` | `engine/game/combat.js`、`engine/game/cards.js`、`engine/ops/onepiece.js` |
 | 海贼王专用 op | `grantBlock`、`inspectEnemyHandBottom`、`stunAllAtMost`；`specialUpgrade` 动作与 `inheritEquipOnUpgrade` | `engine/ops/onepiece.js`、`engine/ops/board.js`、`engine/game/deploy.js` |
+| 孤独摇滚专用 op | `suppressChosen`（双方单位与装置、血量追问、可跳过可重复）、`suppressAllHighest`（双方整体最高等级各 2 层）、`freeLevel2`（施放方 Ⅱ 级部署与攻击免费）、`nextTurnAp`（下回合额外行动点，可叠加）、`soleAll`（全场视为唯一直到下回合结束）；关键词开关 `directDeployIfSole`；卡面顶层字段 `flashSelfStun`（部署当回合的普通攻击结算后眩晕自身，不是 `kw`） | `engine/ops/summon.js`、`engine/game/cards.js` 的 `needSuppressPick` / `suppressTargets`、`engine/game/deploy.js`、`engine/game/core.js` 的 `isSoleOnField`、`engine/game/combat.js` 的 `doAttack` |
 | 进阵亡区 / 进弃牌区触发 | `effects.onGrave` / `effects.onDiscard`，由进入对应区域的流程自动触发 |
 | 除外后返回 | `{ op: 'exileReturn' }`（或 `exileUnit` 带 `returnTurn`）；记在 `game.returns`，主人下个回合开始回第一个空槽 |
 | 衍生物 | `{ op: 'addToken', cid: 't_gak_ci' }`，直接进手牌，不进牌库 |
