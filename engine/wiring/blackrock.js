@@ -16,7 +16,7 @@ module.exports = {
   },
   // 黑金锯手：部署时遏制 1 张敌方单位，没有则敌方弃 1
   x_blackrock_2: {
-    effects: { onDeploy: [{ op: 'suppressOrDiscardFoe', value: 1 }] }
+    effects: { onDeploy: [{ op: 'pressureOrDiscardFoe', value: 1 }] }
   },
   // 死亡主宰：在手牌时，敌方每弃 1 张 +20/+20（直到自己回合结束）；弃掉时抽 2
   x_blackrock_3: {
@@ -41,8 +41,9 @@ module.exports = {
   // 忘却：遏制 1 张单位，敌方弃 2 张
   x_blackrock_c1: {
     target: 'unit',
+    deviceTargets: true,
     effects: [
-      { op: 'suppress', value: 1, target: 'chosen' },
+      { op: 'pressure', value: 1, target: 'chosen' },
       { op: 'discardOpponent', value: 2 }
     ]
   },
@@ -54,7 +55,7 @@ module.exports = {
   // 暴走：完全遏制双方等级最低的单位，把狂岩射手或由宇加入手牌
   x_blackrock_c3: {
     effects: [
-      { op: 'suppressAllLowest' },
+      { op: 'pressureAllLowest' },
       { op: 'addOneOf', cids: ['x_blackrock_6', 'x_blackrock_7'] }
     ]
   },

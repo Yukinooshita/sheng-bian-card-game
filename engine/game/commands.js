@@ -107,31 +107,6 @@ module.exports = {
   },
 
 
-  /* 玩家选择要压制的场上单位（虹夏，双方场上单位与装置均可）；skip 为 true 时跳过本次选择 */
-  doSuppressPick(pid, a) {
-    const p = this.me(pid);
-    const item = (p.pending || []).find((x) => x.kind === 'suppress');
-    if (!item) fail('现在没有要选择的压制目标');
-    if (a.skip === true) {
-      p.pending = p.pending.filter((x) => x !== item);
-      this.log(`${p.name} 跳过了压制选择。`);
-      return { ok: true };
-    }
-    const u = this.unitOnField(a.uid);
-    if (!u) fail('需要选择一个场上单位');
-    if (u.kw && u.kw.unsuppressible) fail(`${u.name} 不可被压制`);
-    if (!this.targetable(pid, u)) fail(`【${u.name}】处于隐匿状态，无法选择`);
-    p.pending = p.pending.filter((x) => x !== item);
-    const src = item.sourceUid ? this.unitOnField(item.sourceUid) : null;
-    const selfHp = src ? src.hp : item.selfHp;
-    const lower = this.applySuppressPick(pid, u, selfHp);
-    if (item.followUp && lower) {
-      this.pushSuppressPending(pid, item.sourceUid, selfHp, false, '其血量比虹夏低：再选择要压制的单位');
-    }
-    return { ok: true };
-  },
-
-
   doMulligan(pid, a) {
     if (this.phase !== 'mulligan') return { ok: false, error: '现在不能换牌' };
     const p = this.me(pid);

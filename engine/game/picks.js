@@ -12,6 +12,43 @@ const { fail, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
+  /* 玩家选择要压制 / 遏制的场上单位：
+   * status === 'pressure'（黑金锯手）：只能选敌方单位与装置，不能跳过；
+   * 其它为虹夏压制：双方场上单位与装置均可，skip 为 true 时跳过本次选择 */
+  doSuppressPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'suppress');
+    if (!item) fail('现在没有要选择的压制目标');
+    if (item.status === 'pressure') {
+      if (a.skip === true) fail('这个效果不能跳过');
+      const one = this.unitOnField(a.uid);
+      if (!one || one.owner === pid) fail('需要选择一个敌方单位');
+      if (!this.targetable(pid, one)) fail(`【${one.name}】处于隐匿状态，无法选择`);
+      p.pending = p.pending.filter((x) => x !== item);
+      this.addPressure(one, item.value || 1, pid);
+      this.log(`${one.name} 被遏制 ${one.pressure} 层。`);
+      return { ok: true };
+    }
+    if (a.skip === true) {
+      p.pending = p.pending.filter((x) => x !== item);
+      this.log(`${p.name} 跳过了压制选择。`);
+      return { ok: true };
+    }
+    const u = this.unitOnField(a.uid);
+    if (!u) fail('需要选择一个场上单位');
+    if (u.kw && u.kw.unsuppressible) fail(`${u.name} 不可被压制`);
+    if (!this.targetable(pid, u)) fail(`【${u.name}】处于隐匿状态，无法选择`);
+    p.pending = p.pending.filter((x) => x !== item);
+    const src = item.sourceUid ? this.unitOnField(item.sourceUid) : null;
+    const selfHp = src ? src.hp : item.selfHp;
+    const lower = this.applySuppressPick(pid, u, selfHp);
+    if (item.followUp && lower) {
+      this.pushSuppressPending(pid, item.sourceUid, selfHp, false, '其血量比虹夏低：再选择要压制的单位');
+    }
+    return { ok: true };
+  },
+
+
   /* 沙耶香：选择修复任意场上单位，或跳过（生命 +1） */
   doRepairPick(pid, a) {
     const p = this.me(pid);

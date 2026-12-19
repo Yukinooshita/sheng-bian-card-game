@@ -40,17 +40,18 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 完全遏制（压制 2 层）双方场上等级最低的单位（暴走）
-    case 'suppressAllLowest': {
+    // 完全遏制（2 层遏制）双方场上等级最低的单位（暴走）：双方含装置取全局最低，跳过敌方指令免疫
+    case 'pressureAllLowest': {
+      const all = [];
       ['P1', 'P2'].forEach((q) => {
-        const list = this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx);
-        if (!list.length) return;
-        const minLv = Math.min(...list.map((u) => u.level));
-        list.filter((u) => u.level === minLv).forEach((u) => {
-          if (u.kw && u.kw.unsuppressible) return;
-          this.addSuppress(u, 2, pid);
-          this.log(`${u.name} 被完全遏制。`);
-        });
+        this.fieldUnits(q).forEach((u) => { if (u && !u.dead) all.push(u); });
+      });
+      if (!all.length) break;
+      const minLv = Math.min(...all.map((u) => u.level));
+      all.filter((u) => u.level === minLv).forEach((u) => {
+        if (!this.filterCommandTargets(pid, [u], ctx).length) return;
+        this.addPressure(u, 2, pid);
+        this.log(`${u.name} 被完全遏制。`);
       });
       break;
     }
@@ -98,17 +99,31 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${target.name} 被修复${n ? '，并继承 ' + n + ' 张装备' : ''}。`);
       break;
     }
-    // 遏制 1 张敌方单位，若没有则敌方弃 1 张（黑金锯手）
-    case 'suppressOrDiscardFoe': {
-      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.unsuppressible)), ctx);
+    // 遏制：对目标逐个施加遏制（不检查不可压制；不可压制只免疫压制）
+    case 'pressure': {
+      t.units.forEach((u) => {
+        if (!u || u.dead) return;
+        this.addPressure(u, e.value || 1, pid);
+        this.log(`${u.name} 被遏制 ${u.pressure} 层。`);
+      });
+      break;
+    }
+    // 遏制 1 张敌方单位（含装置），若没有则敌方弃 1 张（黑金锯手）
+    case 'pressureOrDiscardFoe': {
+      const other = otherOf(pid);
+      const list = this.fieldUnits(other).filter((u) => u && !u.dead && this.targetable(pid, u));
       if (!list.length) {
         this.log('敌方没有可遏制的单位，改为弃牌。');
-        this.discardRandom(otherOf(pid), e.value || 1);
+        this.discardRandom(other, e.value || 1);
         break;
       }
-      const one = list[this.rng.int(list.length)];
-      this.addSuppress(one, 1, pid);
-      this.log(`${one.name} 被遏制 ${one.suppress} 层。`);
+      if (this.isHuman(pid) && list.length > 1) {
+        this.pushPending(pid, { kind: 'suppress', status: 'pressure', value: e.value || 1, reason: '黑金锯手：选择要遏制的敌方单位' });
+        break;
+      }
+      const one = this.isHuman(pid) ? list[0] : list[this.rng.int(list.length)];
+      this.addPressure(one, e.value || 1, pid);
+      this.log(`${one.name} 被遏制 ${one.pressure} 层。`);
       break;
     }
     // 对己方随机单位造成伤害，若没有单位则失去 1 点生命（御灶神）

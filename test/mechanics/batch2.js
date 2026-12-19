@@ -21,19 +21,75 @@ module.exports = function run(t) {
     ok(g.me('P2').hand.length === 1, '对手应弃 1 张，实际 ' + g.me('P2').hand.length);
   }
 
-  console.log('— 黑岩：黑金锯手遏制 / 没有目标就弃牌 —');
+  console.log('— 黑岩：黑金锯手遏制（含装置 / 不可压制 / 四皇 / pending / 升变消耗）—');
   {
-    const g = fresh();
-    const foe = put(g, 'P2', 'u_yan_1', 0);
-    const saw = put(g, 'P1', 'x_blackrock_2', 0);
-    g.fire(saw, 'onDeploy', {});
-    ok(foe.suppress === 1, '有敌方单位时应被遏制 1 层，实际 ' + foe.suppress);
-
-    const g2 = fresh();
-    const saw2 = put(g2, 'P1', 'x_blackrock_2', 0);
-    g2.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }];
+    const g = fresh(); const foe = put(g, 'P2', 'u_yan_1', 0);
+    g.fire(put(g, 'P1', 'x_blackrock_2', 0), 'onDeploy', {});
+    ok(foe.pressure === 1 && foe.suppress === 0, '有敌方单位时应被遏制 1 层（不是压制），实际 ' + foe.pressure + '/' + foe.suppress);
+    const gDev = fresh(); const dev = gDev.makeUnit('x_noesis_6', 'P2'); gDev.me('P2').devices.push(dev); gDev.recalcAll();
+    gDev.fire(put(gDev, 'P1', 'x_blackrock_2', 0), 'onDeploy', {});
+    ok(dev.pressure === 1, '敌方装置应可被遏制，实际 ' + dev.pressure);
+    const gUn = fresh(); const uns = put(gUn, 'P2', 'u_yan_1', 0); uns.kw.unsuppressible = true;
+    gUn.fire(put(gUn, 'P1', 'x_blackrock_2', 0), 'onDeploy', {});
+    ok(uns.pressure === 1 && uns.suppress === 0, '不可压制单位仍应被遏制，实际 ' + uns.pressure);
+    const gOp = fresh(); const emperor = put(gOp, 'P2', 'u_op_5', 0);
+    gOp.fire(put(gOp, 'P1', 'x_blackrock_2', 0), 'onDeploy', {});
+    ok(emperor.pressure === 1, '单位效果应照常遏制敌方四皇，实际 ' + emperor.pressure);
+    const g2 = fresh(); const saw2 = put(g2, 'P1', 'x_blackrock_2', 0); g2.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }];
     g2.fire(saw2, 'onDeploy', {});
     ok(g2.me('P2').hand.length === 0, '没有目标时应改为敌方弃 1 张');
+    const g3 = fresh(); const mat = put(g3, 'P1', 'u_yan_1', 0); const h3 = giveHand(g3, 'P1', 'u_yan_4');
+    g3.addPressure(mat, 1, 'P2'); g3.me('P1').ap = 5;
+    const up1 = g3.action('P1', { type: 'upgrade', hand: h3, slot: 0, materials: [mat.uid] });
+    ok(up1.ok && g3.me('P1').ap === 4, '1 层遏制应让升变多花 1 点行动点，实际 ' + g3.me('P1').ap + ' ' + (up1.error || ''));
+    const g4 = fresh(); const mat4 = put(g4, 'P1', 'u_yan_1', 0); const h4 = giveHand(g4, 'P1', 'u_yan_4');
+    g4.addPressure(mat4, 2, 'P2'); g4.me('P1').ap = 5;
+    const up2 = g4.action('P1', { type: 'upgrade', hand: h4, slot: 0, materials: [mat4.uid] });
+    ok(!up2.ok && /遏制 2 层/.test(up2.error || '') && g4.me('P1').ap === 5, '2 层遏制应无法升变且不扣行动点');
+    const gi = fresh({ interactive: true }); put(gi, 'P2', 'u_yan_1', 0); const fb = put(gi, 'P2', 'u_op_5', 1);
+    const matI = put(gi, 'P1', 'u_yan_1', 0); const own = put(gi, 'P1', 'x_blackrock_1', 1);
+    const hi = giveHand(gi, 'P1', 'x_blackrock_2'); gi.me('P1').ap = 9;
+    const dr = gi.action('P1', { type: 'upgrade', hand: hi, materials: [matI.uid] });
+    ok(dr.ok, '黑金锯手应能升变部署：' + (dr.error || ''));
+    const pend = gi.me('P1').pending[0];
+    ok(pend && pend.kind === 'suppress' && pend.status === 'pressure', '多个敌方单位时应挂起压力选择 pending');
+    ok(!gi.action('P1', { type: 'suppressPick', skip: true }).ok, '遏制选择不能跳过');
+    ok(!gi.action('P1', { type: 'suppressPick', uid: own.uid }).ok && gi.me('P1').pending.length === 1, '选己方单位应被拒绝且 pending 保留');
+    const pk = gi.action('P1', { type: 'suppressPick', uid: fb.uid });
+    ok(pk.ok && gi.unitOnField(fb.uid).pressure === 1 && gi.me('P1').pending.length === 0, '选中敌方单位后应施加 1 层遏制');
+    const g1 = fresh({ interactive: true }); const only = put(g1, 'P2', 'u_yan_1', 0);
+    g1.fire(put(g1, 'P1', 'x_blackrock_2', 0), 'onDeploy', {});
+    ok(only.pressure === 1 && g1.me('P1').pending.length === 0, '只有 1 个敌方单位时应自动施加且不挂 pending');
+  }
+  console.log('— 黑岩：忘却施加遏制（含装置 / 不可压制 / 跳过 / 四皇 / 空场）—');
+  {
+    const g = fresh(); const own = put(g, 'P1', 'u_yan_1', 0);
+    g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    const i = giveHand(g, 'P1', 'x_blackrock_c1');
+    const r = g.action('P1', { type: 'command', hand: i, target: { side: 'ally', uid: own.uid } });
+    ok(r.ok, '忘却应可用：' + (r.error || ''));
+    ok(own.pressure === 1 && own.suppress === 0, '目标应被遏制 1 层且无压制，实际 ' + own.pressure + '/' + own.suppress);
+    ok(g.me('P2').hand.length === 1, '敌方应弃 2 张，实际 ' + g.me('P2').hand.length);
+    const g2 = fresh(); const dev = g2.makeUnit('x_noesis_6', 'P2'); g2.me('P2').devices.push(dev); g2.recalcAll();
+    g2.me('P1').hand = [{ cid: 'x_blackrock_c1', uses: 0 }]; g2.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    const r2 = g2.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: dev.uid } });
+    ok(r2.ok && dev.pressure === 1 && dev.suppress === 0 && g2.me('P2').hand.length === 0, '忘却应能遏制敌方装置并令敌方弃 2');
+    const g3 = fresh(); const foe3 = put(g3, 'P2', 'u_yan_1', 0); g3.me('P1').hand = [{ cid: 'x_blackrock_c1', uses: 0 }];
+    g3.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    const r3 = g3.action('P1', { type: 'command', hand: 0, skipTarget: true });
+    ok(r3.ok && foe3.pressure === 0 && g3.me('P2').hand.length === 1, '跳过选目标时应只结算敌方弃 2');
+    const g4 = fresh(); g4.me('P1').hand = [{ cid: 'x_blackrock_c1', uses: 0 }]; g4.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }];
+    ok(g4.action('P1', { type: 'command', hand: 0, skipTarget: true }).ok && g4.me('P2').hand.length === 0, '空场也能跳过打出忘却并令敌方弃光');
+    const g5 = fresh(); const f5 = put(g5, 'P2', 'u_yan_1', 0); f5.kw.unsuppressible = true;
+    g5.me('P1').hand = [{ cid: 'x_blackrock_c1', uses: 0 }]; g5.me('P2').hand = [];
+    ok(g5.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: f5.uid } }).ok && f5.pressure === 1 && f5.suppress === 0, '不可压制单位仍应被遏制');
+    const g6 = fresh(); const emperor = put(g6, 'P2', 'u_op_5', 0); put(g6, 'P1', 'x_blackrock_1', 0);
+    g6.me('P1').hand = [{ cid: 'x_blackrock_c1', uses: 0 }];
+    g6.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g6.me('P1').ap = 2;
+    const r6 = g6.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: emperor.uid } });
+    ok(r6.ok, '忘却应可选中敌方四皇并正常施放：' + (r6.error || ''));
+    ok(emperor.pressure === 0 && g6.me('P2').hand.length === 1 && g6.me('P1').ap === 2, '敌方四皇跳过遏制但仍弃 2，且 0 费不扣行动点');
   }
 
   console.log('— 黑岩：死亡主宰在手牌里累积 +20/+20 —');
@@ -97,20 +153,35 @@ module.exports = function run(t) {
     ok(g.me('P1').hand.length === 2 && g.me('P2').hand.length === 2, '双方都应弃 3 张');
   }
 
-  console.log('— 黑岩：暴走完全遏制最低单位并检索额外卡 —');
+  console.log('— 黑岩：暴走完全遏制全局最低（含装置 / 四皇 / 不可压制 / 空场）—');
   {
-    const g = fresh();
-    const low = put(g, 'P1', 'x_blackrock_1', 0);
-    const foeLow = put(g, 'P2', 'u_yan_1', 0);
-    const big = put(g, 'P2', 'x_blackrock_4', 1);
-    const i = giveHand(g, 'P1', 'x_blackrock_c3');
-    g.me('P1').ap = 9;
+    const g = fresh(); const low = put(g, 'P1', 'x_blackrock_1', 0); const foeLow = put(g, 'P2', 'u_yan_1', 0);
+    const dev = g.makeUnit('x_noesis_6', 'P2'); g.me('P2').devices.push(dev); const big = put(g, 'P2', 'x_blackrock_4', 1);
+    g.recalcAll();
+    const i = giveHand(g, 'P1', 'x_blackrock_c3'); g.me('P1').ap = 9;
     const r = g.action('P1', { type: 'command', hand: i });
-    ok(r.ok, '暴走应当可用');
-    ok(low.suppress === 2, '最低等级单位应被完全遏制（2 层），实际 ' + low.suppress);
-    ok(foeLow.suppress === 2, '敌方最低等级单位也应被完全遏制');
-    ok(big.suppress === 0, '更高等级的单位不应被遏制');
+    ok(r.ok, '暴走应当可用：' + (r.error || ''));
+    ok(low.pressure === 2 && low.suppress === 0, '己方最低等级单位应被完全遏制（2 层遏制无压制），实际 ' + low.pressure + '/' + low.suppress);
+    ok(foeLow.pressure === 2 && dev.pressure === 2, '敌方最低单位与装置也应被完全遏制，实际 ' + foeLow.pressure + '/' + dev.pressure);
+    ok(big.pressure === 0, '更高等级的单位不应被遏制');
     ok(g.me('P1').hand.some((c) => c.cid === 'x_blackrock_6' || c.cid === 'x_blackrock_7'), '应检索到狂岩射手或由宇');
+    const g2 = fresh(); const emperor = put(g2, 'P2', 'u_op_5', 0); emperor.level = 1; const other = put(g2, 'P2', 'u_yan_1', 1);
+    g2.me('P1').hand = [{ cid: 'x_blackrock_c3', uses: 0 }]; g2.me('P1').ap = 9;
+    ok(g2.action('P1', { type: 'command', hand: 0 }).ok, '暴走应可用');
+    ok(emperor.pressure === 0 && other.pressure === 2 && other.suppress === 0, '四皇参与最低判定但跳过施加，并列最低的其它单位仍被完全遏制');
+    ok(g2.me('P1').hand.some((c) => c.cid === 'x_blackrock_6' || c.cid === 'x_blackrock_7'), '四皇被跳过后仍应检索');
+    const g3 = fresh(); const uns = put(g3, 'P1', 'u_yan_1', 0); uns.kw.unsuppressible = true; put(g3, 'P2', 'u_yan_4', 0);
+    g3.me('P1').hand = [{ cid: 'x_blackrock_c3', uses: 0 }]; g3.me('P1').ap = 9;
+    ok(g3.action('P1', { type: 'command', hand: 0 }).ok, '暴走应可用');
+    ok(uns.pressure === 2 && uns.suppress === 0, '不可压制最低单位仍应被完全遏制，实际 ' + uns.pressure);
+    const g4 = fresh(); const onlyEmperor = put(g4, 'P2', 'u_op_5', 0); onlyEmperor.level = 1; put(g4, 'P1', 'x_blackrock_4', 0);
+    g4.me('P1').hand = [{ cid: 'x_blackrock_c3', uses: 0 }]; g4.me('P1').ap = 9;
+    const r4 = g4.action('P1', { type: 'command', hand: 0 });
+    ok(r4.ok && onlyEmperor.pressure === 0, '仅四皇为最低时不施加遏制且指令继续');
+    ok(g4.me('P1').hand.some((c) => c.cid === 'x_blackrock_6' || c.cid === 'x_blackrock_7'), '仅四皇为最低时仍应检索');
+    const g5 = fresh(); g5.me('P1').hand = [{ cid: 'x_blackrock_c3', uses: 0 }]; g5.me('P1').ap = 9;
+    const r5 = g5.action('P1', { type: 'command', hand: 0 });
+    ok(r5.ok && g5.me('P1').hand.some((c) => c.cid === 'x_blackrock_6' || c.cid === 'x_blackrock_7'), '空场跳过遏制后仍应检索');
   }
 
   console.log('— 黑岩：小小鸟把阵亡区单位变成装备并修复 —');
