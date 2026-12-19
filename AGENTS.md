@@ -48,15 +48,15 @@
 | `engine/engine.js` | 装配层：`Game` 构造函数 + 把 `game/*` 装到原型上（约 84 行，不要往里写规则） | 改对局的内存结构 |
 | `engine/rng.js` | 可复现随机源：洗牌、先手、随机目标都走它；种子与随机状态进快照 | 加随机逻辑时（不要用 `Math.random`） |
 | `engine/record.js` | 按记录重放：种子 + 卡组 + 动作序列 → 同一状态 | 改记录格式或 `action()` 时 |
-| `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `picks` 多步选择 / `view` 视角 | 加/改机制、修判定 bug |
-| `engine/ops/*.js` | 144 个效果 op，按主题分 13 个文件；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
+| `engine/game/*.js` | 结算逻辑：`deploy` 部署升变 / `combat` 伤害攻击 / `cards` 抽弃牌 / `units` 进出场 / `turn` 回合 / `commands` 动作入口 / `picks` 多步选择 / `recalc` 光环重算 / `view` 视角 | 加/改机制、修判定 bug |
+| `engine/ops/*.js` | 147 个效果 op，按主题分 14 个文件（含 `onepiece.js`）；一个 op 只在一个 `case` 里 | 卡面效果怎么算 |
 | `server.js` | 零依赖 HTTP + 手写 WebSocket：房间码、座位、观战、断线重连、`/health` | 改联机、房间、同步 |
 | `public/index.html` `style.css` `table.css` `overlay.css` | 页面骨架与样式（基础/牌桌/弹层三段，按此顺序加载） | 改界面样式、排版、提示文案 |
-| `public/app.js` + `public/js/*.js` | 大厅与牌桌前端：`app.js` 是入口（事件绑定、快捷键、启动、离线缓存预热），`public/js/` 按职责拆模块（core / unit-float / engine-loader / mqtt / room(-util) / relay(-ctx/host/guest/solo) / local / net / lobby / table / panels / mid / actions / overlays），共用 `window.SB` 命名空间；`engine-loader.js` 在浏览器里按 require 递归加载 `engine/*.js`；`local.js` 在没有服务器时顶替 WebSocket 跑离线单机；`mqtt.js` + `room.js` + `relay*.js` 在静态页走公共 MQTT 中继（房主浏览器当裁判），中继不可用或 `?local=1` 退回离线单机 | 改界面、交互、提示文案、离线单机、静态页中继联机 |
+| `public/app.js` + `public/js/*.js` | 大厅与牌桌前端：`app.js` 是入口（事件绑定、快捷键、启动、离线缓存预热），`public/js/` 按职责拆模块（core / unit-float / engine-loader / mqtt / room(-util) / relay(-ctx/host/guest/solo) / local / net / lobby / table / table-devices / panels / mid / actions / overlays），共用 `window.SB` 命名空间；`engine-loader.js` 在浏览器里按 require 递归加载 `engine/*.js`；`local.js` 在没有服务器时顶替 WebSocket 跑离线单机；`mqtt.js` + `room.js` + `relay*.js` 在静态页走公共 MQTT 中继（房主浏览器当裁判），中继不可用或 `?local=1` 退回离线单机 | 改界面、交互、提示文案、离线单机、静态页中继联机 |
 | `public/sw.js` `manifest.webmanifest` | Service Worker 离线缓存（联网取最新、断网回退缓存）与添加到主屏幕 | 改离线缓存策略 |
 | `.github/workflows/pages.yml` | push main 时把 `public/` 与 `engine/` 组装到 `_site/` 发布 GitHub Pages（不打包、不生成代码；静态页自动走公共中继联机，连不上中继退回离线单机） | 改静态部署 |
 | `test/rules.js` | 41 条基础规则断言 | 基础规则改动必须同步补 |
-| `test/rules_new.js` + `test/rules_new/part*.js` | 297 条新卡组/新机制断言（入口 + 四个分段模块） | 新机制改动必须同步补 |
+| `test/rules_new.js` + `test/rules_new/part*.js` | 623 条新卡组/新机制断言（入口 + part1~6b 分段模块） | 新机制改动必须同步补 |
 | `test/mechanics.js` + `test/mechanics/batch*.js` | 216 条卡组机制断言（入口 + 四批模块，覆盖 27 套卡组） | 改 `effects_extra.js` 或 `engine/wiring/*` 必须同步补 |
 | `test/harness.js` | 规则/机制断言公共夹具：计数、默认对局、摆单位、塞手牌 | 改 `fresh/put/giveHand` 约定时 |
 | `test/arch.js` | 架构守卫：op 全部有实现、文件/模块行数上限（含前端与测试拆分模块）、`engine/` 里没有 `Math.random` | 改引擎、卡池或拆分模块时必须绿 |
@@ -93,7 +93,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 .\runtime\node.exe tools\check.js                      # 工程自检（编码 / 语法 / 引用 / 密钥）
 .\runtime\node.exe test\arch.js                        # 架构守卫（op / 行数上限 / 随机源）
 .\runtime\node.exe test\rules.js                       # 41 条基础断言
-.\runtime\node.exe test\rules_new.js                   # 297 条新机制断言
+.\runtime\node.exe test\rules_new.js                   # 623 条新机制断言
 .\runtime\node.exe test\mechanics.js                   # 216 条卡组机制断言
 .\runtime\node.exe test\fixes.js                       # 70 条修复断言
 .\runtime\node.exe test\commands_smoke.js              # 87 张指令逐张冒烟
@@ -177,7 +177,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\get-node.ps1
 ## 11. 已知待办（可以主动认领）
 
 1. 调平衡：和真人对打 10 局，记下"哪张卡一出来就赢"，改 `cards.js` 数值（数值变更需人工确认）。
-2. 补剩余关键词（格挡定义、异名、遏制的施加方式），每个约 10~20 行。
+2. 补剩余关键词（异名、遏制的施加方式），每个约 10~20 行。
 3. 卡组编辑器（现在加卡组要改文件）。
 4. 人机 AI 对战（单机目前是"自己打自己"，`test/sim.js` 的机器人逻辑可以直接搬）。
 5. 悔棋 / 回放的前端入口（引擎侧 `game.record()` + `replay()` 已就绪，还差服务端保存记录与界面）。

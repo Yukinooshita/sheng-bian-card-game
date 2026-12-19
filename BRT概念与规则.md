@@ -130,15 +130,18 @@
 
 | 关键词 / 规则 | 现状 | 位置 / 备注 |
 | --- | --- | --- |
-| 装备（第 3 条） | 已实现：带 `kw.equip` 的单位可装备到符合条件的己方单位，不消耗行动点；宿主升变时装备继承，宿主离场装备进弃牌区 | `engine/game/deploy.js` 的 `doEquip` |
-| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/config.js` 的 `equipCost` |
+| 装备（第 3 条） | 已实现：带 `kw.equip` 的单位可装备到符合条件的宿主（默认己方场上单位；`equipAnySide` 可含敌方与装置，排除自己；被眩晕时不可装备），不消耗行动点；装备条目记录主人 `owner` 与格挡标记 `block`，离场按主人进弃牌区；仅带 `inheritEquipOnUpgrade` 的材料升变时装备由新单位继承 | `engine/game/deploy.js` 的 `doEquip` / `doUpgrade`；`engine/game/recalc.js` |
+| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost` |
 | 压制 / 遏制 | 均已实现（状态层数、2 层封顶、每层单独计时）；遏制暂无卡 / 效果负责施加 | `engine/game/status.js` 的 `addSuppress` / `addPressure` |
 | 放逐（第 24 条） | 已实现为「除外 + 返回队列」：`exileUnit` 可带 `returnTurn`，到点回场；不是统一关键词 | `engine/game/units.js` 的 `exileUnit`；`engine/ops/board.js` 的 `exileReturn`；`engine/game/turn.js` 的返回队列 |
 | 战吼（第 23 条） | 未做成独立关键词：卡面写「战吼」的牌按各卡接线（如 `onDeploy`）处理，未实现通用的「回合开始后」再触发 | `engine/wiring/*` |
 | 召回（第 17 条） | 部分实现：`op:'recall'` 从墓地 / 弃牌区回手牌；「如果可能，将其部署」未实现 | `engine/ops/zones.js` 的 `recall` |
 | 后发先至（细则 10） | 已实现（2026-12-18）：嵌套触发同步结算、后触发先结算；批量进入弃牌区按收集顺序逆序结算；没有 `_firing` 抑制 | `engine/game/cards.js` 的 `fireCard`；`engine/game/effects.js` 的 `queueThen`；`engine/ops/summon.js` 的 `clearFieldDraw` |
-| 「部署时 / 部署后」时点（细则 5） | 部分实现：只有 `onDeploy`（部署 / 升变后触发）与 `onAscend`；未区分「部署时 / 部署后」，没有 `onBeforeDeploy` / `onAfterDeploy` | `engine/game/deploy.js` |
+| 「部署时 / 部署后」时点（细则 5） | 部分实现：入场路径（直接部署、升变、特殊升变、除外返回、衍生物生成、免费部署）都会触发 `onDeploy` 与 `afterDeploy`；未区分「部署时 / 部署后」，没有 `onBeforeDeploy` / `onAfterDeploy` | `engine/game/deploy.js`、`engine/game/turn.js`、`engine/ops/*` |
 | 持续 n 回合（细则 7） | 临时加成用 `tempBuffs` 按回合递减；控制状态用 `suppressLayers` / `pressureLayers` / `stunUntil`；没有统一的 `buffs:[{untilTurn}]` 字段 | `engine/game/combat.js` 的 `buffTempOn`；`engine/game/turn.js`；`engine/game/status.js` |
+| 等级 / 攻血阈值与 995 上限 | 已实现：「X级及以上」「等级不小于X」「等级不大于X」「等级更高」「Ⅴ在场」及「攻击力/血量不小于X」按当前等级 / 当前面板；「同等级」「其等级」按印刷基础等级；没有明确上限的数值最高 995；加成未写「永久」默认持续到离场 | `engine/game/recalc.js` 的 `permBonus` / `recalcAll`；`engine/game/effects.js` 的 `checkCond`；`engine/shared.js` 的 `capNum`；`engine/ops/summon.js` 的 `durPlus` |
+| 不受敌方指令影响 | 已实现：仅在场时生效；敌方指令仍可选中该单位并正常施放、扣费、结算，只是跳过它（含非伤害效果）；己方指令与敌方单位 / 非指令效果照常影响 | `engine/game/effects.js` 的 `isCommandImmune` / `filterCommandTargets`；`engine/game/commands.js`；`engine/ops/*` |
+| 格挡 | 已实现：任意来源的一次伤害事件（结算为 0 也消耗）立即被抵消并消耗；不可叠加；玩家生命损失不受影响；跟牌跨区域保留，离场后恢复；光环条件提供（蓝毛）与指令授予（见闻色）共用 `unitHasBlock` | `engine/game/core.js` 的 `unitHasBlock`；`engine/game/combat.js` 的 `damageUnit`；`engine/game/recalc.js`；`engine/ops/onepiece.js` |
 
 ### C. 扩展卡组（原稿第 2、3、4、6、8 页）
 
