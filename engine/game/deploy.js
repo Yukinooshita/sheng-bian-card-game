@@ -118,16 +118,29 @@ module.exports = {
     if (slot < 0) fail('材料位置异常');
     const matNames = mats.map((u) => u.name).join(' + ');
     const inherited = [];
-    mats.forEach((u) => {
-      const idx = p.field.findIndex((x) => x && x.uid === u.uid);
-      if (idx >= 0) {
-        p.field[idx] = null;
-        u.dead = true;
-        u.equip.forEach((e) => inherited.push(e)); // 装备跟着新单位走
-        this.toDiscard(pid, u.cardId, '升变材料');
-        this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
-      }
-    });
+    // 标记升变目标牌：材料效果结算期间它不算可弃手牌，避免随机弃牌选到目标牌本身
+    const prevUpgrading = this._upgradingCard;
+    this._upgradingCard = card;
+    try {
+      mats.forEach((u) => {
+        const idx = p.field.findIndex((x) => x && x.uid === u.uid);
+        if (idx >= 0) {
+          p.field[idx] = null;
+          u.dead = true;
+          // 只有卡面带「升变时，继承装备」描述（inheritEquipOnUpgrade）的材料才把装备交给新单位；
+          // 其余材料的装备逐件退回装备主人的弃牌区并保留格挡标记
+          const mdef = CARDS[u.cardId];
+          if (mdef && mdef.inheritEquipOnUpgrade) (u.equip || []).forEach((e) => inherited.push(e));
+          else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '升变材料装备', e.block));
+          u.equip = [];
+          // 材料卡进弃牌区时保留它的格挡标记
+          this.toDiscard(pid, u.cardId, '升变材料', u.blockGranted);
+          this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
+        }
+      });
+    } finally {
+      this._upgradingCard = prevUpgrading;
+    }
     p.hand.splice(i, 1);
     const unit = this.placeUnit(pid, card, card.cid);
     unit.equip = inherited;
@@ -151,28 +164,44 @@ module.exports = {
   },
 
 
-  /* 装备：把己方场上的“装备型”单位压到另一个符合条件的己方单位下（不消耗行动点） */
+  /* 装备：把己方场上的“装备型”单位压到另一个符合条件的宿主下（不消耗行动点）
+   * 默认只找己方场上单位（LB 黄毛/紫毛）；卡面带 kw.equipAnySide 时可装备给双方场上单位与双方装置（排除自己） */
   doEquip(pid, a) {
     const p = this.me(pid);
     const src = this.owUnit(pid, String(a.uid));
     if (!src) fail('要装备的单位不在己方场上');
     const def = CARDS[src.cardId];
     if (!(def && def.kw && def.kw.equip)) fail(`${src.name} 不能作为装备`);
-    const host = this.owUnit(pid, String(a.host));
-    if (!host) fail('装备目标不在己方场上');
+    const hostUid = String(a.host);
+    let host = null;
+    if (def.kw.equipAnySide) {
+      const all = [];
+      ['P1', 'P2'].forEach((q) => {
+        const pl = this.me(q);
+        pl.field.forEach((u) => { if (u && !u.dead) all.push(u); });
+        pl.devices.forEach((d) => { if (d && !d.dead) all.push(d); });
+      });
+      host = all.find((u) => String(u.uid) === hostUid) || null;
+      if (!host) fail('装备目标不在场上');
+    } else {
+      host = this.owUnit(pid, hostUid);
+      if (!host) fail('装备目标不在己方场上');
+    }
     if (host.uid === src.uid) fail('不能把单位装备到自己身上');
     const minLv = def.kw.equipMinLevel || 2;
+    // 目标等级按宿主的当前等级（被 buff 改过等级时以当前为准）
     if (host.level < minLv) fail(`${host.name} 等级不够（需要 ${minLv} 级及以上）`);
     const slot = p.field.findIndex((u) => u && u.uid === src.uid);
     if (slot < 0) fail('装备单位位置异常');
 
     p.field[slot] = null;
     src.dead = true;
-    // 源单位身上原有的装备随它离场
-    (src.equip || []).forEach((e) => this.toDiscard(pid, e.cid, '装备随主人离场'));
+    // 源单位身上原有的装备随它离场：按装备主人进弃牌区并保留格挡标记
+    (src.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '装备随主人离场', e.block));
     src.equip = [];
     host.equip.push({
       cid: src.cardId, atk: def.atk || 0, hp: def.hp || 0, perm: true,
+      owner: pid, block: !!src.blockGranted,
       defense: (def.kw && def.kw.equipDefense) || 0
     });
     this.recalcAll();
@@ -200,9 +229,13 @@ module.exports = {
     this.payAp(p, this.cfg.equipCost == null ? 1 : this.cfg.equipCost);
     p.devices = p.devices.filter((d) => d !== dev);
     dev.dead = true;
+    // 装置身上可能挂有装备（如 equipAnySide 的新人）：装置作为装备离场时按主人退回弃牌区并保留格挡标记
+    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e.cid, '装备随装置离场', e.block));
+    dev.equip = [];
     const b = def.attachBonus || (def.kw && def.kw.attachBonus) || {};
     host.equip.push({
       cid: dev.cardId, atk: dev.atk || 0, hp: dev.hp || 0,
+      owner: pid, block: !!dev.blockGranted,
       defense: b.defense || 0, counter: b.counter || 0
     });
     this.recalcAll();

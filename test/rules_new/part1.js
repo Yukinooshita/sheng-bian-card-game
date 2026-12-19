@@ -18,13 +18,19 @@ module.exports = function run(t) {
     ok(g.me('P1').field[1] === null, '装备后源单位离开部署槽');
     ok(src.dead === true, '装备后源单位不视为在场');
 
-    // 宿主升变：装备由新单位继承
-    const upIdx = giveHand(g, 'P1', 'u_op_3'); // 王下七武海 Ⅲ 50/50
-    const rUp = g.action('P1', { type: 'upgrade', hand: upIdx, materials: [host.uid] });
-    ok(rUp.ok, '带装备的宿主应能升变：' + (rUp.error || ''));
-    const nw = g.me('P1').field.find((u) => u && u.cardId === 'u_op_3');
-    ok(nw && nw.equip.length === 1 && nw.atk === 65 && nw.hpMax === 65,
-      '升变后新单位应继承装备并 +15/+15，实际 ' + (nw ? nw.atk + '/' + nw.hpMax + '，装备 ' + nw.equip.length : '无'));
+    // 宿主升变：材料不带「升变时，继承装备」描述时，装备不进新单位而是退回弃牌区（新规则）
+    const gU = fresh();
+    const mat = put(gU, 'P1', 'u_mad_2', 0); // 沙耶香 Ⅱ 20/30（普通材料，无继承描述）
+    mat.equip = [{ cid: 'u_op_1', atk: 15, hp: 15, perm: true, owner: 'P1' }];
+    gU.recalcAll();
+    const upIdx = giveHand(gU, 'P1', 'u_op_3'); // 王下七武海 Ⅲ 50/50
+    const rUp = gU.action('P1', { type: 'upgrade', hand: upIdx, materials: [mat.uid] });
+    ok(rUp.ok, '带装备的普通材料应能升变：' + (rUp.error || ''));
+    const nw = gU.me('P1').field.find((u) => u && u.cardId === 'u_op_3');
+    ok(nw && nw.equip.length === 0 && nw.atk === 50 && nw.hpMax === 50,
+      '材料无继承描述时新单位不继承装备（50/50、装备 0 件），实际 ' +
+      (nw ? nw.atk + '/' + nw.hpMax + '，装备 ' + nw.equip.length : '无'));
+    ok(gU.me('P1').discard.indexOf('u_op_1') >= 0, '材料原有装备应进弃牌区');
 
     // 手牌路径不存在：不能从手牌直接装备
     const g2 = fresh();

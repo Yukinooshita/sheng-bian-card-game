@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -43,14 +43,14 @@ module.exports = {
     const idx = p.field.findIndex((x) => x && x.uid === u.uid);
     if (idx < 0) return false;
     p.field[idx] = null;
-    (u.equip || []).forEach((e) => this.toDiscard(u.owner, e.cid, '装备随主人离场'));
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e.cid, '装备随主人离场', e.block));
     u.equip = [];
     u.dead = true;
     if (toDeckTop) {
-      p.deck.push(u.cardId);
+      p.deck.push(zoneEntry(u.cardId, u.blockGranted));
       this.log(`${u.name} 被返回牌库顶。`);
     } else {
-      p.hand.push({ cid: u.cardId, uses: 0 });
+      p.hand.push(handEntry(u.cardId, u.blockGranted));
       this.log(`${u.name} 被返回手牌。`);
     }
     this.fire(u, 'onLeaveField', { toDeckTop: !!toDeckTop });
@@ -82,16 +82,17 @@ module.exports = {
     const idx = p.field.findIndex((x) => x && x.uid === u.uid);
     if (idx < 0) return false;
     p.field[idx] = null;
-    (u.equip || []).forEach((e) => this.toDiscard(u.owner, e.cid, '装备随主人除外'));
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e.cid, '装备随主人除外', e.block));
     u.equip = [];
     u.dead = true;
-    p.exile.push(u.cardId);
+    p.exile.push(zoneEntry(u.cardId, u.blockGranted));
     this.fire(u, 'onExile', {});
     this.fireCard(u.owner, u.cardId, 'onExile');
     this.log(`${u.name} 被除外。`);
     if (opts.returnTurn) {
       this.returns = this.returns || [];
-      this.returns.push({ owner: u.owner, cid: u.cardId, slot: idx, turn: opts.returnTurn });
+      // 返回队列记录格挡标记，下次入场时由 turn.js 赋给新单位的 blockGranted
+      this.returns.push({ owner: u.owner, cid: u.cardId, slot: idx, turn: opts.returnTurn, block: !!u.blockGranted });
     }
     this.notifyOwnExile(u.owner, u);
     this.recalcAll();
@@ -135,6 +136,8 @@ module.exports = {
   // 把一张手牌放上场：处理手牌累积加成、临时部署加成、迅速/闪击条件
   placeUnit(pid, card, cid) {
     const unit = this.makeUnit(cid, pid);
+    // 手牌条目带永久格挡标记时，新上场的单位恢复一层可用格挡（blockUsed 由 makeUnit 初始为 false）
+    if (card && card.block) unit.blockGranted = true;
     if (card.hAtk) { unit.atkMod += card.hAtk; unit.hpMod += card.hHp || 0; }
     const db = this.me(pid).deployBuff;
     if (db) {

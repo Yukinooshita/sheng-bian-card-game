@@ -58,6 +58,12 @@ module.exports = {
   slotOf(p, unit) { return p.field.findIndex((u) => u === unit); },
 
 
+  // 格挡是否可用：未离场、本次在场还没消耗过，且（牌面/手牌带来的永久格挡 或 光环条件提供的格挡）
+  unitHasBlock(u) {
+    return !u || u.dead ? false : (!u.blockUsed && !!(u.blockGranted || u._auraBlock));
+  },
+
+
   // 是不是“自己这边唯一的一个单位”（下北泽的暑假会让全场都算唯一）
   isSoleOnField(u) {
     if (this.soleAll) return true;
@@ -165,6 +171,9 @@ module.exports = {
       attacksLeft: isDevice ? 0 : (def.kw && def.kw.double ? 2 : 1),
       attacksUsedThisTurn: 0,
       inherentUsed: false,
+      blockGranted: false, // 牌面/手牌带来的格挡（跟牌跨区域保留，离场后恢复可用）
+      blockUsed: false,    // 本次在场是否已消耗过格挡
+      _auraBlock: false,   // 光环条件提供的格挡（recalcAll 维护，不写进 kw）
       dead: false
     };
   }

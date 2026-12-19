@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -57,8 +57,9 @@ module.exports = {
         this.log(`${p.name} 的弃牌区洗回牌库。`);
         p.field.forEach((u) => { if (u) this.fire(u, 'onShuffle', {}); });
       }
-      const cid = p.deck.pop();
-      p.hand.push({ cid, uses: 0 });
+      // 牌库条目可能是 cid 字符串，也可能是 { cid, block:true }：抽到后把格挡标记带进手牌条目
+      const entry = p.deck.pop();
+      p.hand.push(handEntry(cidOf(entry), entry && entry.block));
       p.totalDraw++;
     }
     if (reason && n > 0) this.log(`${p.name} 抽 ${n} 张（${reason}），手牌 ${p.hand.length} 张。`);
@@ -81,18 +82,23 @@ module.exports = {
 
 
   // 把一张牌放进弃牌区，并触发它的“进入弃牌区”效果
-  toDiscard(pid, cid, reason) {
+  // 第 2 参兼容 cid 字符串或区域条目 { cid, block }；格挡标记优先第 4 参，其次条目自带
+  toDiscard(pid, cidOrEntry, reason, block) {
     const p = this.me(pid);
-    p.discard.push(cid);
+    const cid = cidOf(cidOrEntry);
+    const blk = block != null ? block : !!(cidOrEntry && typeof cidOrEntry === 'object' && cidOrEntry.block);
+    p.discard.push(zoneEntry(cid, blk));
     this.fireCard(pid, cid, 'onDiscard');
     if (reason) this.log(`${p.name} 的 ${CARDS[cid] ? CARDS[cid].name : cid} 进入弃牌区（${reason}）。`);
   },
 
 
   // 把一张牌放进阵亡区（非阵亡，只触发“进入阵亡区时”；阵亡走 killUnit）
-  toGrave(pid, cid, reason) {
+  toGrave(pid, cidOrEntry, reason, block) {
     const p = this.me(pid);
-    p.grave.push(cid);
+    const cid = cidOf(cidOrEntry);
+    const blk = block != null ? block : !!(cidOrEntry && typeof cidOrEntry === 'object' && cidOrEntry.block);
+    p.grave.push(zoneEntry(cid, blk));
     this.fireCard(pid, cid, 'onGrave');
     if (reason) this.log(`${p.name} 的 ${CARDS[cid] ? CARDS[cid].name : cid} 进入阵亡区（${reason}）。`);
   },
@@ -101,6 +107,7 @@ module.exports = {
   // 触发“某张卡”的效果（没有实体单位时用，例如它已经在阵亡区/弃牌区了）
   // 不再用 _firing 抑制嵌套触发：嵌套触发按调用顺序同步结算（后发先至）。
   fireCard(pid, cid, hook, ctx) {
+    cid = cidOf(cid);
     const def = CARDS[cid];
     const list = def && ((def.effects && def.effects[hook]) || (hook === 'onDiscard' && def.discardEffects) || (hook === 'onExile' && def.exileEffects));
     if (!list) return;
@@ -128,14 +135,24 @@ module.exports = {
   discardFiltered(pid, n, reason, filter) {
     const p = this.me(pid);
     const legal = [];
-    p.hand.forEach((c, i) => { if (this.matchDiscardFilter(c.cid, filter)) legal.push(i); });
+    let targetExcluded = false;
+    // 升变结算期间升变目标牌不算可弃手牌：构造候选时就排除它，自动弃 / 待选 / 随机三条分支一致
+    p.hand.forEach((c, i) => {
+      if (!c) return;
+      if (this._upgradingCard && c === this._upgradingCard) {
+        if (this.matchDiscardFilter(c.cid, filter)) targetExcluded = true;
+        return;
+      }
+      if (this.matchDiscardFilter(c.cid, filter)) legal.push(i);
+    });
     if (!legal.length) return 0;
     n = Math.min(Number(n) || 1, legal.length);
-    if (legal.length <= n) return this.discardNow(pid, n, legal, reason);
-    if (this.isHuman(pid)) {
+    // 目标牌原本也算一张候选：它已确定用于升变，仍按原交互挂起，让玩家从剩余合法牌里选
+    if (this.isHuman(pid) && (legal.length > n || targetExcluded)) {
       this.pushPending(pid, { kind: 'discard', n, reason: reason || '弃牌', filter: filter || null });
       return 0;
     }
+    if (legal.length <= n) return this.discardNow(pid, n, legal, reason);
     const idxs = [];
     const pool = legal.slice();
     for (let k = 0; k < n; k++) idxs.push(pool.splice(this.rng.int(pool.length), 1)[0]);
@@ -175,7 +192,7 @@ module.exports = {
       const card = p.hand.splice(i, 1)[0];
       if (!card) return;
       gone.push(card.cid);
-      p.discard.push(card.cid);
+      p.discard.push(zoneEntry(card.cid, card.block));
       this.fireCard(pid, card.cid, 'onDiscard');
       this.notifyDiscard(pid, card.cid);
     });

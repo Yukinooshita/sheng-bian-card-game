@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -33,14 +33,17 @@ module.exports = {
     if (idx < 0) return;
     p.devices.splice(idx, 1);
     dev.dead = true;
+    // 装置身上的装备按装备主人进弃牌区，并保留各自的格挡标记
+    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e.cid, '装备随装置离场', e.block));
+    dev.equip = [];
     // 古兰吉涅尔：己方装置耐久耗尽时召回
     const recaller = p.field.find((u) => u && !u.dead && u.kw && u.kw.recallDeviceOnDurLoss);
     if (recaller) {
-      p.hand.push({ cid: dev.cardId, uses: 0 });
+      p.hand.push(handEntry(dev.cardId, dev.blockGranted));
       this.log(`${dev.name} 耐久耗尽，被 ${recaller.name} 召回手牌。`);
       return;
     }
-    p.discard.push(dev.cardId);
+    p.discard.push(zoneEntry(dev.cardId, dev.blockGranted));
     this.log(`${dev.name} 耐久耗尽，进入弃牌区。`);
     this.fireCard(dev.owner, dev.cardId, 'onDiscard');
   },

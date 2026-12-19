@@ -9,12 +9,18 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, zoneEntry } = require('../shared');
 
 module.exports = {
 
   damageUnit(unit, amount, opts = {}) {
     if (!unit || unit.dead) return 0;
+    // 格挡：任意来源的一次伤害事件（结算为 0 也算）最先被抵消并消耗，不叠加
+    if (this.unitHasBlock(unit)) {
+      unit.blockUsed = true;
+      this.log(`${unit.name} 的格挡抵消了这次伤害。`);
+      return 0;
+    }
     const targetOwner = unit.owner;
     // 本间芽衣：本回合己方不再受到己方伤害
     if (opts.source && opts.source.owner === targetOwner && this.me(targetOwner).immuneOwnDamageTurn === this.turn) return 0;
@@ -89,14 +95,14 @@ module.exports = {
     unit.dead = true;
     // 默认 toGrave=true 视为阵亡；直接送进阵亡区的“消灭”类传入 { die:false }
     const die = opts.die != null ? !!opts.die : !!toGrave;
-    // 装备跟着主人一起走
-    (unit.equip || []).forEach((e) => this.toDiscard(unit.owner, e.cid, '装备随主人阵亡'));
+    // 装备回到装备主人的弃牌区，并保留装备自身的格挡标记
+    (unit.equip || []).forEach((e) => this.toDiscard(e.owner || unit.owner, e.cid, '装备随主人阵亡', e.block));
     unit.equip = [];
     const redirect = die && unit.dieToDiscard;
     const goGrave = toGrave && !redirect;
     const twice = this.ownHasKw(unit.owner, 'doubleDeathrattle');
     if (goGrave) {
-      p.grave.push(unit.cardId);
+      p.grave.push(zoneEntry(unit.cardId, unit.blockGranted));
       this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡' : '进入阵亡区'}，进入阵亡区。`);
       if (die) {
         this.fireCard(unit.owner, unit.cardId, 'onDie');
@@ -105,7 +111,7 @@ module.exports = {
       this.fireCard(unit.owner, unit.cardId, 'onGrave');
       if (twice) this.fireCard(unit.owner, unit.cardId, 'onGrave');
     } else {
-      p.discard.push(unit.cardId);
+      p.discard.push(zoneEntry(unit.cardId, unit.blockGranted));
       this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡，进入弃牌区' : '耐久耗尽，进入弃牌区'}。`);
       if (die) {
         this.fireCard(unit.owner, unit.cardId, 'onDie');

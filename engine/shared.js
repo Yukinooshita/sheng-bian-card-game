@@ -37,4 +37,10 @@ const capNum = (n, max) => {
   return Math.min(limit, Number.isNaN(v) ? 0 : v);
 };
 
-module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, r5, capNum };
+// 区域条目助手：弃牌/阵亡/除外/牌库默认仍是 cid 字符串（旧测试与协议不变），
+// 带永久格挡标记时放 { cid, block: true }；手牌条目是对象 { cid, uses }，带标记再加 block: true。
+const cidOf = (x) => (x && typeof x === 'object' ? x.cid : x);
+const zoneEntry = (cid, block) => (block ? { cid, block: true } : cid);
+const handEntry = (cid, block) => (block ? { cid, uses: 0, block: true } : { cid, uses: 0 });
+
+module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, r5, capNum, cidOf, zoneEntry, handEntry };

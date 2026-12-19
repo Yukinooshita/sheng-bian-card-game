@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, cidOf } = require('../shared');
 
 module.exports = {
 
@@ -17,10 +17,14 @@ module.exports = {
 
   unitView(u) {
     if (!u) return null;
+    // 关键词浅拷贝：卡面关键词区只在格挡真正可用时显示 block，消耗后立即消失，且不改动引擎内部 kw
+    const kw = Object.assign({}, u.kw);
+    delete kw.block;
+    if (this.unitHasBlock(u)) kw.block = true;
     return {
       uid: u.uid, cardId: u.cardId, name: u.name, owner: u.owner,
       level: u.level, atk: u.atk, hp: u.hp, hpMax: u.hpMax,
-      dur: u.dur, kw: u.kw, tapped: u.tapped, sick: u.sick,
+      dur: u.dur, kw, tapped: u.tapped, sick: u.sick,
       stunned: u.stunned, suppress: u.suppress, pressure: u.pressure,
       attacksLeft: u.attacksLeft, maxAttacks: u.maxAttacks,
       inherentUsed: !!u.inherentUsed,
@@ -50,9 +54,10 @@ module.exports = {
       hand: own ? p.hand.map((c) => ({ cid: c.cid, uses: c.uses, atkBuff: c.hAtk || 0, hpBuff: c.hHp || 0 })) : null,
       field: p.field.map((u) => this.unitView(u)),
       devices: p.devices.map((u) => this.unitView(u)),
-      discard: p.discard.slice(),
-      grave: p.grave.slice(),
-      exile: p.exile.slice(),
+      // 区域条目可能是 { cid, block } 对象：对外仍输出 cid 字符串数组，保持前端协议不变
+      discard: p.discard.map(cidOf),
+      grave: p.grave.map(cidOf),
+      exile: p.exile.map(cidOf),
       mullDone: p.mullDone,
       // 需要玩家自己做选择的事（自己看得到，对手只知道“他在选”）
       pending: own ? (p.pending || []).slice() : (p.pending || []).length
@@ -82,6 +87,8 @@ module.exports = {
   specView() {
     const v = this.view('P1');
     v.me.hand = null;
+    // 待选里可能带敌方手牌快照（查看手牌类 pending），观战视角一律清空
+    v.me.pending = [];
     v.yourTurn = false;
     v.spectator = true;
     return v;
