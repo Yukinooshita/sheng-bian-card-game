@@ -94,11 +94,8 @@ module.exports = function run(t) {
 
   console.log('— 黑岩：死亡主宰在手牌里累积 +20/+20 —');
   {
-    const g = fresh();
-    g.me('P2').hand = [{ cid: 'x_blackrock_3', uses: 0 }];
-    g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }];
-    g.discardRandom('P1', 1);
-    const h = g.me('P2').hand[0];
+    const g = fresh(); g.me('P2').hand = [{ cid: 'x_blackrock_3', uses: 0 }]; g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }];
+    g.discardRandom('P1', 1); const h = g.me('P2').hand[0];
     ok(h.hAtk === 20 && h.hHp === 20, '敌方弃 1 张后手牌应累计 +20/+20，实际 ' + h.hAtk);
     const unit = g.placeUnit('P2', h, 'x_blackrock_3');
     ok(unit.atkMod === 20, '部署时应把累积加成带上，实际 ' + unit.atkMod);
@@ -118,10 +115,7 @@ module.exports = function run(t) {
 
   console.log('— 黑岩：力量不能由 Ⅳ 升变 —');
   {
-    const g = fresh();
-    const mat = put(g, 'P1', 'x_blackrock_4', 0);
-    const i = giveHand(g, 'P1', 'x_blackrock_5');
-    g.me('P1').ap = 9;
+    const g = fresh(); const mat = put(g, 'P1', 'x_blackrock_4', 0); const i = giveHand(g, 'P1', 'x_blackrock_5'); g.me('P1').ap = 9;
     const r = g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     ok(!r.ok && /无法由/.test(r.error), '应当拒绝由 Ⅳ 升变，实际 ' + JSON.stringify(r));
   }
@@ -183,7 +177,34 @@ module.exports = function run(t) {
     const r5 = g5.action('P1', { type: 'command', hand: 0 });
     ok(r5.ok && g5.me('P1').hand.some((c) => c.cid === 'x_blackrock_6' || c.cid === 'x_blackrock_7'), '空场跳过遏制后仍应检索');
   }
-
+  console.log('— 黑岩：暴走二选一（交互 pending / 非法 cid / 非交互随机 / 不视为抽牌）—');
+  {
+    const g = fresh({ interactive: true }); put(g, 'P1', 'x_blackrock_1', 0);
+    g.me('P1').hand = [{ cid: 'x_blackrock_c3', uses: 0 }]; g.me('P1').ap = 9;
+    const r = g.action('P1', { type: 'command', hand: 0 }); const pend = g.me('P1').pending[0];
+    ok(r.ok && pend && pend.kind === 'addOneOfPick' && pend.cids.join(',') === 'x_blackrock_6,x_blackrock_7', '交互模式应先完全遏制再挂起二选一 pending');
+    ok(g.me('P1').field[0].pressure === 2 && g.me('P1').field[0].suppress === 0, '挂起前应先完成完全遏制');
+    ok(!g.action('P1', { type: 'addOneOfPick', cid: 'x_blackrock_1' }).ok && g.me('P1').pending.length === 1, '非法 cid 应被拒绝且 pending 保留');
+    const pick = g.action('P1', { type: 'addOneOfPick', cid: 'x_blackrock_7' });
+    ok(pick.ok && g.me('P1').hand.some((h) => h.cid === 'x_blackrock_7') && g.me('P1').discard.indexOf('x_blackrock_c3') >= 0, '选由宇后应加入手牌并收尾指令进弃牌区');
+    ok((g.me('P1').commandUses['x_blackrock_c3'] || 0) === 1 && g.me('P1').pending.length === 0, '指令应计使用次数且 pending 清空');
+    const g2 = fresh({ interactive: true }); g2.me('P1').hand = [{ cid: 'x_blackrock_c3', uses: 0 }]; g2.me('P1').ap = 9;
+    ok(g2.action('P1', { type: 'command', hand: 0 }).ok && g2.action('P1', { type: 'addOneOfPick', cid: 'x_blackrock_6' }).ok && g2.me('P1').hand.some((h) => h.cid === 'x_blackrock_6'), '空场仍可选狂岩射手加入手牌');
+    const { Game } = require('../../engine/engine');
+    const mk = (seed) => {
+      const d = (id) => ({ id, name: id, units: [['u_yan_1', 30]], commands: [], desc: '' });
+      const x = new Game({ p1: 'A', p2: 'B', deckP1: d('a'), deckP2: d('b'), seed, config: {} });
+      x.first = 'P1'; x.active = 'P1'; x.action('P1', { type: 'mulligan', cards: [] }); x.action('P2', { type: 'mulligan', cards: [] });
+      x.me('P1').hand = [{ cid: 'x_blackrock_c3', uses: 0 }]; x.me('P1').ap = 9; x.me('P1').noDrawTurns = 1;
+      const dr = x.me('P1').totalDraw; const rr = x.action('P1', { type: 'command', hand: 0 });
+      return { ok: rr.ok, got: x.me('P1').hand.map((h) => h.cid).filter((c) => c === 'x_blackrock_6' || c === 'x_blackrock_7'), pend: x.me('P1').pending.length, drew: x.me('P1').totalDraw - dr };
+    };
+    const a1 = mk(4242); const a2 = mk(4242);
+    ok(a1.ok && a1.got.length === 1 && a1.pend === 0, '非交互暴走应随机加入 1 张且不挂 pending，实际 ' + JSON.stringify(a1));
+    ok(a1.got.join(',') === a2.got.join(',') && a1.drew === 0, '同种子结果应一致且加入手牌不算抽牌（totalDraw 不变）');
+    const gq = fresh({ interactive: true }); gq.me('P1').hand = [{ cid: 'x_gqux_c1', uses: 0 }]; gq.me('P1').ap = 9;
+    ok(gq.action('P1', { type: 'command', hand: 0 }).ok && gq.me('P1').pending.length === 0 && gq.me('P1').hand.some((h) => h.cid === 'x_gqux_10' || h.cid === 'x_gqux_9'), 'GQuX 阴谋仍走 addOneOf 随机且不产生二选一 pending');
+  }
   console.log('— 黑岩：小小鸟把阵亡区单位变成装备并修复 —');
   {
     const g = fresh();

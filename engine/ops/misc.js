@@ -55,7 +55,7 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 从几张候选里随机拿 1 张入手牌（暴走：狂岩射手 或 由宇）
+    // 从几张候选里随机拿 1 张入手牌（GQuX 阴谋）
     case 'addOneOf': {
       const p = this.me(pid);
       const pool = (e.cids || []).filter((cid) => {
@@ -66,6 +66,19 @@ module.exports = function (pid, source, e, ctx, t) {
       const cid = pool[this.rng.int(pool.length)];
       p.hand.push(handEntry(cid));
       this.log(`${p.name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
+      break;
+    }
+    // 从几张候选里由玩家二选一加入手牌（暴走：狂岩射手 或 由宇）；非交互走随机源
+    case 'chooseOneOf': {
+      const cids = (e.cids || []).slice();
+      if (!cids.length) { this.log('没有可加入手牌的卡。'); break; }
+      if (this.isHuman(pid) && cids.length > 1) {
+        this._pause = { kind: 'addOneOfPick', cids, reason: e.reason || '选择 1 张加入手牌' };
+        break;
+      }
+      const cid = cids[this.rng.int(cids.length)];
+      this.me(pid).hand.push(handEntry(cid));
+      this.log(`${this.me(pid).name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
       break;
     }
     // 从阵亡区把单位当装备挂到一张高等级单位身上，并修复它（小小鸟）

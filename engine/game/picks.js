@@ -49,6 +49,20 @@ module.exports = {
   },
 
 
+  /* 暴走：从「狂岩射手 / 由宇」二选一加入手牌，然后继续收尾指令 */
+  doAddOneOfPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'addOneOfPick');
+    if (!item) fail('现在没有要选择加入手牌的卡');
+    const cid = String(a.cid || '');
+    if (!Array.isArray(item.cids) || item.cids.indexOf(cid) < 0) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    p.hand.push(handEntry(cid));
+    this.log(`${p.name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
+    return this.resumeCommandFromItem(pid, item);
+  },
+
+
   /* 沙耶香：选择修复任意场上单位，或跳过（生命 +1） */
   doRepairPick(pid, a) {
     const p = this.me(pid);

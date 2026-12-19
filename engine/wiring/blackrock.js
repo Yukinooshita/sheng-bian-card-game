@@ -56,7 +56,7 @@ module.exports = {
   x_blackrock_c3: {
     effects: [
       { op: 'pressureAllLowest' },
-      { op: 'addOneOf', cids: ['x_blackrock_6', 'x_blackrock_7'] }
+      { op: 'chooseOneOf', cids: ['x_blackrock_6', 'x_blackrock_7'] }
     ]
   },
 };
