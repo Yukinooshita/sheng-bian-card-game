@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, capNum } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -137,9 +137,13 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 加耐久
+    // 加耐久（无明确上限时最高 cfg.maxNumber，默认 995）
     case 'durPlus': {
-      t.units.forEach((u) => { u.dur += Number(e.value) || 0; this.log(`${u.name} 耐久 +${e.value}`); });
+      const max = this.cfg && this.cfg.maxNumber != null ? this.cfg.maxNumber : 995;
+      t.units.forEach((u) => {
+        u.dur = capNum((Number(u.dur) || 0) + (Number(e.value) || 0), max);
+        this.log(`${u.name} 耐久 +${e.value}`);
+      });
       break;
     }
     // 自己眩晕（广井菊里：攻击后眩晕自身）

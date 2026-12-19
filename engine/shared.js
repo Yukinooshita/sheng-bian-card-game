@@ -29,4 +29,12 @@ const r5 = (n) => {
   return Math.round(n / 5) * 5;
 };
 
-module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, r5 };
+// 数值上限：没有明确上限的数值统一最高 cfg.maxNumber，未传时默认 995
+const DEFAULT_MAX_NUMBER = 995;
+const capNum = (n, max) => {
+  const limit = max == null ? DEFAULT_MAX_NUMBER : Number(max);
+  const v = Number(n);
+  return Math.min(limit, Number.isNaN(v) ? 0 : v);
+};
+
+module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, r5, capNum };

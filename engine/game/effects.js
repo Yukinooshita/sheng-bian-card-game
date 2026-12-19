@@ -163,13 +163,11 @@ module.exports = {
     if (c.handEmpty) return this.me(pid).hand.length === 0;
     if (c.ownTurn) return this.active === pid && this.phase === 'play';
     if (c.deathrattleCountAtLeast != null) return (this.me(pid).deathrattleCount || 0) >= c.deathrattleCountAtLeast;
-    // 己方场上存在印刷等级 ≥ level 且当前面板攻击力 ≥ atk 的单位（晓美焰的“若Ⅴ攻击力不小于 120”）
+    // 己方场上存在当前等级 ≥ level 且当前面板攻击力 ≥ atk 的单位（晓美焰的“若Ⅴ攻击力不小于 120”）
+    // 等级按当前等级（被改过等级的单位按改后的等级；未改过即卡面等级），攻击力按当前面板 u.atk
     if (c.ownFieldBaseLevelAtkAtLeast) {
       const need = c.ownFieldBaseLevelAtkAtLeast;
-      return all.some((u) => {
-        const d = CARDS[u.cardId];
-        return d && d.level >= (need.level || 5) && u.atk >= (need.atk || 0);
-      });
+      return all.some((u) => u.level >= (need.level || 5) && u.atk >= (need.atk || 0));
     }
     return true;
   },

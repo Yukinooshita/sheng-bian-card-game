@@ -1,6 +1,7 @@
 'use strict';
 /**
- * engine/game/core.js — 状态与单位：构造对局、玩家/单位的内存结构、光环重算（recalcAll）
+ * engine/game/core.js — 状态与单位：玩家/单位的内存结构、基础工具与单位构造
+ * （永久账本与光环重算已拆到 engine/game/recalc.js，避免本文件超过 400 行）
  *
  * 这些方法会被 engine.js 装配到 Game.prototype 上，文件里不需要 import Game。
  * 约定：只通过 this.xxx() 调用其它模块，不直接改别人的内部结构。
@@ -79,7 +80,7 @@ module.exports = {
       grave: [],
       exile: [],
       field: new Array(this.cfg.fieldSlots).fill(null),
-      devices: [],          // 装置：不占部署槽、不能攻击、不吃光环、每回合掉耐久
+      devices: [],          // 装置：不占部署槽、不能攻击、每回合掉耐久（可成为光环目标）
       mullDone: false,
       totalDraw: 0,
       commandUses: {},      // 每张指令用过几次（跨“洗回牌库”累计，第 N 次后除外）
@@ -129,6 +130,7 @@ module.exports = {
     if (!def) fail('未知卡：' + cid);
     const dur = def.dur == null ? this.cfg.defaultDurability : def.dur;
     const isDevice = !!(def.kw && def.kw.device);
+    // 新单位还未被改过等级，永久账本按卡面等级算（不传 liveLevel）
     const perm = this.permBonus(owner, cid);
     return {
       uid: 'u' + this.nextUid++,
@@ -165,201 +167,5 @@ module.exports = {
       inherentUsed: false,
       dead: false
     };
-  },
-
-
-  /* ---------------- 光环 / 重新计算数值 ---------------- */
-
-  // 永久账本：按印刷基础等级给己方（所有区域）的单位牌加成
-  permBonus(pid, cid) {
-    const p = this.me(pid);
-    const d = CARDS[cid];
-    const lv = d ? d.level : 0;
-    let atk = 0;
-    let hp = 0;
-    (p.permRules || []).forEach((r) => {
-      const hit = r.mode === 'levelEq' ? lv === r.level : lv >= r.level;
-      if (hit) { atk += r.atk || 0; hp += r.hp || 0; }
-    });
-    return { atk, hp };
-  },
-
-
-  addPermRule(pid, rule) {
-    const p = this.me(pid);
-    p.permRules = p.permRules || [];
-    p.permRules.push({
-      mode: rule.mode === 'levelEq' ? 'levelEq' : 'levelAtLeast',
-      level: Number(rule.level) || 0,
-      atk: Number(rule.atk) || 0,
-      hp: Number(rule.hp) || 0
-    });
-    this.recalcAll();
-  },
-
-
-  // 按“基础值 + 永久加成 + 装备”重新算一遍，再叠加所有光环。
-  // 每次场上发生变化（部署、升变、阵亡、装备、返回）都要调一次。
-  recalcAll() {
-    ['P1', 'P2'].forEach((pid) => {
-      this.me(pid).field.forEach((u) => {
-        if (!u) return;
-        const perm = this.permBonus(pid, u.cardId);
-        u.atk = u.baseAtk + u.atkMod + perm.atk;
-        u.hpMax = u.baseHp + u.hpMod + perm.hp;
-        u.defBonus = 0;
-        u.dieToDiscard = false;
-        u.cmdDiscount = false;
-        u.impactBonus = 0;
-        u.impactVsSuppressed = false;
-        u.counterDraw = false;
-        u.equipDefBonus = 0;
-        u.equipCounter = 0;
-        // 光环给的关键词每次重算都要先撤掉（卡本身自带的除外）
-        if (u._auraImmuneCmd) { delete u.kw.immuneCmd; u._auraImmuneCmd = false; }
-        if (u._auraBlockEndDraw) { delete u.kw.blockEndDraw; u._auraBlockEndDraw = false; }
-        if (u._auraKw) {
-          const baseKw = CARDS[u.cardId] && CARDS[u.cardId].kw ? CARDS[u.cardId].kw : {};
-          u._auraKw.forEach((k) => {
-            if (baseKw[k] != null) u.kw[k] = baseKw[k];
-            else delete u.kw[k];
-          });
-          u._auraKw = null;
-        }
-        (u.equip || []).forEach((e) => {
-          const ep = e.perm ? this.permBonus(pid, e.cid) : { atk: 0, hp: 0 };
-          u.atk += (e.atk || 0) + ep.atk;
-          u.hpMax += (e.hp || 0) + ep.hp;
-          if (e.defense) u.equipDefBonus += e.defense;
-          if (e.counter) u.equipCounter += e.counter;
-        });
-      });
-    });
-    // 装置不吃光环，但自身的永久加成要跟着重算
-    ['P1', 'P2'].forEach((pid) => {
-      this.me(pid).devices.forEach((d) => {
-        if (!d || d.dead) return;
-        const dp = this.permBonus(pid, d.cardId);
-        d.atk = d.baseAtk + (d.atkMod || 0) + dp.atk;
-        d.hpMax = d.baseHp + (d.hpMod || 0) + dp.hp;
-        d.hp = d.hpMax - (d.dmg || 0);
-      });
-    });
-    // 限制解除！：持续期间己方 ≥Ⅳ 单位 +10/+10
-    ['P1', 'P2'].forEach((pid) => {
-      const p = this.me(pid);
-      if (!p.limitBreak) return;
-      p.field.forEach((u) => {
-        if (u && u.level >= 4) { u.atk += 10; u.hpMax += 10; }
-      });
-    });
-    // 光环：逐张扫场上的单位，把增益发给它影响的对象
-    ['P1', 'P2'].forEach((pid) => {
-      this.me(pid).field.forEach((src) => {
-        if (!src || src.dead) return;
-        const def = CARDS[src.cardId];
-        if (!def || !def.aura) return;
-        def.aura.forEach((a) => {
-          if (a.cond && !this.checkCond(pid, src, { cond: a.cond }, {})) return;
-          this.auraTargets(pid, src, a).forEach((t) => {
-            t.atk += a.atk || 0;
-            t.hpMax += a.hp || 0;
-            if (a.defense) t.defBonus += a.defense;
-            if (a.dieToDiscard) t.dieToDiscard = true;
-            if (a.cmdDiscount) t.cmdDiscount = true;
-            if (a.impactBonus) t.impactBonus += a.impactBonus;
-            if (a.impactVsSuppressed) t.impactVsSuppressed = true;
-            if (a.counterDraw) t.counterDraw = true;
-            if (a.commandImmune) { t.kw.immuneCmd = true; t._auraImmuneCmd = true; }
-            if (a.blockEndDraw) { t.kw.blockEndDraw = true; t._auraBlockEndDraw = true; }
-            if (a.info) t.info = a.info;
-          });
-          // 光环只给“自己”的关键词（魔女：具有装备时迅速、隐匿）
-          if (a.selfKw) {
-            Object.keys(a.selfKw).forEach((k) => {
-              src.kw[k] = a.selfKw[k];
-              (src._auraKw = src._auraKw || []).push(k);
-            });
-          }
-        });
-      });
-    });
-    ['P1', 'P2'].forEach((pid) => {
-      this.me(pid).field.forEach((u) => {
-        if (!u) return;
-        u.hp = u.hpMax - u.dmg;
-      });
-    });
-    // 光环消失可能让某些单位血量掉到 0 以下，这里补一次收尸
-    if (!this._inRecalc) {
-      const dying = [];
-      ['P1', 'P2'].forEach((pid) => {
-        this.me(pid).field.forEach((u) => {
-          if (u && !u.dead && u.hp <= 0) dying.push(u);
-        });
-      });
-      if (dying.length) {
-        this._inRecalc = true;
-        try {
-          dying.forEach((u) => this.killUnit(u, true));
-        } finally {
-          this._inRecalc = false;
-        }
-      }
-    }
-  },
-
-
-  // 某张卡的光环作用对象
-  auraTargets(pid, src, a) {
-    const p = this.me(pid);
-    const all = p.field.filter(Boolean);
-    switch (a.scope) {
-      case 'self':
-        return [src];
-      // 唯一单位：己方场上只剩它自己（下北泽的暑假会让全场都算唯一）
-      case 'selfIfSole':
-        return this.isSoleOnField(src) ? [src] : [];
-      // 自己是己方唯一最高等级（没有任何同级或更高的自己人）：和
-      case 'selfIfSoleHighest':
-        return all.every((u) => u === src || u.level < src.level) ? [src] : [];
-      // 相邻：同一条线上的左右槽位
-      case 'adjacent': {
-        const idx = p.field.findIndex((u) => u === src);
-        return [p.field[idx - 1], p.field[idx + 1]].filter((u) => u && u !== src);
-      }
-      // 己方其它等级 ≥ N 的单位
-      case 'allyAtLeast':
-        return all.filter((u) => u !== src && u.level >= (a.level || 1));
-      // 己方场上印刷等级 ≥ N 的单位（可选是否含自己；鹿目圆）
-      case 'ownFieldBaseLevelAtLeast':
-        return all.filter((u) => {
-          const d = CARDS[u.cardId];
-          return d && d.level >= (a.level || 1) && (a.includeSelf || u !== src);
-        });
-      // 己方其它等级不同的单位：有几张就给几次
-      case 'allyLevelDiff': {
-        const n = all.filter((u) => u !== src && u.level !== src.level).length;
-        const out = [];
-        for (let i = 0; i < n; i++) out.push(src);
-        return out;
-      }
-      // 自己：有几个相邻的己方单位，就叠加几次
-      case 'selfPerAdjacent': {
-        const idx = p.field.findIndex((u) => u === src);
-        const n = [p.field[idx - 1], p.field[idx + 1]].filter((u) => u && u !== src).length;
-        const out = [];
-        for (let i = 0; i < n; i++) out.push(src);
-        return out;
-      }
-      // 己方全体（含自己）
-      case 'allAlly':
-        return all;
-      // 敌方全体（力量：敌方回合结束无法抽牌）
-      case 'allEnemy':
-        return this.foe(p.id).field.filter(Boolean);
-      default:
-        return [];
-    }
   }
 };

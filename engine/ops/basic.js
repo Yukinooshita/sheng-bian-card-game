@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle } = require('../shared');
+const { otherOf, fail, shuffle, capNum } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -52,10 +52,12 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 永久加攻/加血（走 atkMod / hpMod，光环重算时不会被冲掉）
     case 'buff': {
+      const max = this.cfg && this.cfg.maxNumber != null ? this.cfg.maxNumber : 995;
       t.units.forEach((u) => {
         if (e.atk) { u.atkMod += this.r5(e.atk); this.log(`${u.name} 永久攻击 +${e.atk}`); }
         if (e.hp) { u.hpMod += e.hp; this.log(`${u.name} 永久血量 +${e.hp}`); }
-        if (e.level) { u.level = e.level > 0 ? e.level : u.level + e.level; }
+        // 改等级同样受 995 上限约束；攻/血由 recalcAll 统一截断
+        if (e.level) u.level = capNum(e.level > 0 ? e.level : u.level + e.level, max);
       });
       this.recalcAll();
       break;

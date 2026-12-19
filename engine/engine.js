@@ -8,7 +8,8 @@
  *    2. 把 engine/game/*.js 里的方法装到 Game.prototype 上
  *
  *  规则实现请去对应模块改，别再往这个文件里堆逻辑：
- *    game/core.js      状态与单位结构 / 光环重算
+ *    game/core.js      状态与单位结构
+ *    game/recalc.js    永久账本 / 光环重算
  *    game/cards.js     抽牌、弃牌、pending 队列
  *    game/combat.js    伤害、攻击、阵亡
  *    game/units.js     进场离场、修复、返回、除外
@@ -64,6 +65,7 @@ class Game {
 Object.assign(
   Game.prototype,
   require('./game/core'),
+  require('./game/recalc'),
   require('./game/state'),
   require('./game/cards'),
   require('./game/combat'),
