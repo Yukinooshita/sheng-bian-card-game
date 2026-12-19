@@ -38,6 +38,9 @@
     const cmdAny = !!(S.cmd && S.cmd.kind === 'unit');
     const cmdWantsFoe = cmdEnemy || cmdAny;
     const cmdWantsAlly = cmdAlly || cmdAny;
+    // 隐匿可见性按整方场上（含装置）算：对方还有非隐匿单位时，隐匿装置不可被选中
+    // 槽位数组里可能有空槽（null），先滤掉再按 uid 比对
+    const sideList = (isMe ? v.me.field : v.foe.field).concat(list).filter(Boolean);
 
     list.forEach((u) => {
       const card = buildCard(unitDef(u), u, {});
@@ -56,9 +59,14 @@
         };
       } else if (cmdActive && cmdDef && cmdDef.deviceTargets) {
         const wantSide = isMe ? cmdWantsAlly : cmdWantsFoe;
+        const hidden = !isMe && u.kw && u.kw.stealth &&
+          sideList.some((x) => x.uid !== u.uid && !(x.kw && x.kw.stealth));
         if (!wantSide) {
           card.classList.add('dim');
           card.onclick = (ev) => { ev.stopPropagation(); toast(isMe ? '这个指令需要选择敌方单位' : '这个指令需要选择己方单位', true); };
+        } else if (hidden) {
+          card.classList.add('dim');
+          card.onclick = (ev) => { ev.stopPropagation(); toast('该单位处于隐匿状态，无法被选中', true); };
         } else {
           const why = cmdTargetBlock(cmdDef, u, isMe);
           if (why) {

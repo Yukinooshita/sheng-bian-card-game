@@ -154,7 +154,7 @@
       hint = pend.kind === 'discard'
         ? ('先选 ' + pend.n + ' 张要弃掉的牌（' + (pend.reason || '弃牌') + '）：直接点手牌多选，选够后点确认。')
         : pend.kind === 'suppress'
-          ? ('选择要压制的敌方单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或点“跳过效果”不选。')
+          ? ('选择要压制的单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或点“跳过效果”不选。')
           : pend.kind === 'repairPick'
             ? ('选择要修复的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或跳过获得生命 +1。')
             : pend.kind === 'immediateAttackPick'
@@ -196,7 +196,7 @@
       hint = '点一张手牌中的 ' + lv + ' 级单位完成升变；Esc 取消。';
     } else if (S.cmd) {
       const cd = cmdCard();
-      const where = S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd.kind === 'unit' ? '场上单位' : '己方单位');
+      const where = S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd.kind === 'unit' ? '场上单位（含装置）' : '己方单位');
       hint = '点击一个' + where + '作为指令目标' +
         (cd && canSkipCommandTarget(cd) ? '；也可以点「跳过此效果」继续结算，Esc 取消出牌。' : '；Esc / 右键取消出牌。');
     } else if (S.sel && S.sel.type === 'cmd') {

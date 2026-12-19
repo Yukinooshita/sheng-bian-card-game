@@ -49,7 +49,10 @@
   }
 
   function deployCost(cd) {
-    return (cd.kw && cd.kw.immediate) ? 0 : (S.cfg.deployCost == null ? 1 : S.cfg.deployCost);
+    if (cd.kw && cd.kw.immediate) return 0;
+    // 贝斯笑话：施放方当前等级为 Ⅱ 的单位直接部署不消耗行动点（只是预览，真正判定在服务器）
+    if (S.view && S.view.freeLevel2 && cd.type === 'unit' && (cd.level || 1) === 2) return 0;
+    return (S.cfg.deployCost == null ? 1 : S.cfg.deployCost);
   }
 
   function canAttackNow(u) {
@@ -259,7 +262,7 @@
       S.cmd = { i, kind: cd.target };
       renderTable();
       toast('【' + cd.name + '】请点一个' +
-        (cd.target === 'enemyUnit' ? '敌方单位' : (cd.target === 'unit' ? '场上单位' : '己方单位')) + '作为目标');
+        (cd.target === 'enemyUnit' ? '敌方单位' : (cd.target === 'unit' ? '场上单位或装置' : '己方单位')) + '作为目标');
       return;
     }
     castCommand(i);

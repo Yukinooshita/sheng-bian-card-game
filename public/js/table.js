@@ -176,23 +176,21 @@
     return effs.some((e) => e.target === 'chosen') && effs.some((e) => e.target !== 'chosen');
   }
 
+  /* 某一方（场上单位 + 装置，装置要 deviceTargets）里有没有合法目标：排除隐匿不可见与指令限制 */
+  function sideAnyTarget(cd, pl, isOwn) {
+    // 服务器只在目标属于敌方时才查 targetable：己方单位不论是否隐匿都可选；候选本身受 deviceTargets 限制
+    const pool = (pl.field || []).concat(pl.devices || []).filter(Boolean);
+    const anyPublic = pool.some((x) => !(x.kw && x.kw.stealth));
+    const cands = cd.deviceTargets ? pool : (pl.field || []).filter(Boolean);
+    return cands.some((u) => (isOwn || !(u.kw && u.kw.stealth && anyPublic)) && !cmdTargetBlock(cd, u, isOwn));
+  }
+
   /* 场上有没有这张指令的合法目标（deviceTargets 时含双方装置） */
   function commandAnyTarget(cd) {
     const v = S.view;
     if (!v || !cd) return false;
-    if (cd.target === 'enemyUnit' || cd.target === 'unit') {
-      const list = v.foe.field.filter(Boolean);
-      const someone = list.some((u) => {
-        const visible = !u.kw.stealth || !list.some((x) => x.uid !== u.uid && !x.kw.stealth);
-        return visible && !cmdTargetBlock(cd, u, false);
-      });
-      if (someone) return true;
-      if (cd.deviceTargets && (v.foe.devices || []).some((d) => d && !cmdTargetBlock(cd, d, false))) return true;
-    }
-    if (cd.target === 'allyUnit' || cd.target === 'unit') {
-      if (v.me.field.filter(Boolean).some((u) => !cmdTargetBlock(cd, u, true))) return true;
-      if (cd.deviceTargets && (v.me.devices || []).some((d) => d && !cmdTargetBlock(cd, d, true))) return true;
-    }
+    if ((cd.target === 'enemyUnit' || cd.target === 'unit') && sideAnyTarget(cd, v.foe, false)) return true;
+    if ((cd.target === 'allyUnit' || cd.target === 'unit') && sideAnyTarget(cd, v.me, true)) return true;
     return false;
   }
 
@@ -208,7 +206,8 @@
     const data = isMe ? v.me.field : v.foe.field;
     const wrap = isMe ? $('myField') : $('foeField');
     wrap.innerHTML = '';
-    const foeField = v.foe.field.filter(Boolean);
+    // 隐匿可见性按整方场上（含装置）算：对方还有非隐匿单位时，隐匿单位不可被选中
+    const foeShown = v.foe.field.concat(v.foe.devices || []).filter(Boolean);
     const attackMode = !!(S.sel && S.sel.type === 'attack' && v.yourTurn && v.phase === 'play');
     const cmdEnemy = !!(S.cmd && S.cmd.kind === 'enemyUnit');
     const cmdAlly = !!(S.cmd && S.cmd.kind === 'allyUnit');
@@ -240,7 +239,7 @@
       }
       const card = buildCard(unitDef(u), u, {});
       card.dataset.uid = u.uid;
-      const visible = !u.kw.stealth || !foeField.some((x) => x.uid !== u.uid && !x.kw.stealth);
+      const visible = !u.kw.stealth || !foeShown.some((x) => x.uid !== u.uid && !(x.kw && x.kw.stealth));
 
       if (v.spectator) {
         card.onclick = (ev) => { ev.stopPropagation(); unitInfo(u); };
