@@ -194,6 +194,7 @@ module.exports = {
       gone.push(card.cid);
       p.discard.push(zoneEntry(card.cid, card.block));
       this.fireCard(pid, card.cid, 'onDiscard');
+      this.fireCard(pid, card.cid, 'onDiscarded');
       this.notifyDiscard(pid, card.cid);
     });
     if (gone.length) {

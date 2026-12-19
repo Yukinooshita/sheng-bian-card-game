@@ -222,4 +222,96 @@ module.exports = function run(t) {
     g2.killUnit(b, true);
     ok(g2.me('P2').hand.length === 0, '阵亡进阵亡区应触发阵亡时（P2 弃 1）');
   }
+
+  console.log('— 弃掉时钩子：手牌弃牌路径触发 onDiscard → onDiscarded，非手牌路径不触发 —');
+  {
+    // 断言 1：discardRandom / discardNow / discardFiltered 对弃掉的手牌依次产生 onDiscard 与 onDiscarded；toDiscard 不产生 onDiscarded
+    const g = fresh();
+    const hooks = [];
+    const orig = g.fireCard;
+    g.fireCard = function (pid, cid, hook, ctx) {
+      hooks.push(pid + ':' + cid + ':' + hook);
+      return orig.call(this, pid, cid, hook, ctx);
+    };
+    g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_4', uses: 0 }, { cid: 'u_yan_5', uses: 0 }];
+    g.discardNow('P1', 1, [0]);
+    const i1 = hooks.indexOf('P1:u_yan_1:onDiscard');
+    const d1 = hooks.indexOf('P1:u_yan_1:onDiscarded');
+    ok(i1 >= 0 && d1 > i1, 'discardNow 应依次触发 onDiscard 与 onDiscarded，实际 ' + hooks.join('|'));
+    hooks.length = 0;
+    g.discardRandom('P1', 1);
+    ok(hooks.some((h) => h.endsWith(':onDiscard')) && hooks.some((h) => h.endsWith(':onDiscarded')), 'discardRandom 应触发 onDiscard 与 onDiscarded');
+    hooks.length = 0;
+    g.discardFiltered('P1', 1, '测试', null);
+    ok(hooks.some((h) => h.endsWith(':onDiscarded')), 'discardFiltered 应触发 onDiscarded');
+    hooks.length = 0;
+    g.toDiscard('P1', 'u_yan_1', '测试');
+    ok(hooks.length === 1 && hooks[0] === 'P1:u_yan_1:onDiscard', 'toDiscard 不应产生 onDiscarded，实际 ' + hooks.join('|'));
+  }
+  {
+    // 断言 2：purgeNamed / feast / discardCommands 对手牌被弃的牌都产生 onDiscarded
+    const g = fresh();
+    const hooks = [];
+    const orig = g.fireCard;
+    g.fireCard = function (pid, cid, hook, ctx) {
+      hooks.push(pid + ':' + cid + ':' + hook);
+      return orig.call(this, pid, cid, hook, ctx);
+    };
+    g.me('P1').hand = [{ cid: 'x_higurashi_ct1', uses: 0 }, { cid: 'x_higurashi_ct1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g.applyEffect('P1', null, { op: 'purgeNamed', cid: 'x_higurashi_ct1', side: 'self' }, {});
+    ok(g.me('P1').hand.length === 1 && g.me('P1').hand[0].cid === 'u_yan_1', 'purgeNamed 应弃掉 2 张御灶神');
+    ok(hooks.filter((h) => h === 'P1:x_higurashi_ct1:onDiscarded').length === 2, 'purgeNamed 每张弃牌都应触发 onDiscarded，实际 ' + hooks.join('|'));
+    ok(hooks.filter((h) => h === 'P1:x_higurashi_ct1:onDiscard').length === 2, 'purgeNamed 每张弃牌都应触发 onDiscard');
+
+    hooks.length = 0;
+    const g2 = fresh();
+    const orig2 = g2.fireCard;
+    g2.fireCard = function (pid, cid, hook, ctx) {
+      hooks.push(pid + ':' + cid + ':' + hook);
+      return orig2.call(this, pid, cid, hook, ctx);
+    };
+    g2.me('P1').hand = [{ cid: 'x_higurashi_ct1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    g2.me('P2').hand = [{ cid: 'x_higurashi_ct1', uses: 0 }];
+    g2.applyEffect('P1', null, { op: 'feast', cid: 'x_higurashi_ct1', value: 20 }, {});
+    ok(hooks.filter((h) => h === 'P1:x_higurashi_ct1:onDiscarded').length === 1 && hooks.filter((h) => h === 'P2:x_higurashi_ct1:onDiscarded').length === 1, 'feast 双方被弃御灶神都应触发 onDiscarded，实际 ' + hooks.join('|'));
+
+    hooks.length = 0;
+    const g3 = fresh();
+    const orig3 = g3.fireCard;
+    g3.fireCard = function (pid, cid, hook, ctx) {
+      hooks.push(pid + ':' + cid + ':' + hook);
+      return orig3.call(this, pid, cid, hook, ctx);
+    };
+    g3.me('P1').hand = [{ cid: 'c_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'c_yan_2', uses: 0 }];
+    g3.me('P2').hand = [{ cid: 'x_blackrock_3', uses: 0 }];
+    g3.applyEffect('P1', null, { op: 'discardCommands' }, {});
+    ok(g3.me('P1').hand.length === 1 && g3.me('P1').hand[0].cid === 'u_yan_1', 'discardCommands 应只弃掉 2 张指令');
+    ok(hooks.filter((h) => h.endsWith(':onDiscard')).length === 2 && hooks.filter((h) => h.endsWith(':onDiscarded')).length === 2, 'discardCommands 每张指令都应触发 onDiscard 与 onDiscarded，实际 ' + hooks.join('|'));
+    ok(g3.me('P2').hand[0].hAtk === 40 && g3.me('P2').hand[0].hHp === 40, 'discardCommands 每弃 1 张应触发对方手牌死亡主宰 +20/+20（2 张 +40/+40），实际 ' + g3.me('P2').hand[0].hAtk);
+  }
+  {
+    // 断言 3：开局换牌、指令打出自身进弃牌区都不产生 onDiscarded
+    const g = fresh();
+    const hooks = [];
+    const orig = g.fireCard;
+    g.fireCard = function (pid, cid, hook, ctx) {
+      hooks.push(pid + ':' + cid + ':' + hook);
+      return orig.call(this, pid, cid, hook, ctx);
+    };
+    g.phase = 'mulligan';
+    g.me('P1').mullDone = false;
+    g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_2', uses: 0 }];
+    const mr = g.action('P1', { type: 'mulligan', cards: [0] });
+    ok(mr.ok, '换牌应成功：' + (mr.error || ''));
+    ok(g.me('P1').discard.indexOf('u_yan_1') >= 0, '换掉的牌应进弃牌区');
+    ok(!hooks.some((h) => h.endsWith(':onDiscarded')), '开局换牌不应触发 onDiscarded，实际 ' + hooks.join('|'));
+
+    hooks.length = 0;
+    g.me('P1').ap = 9;
+    g.me('P1').hand = [{ cid: 'x_keion_c1', uses: 0 }];
+    const cr = g.action('P1', { type: 'command', hand: 0 });
+    ok(cr.ok, '放学后茶会应可用：' + (cr.error || ''));
+    ok(g.me('P1').discard.indexOf('x_keion_c1') >= 0, '指令打出后自身应进弃牌区');
+    ok(!hooks.some((h) => h.endsWith(':onDiscarded')), '指令打出后自身进弃牌区不应触发 onDiscarded，实际 ' + hooks.join('|'));
+  }
 };

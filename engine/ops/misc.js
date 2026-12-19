@@ -153,6 +153,7 @@ module.exports = function (pid, source, e, ctx, t) {
           qp.discard.push(zoneEntry(card.cid, card.block));
           n += 1;
           this.fireCard(q, card.cid, 'onDiscard');
+          this.fireCard(q, card.cid, 'onDiscarded');
           this.notifyDiscard(q);
         }
         this.log(`${qp.name} 弃掉 ${n} 张 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
@@ -171,6 +172,7 @@ module.exports = function (pid, source, e, ctx, t) {
           qp.discard.push(zoneEntry(card.cid, card.block));
           n += 1;
           this.fireCard(q, card.cid, 'onDiscard');
+          this.fireCard(q, card.cid, 'onDiscarded');
           this.notifyDiscard(q);
         }
         for (let k = 0; k < n; k++) {

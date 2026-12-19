@@ -97,6 +97,9 @@ module.exports = function (pid, source, e, ctx, t) {
           // 指令手牌进弃牌区保留格挡标记
           p.discard.push(zoneEntry(card.cid, card.block));
           n += 1;
+          this.fireCard(pid, card.cid, 'onDiscard');
+          this.fireCard(pid, card.cid, 'onDiscarded');
+          this.notifyDiscard(pid);
         }
       }
       this.log(`${p.name} 弃掉 ${n} 张指令。`);
