@@ -60,11 +60,11 @@ module.exports = function (pid, source, e, ctx, t) {
       const me = this.me(pid);
       const pools = [];
       if (e.any) {
-        me.field.concat(this.foe(pid).field).forEach((u) => {
+        this.filterCommandTargets(pid, me.field.concat(this.foe(pid).field), ctx).forEach((u) => {
           if (u && !u.dead && u !== source) pools.push(u);
         });
       } else {
-        me.field.concat(this.foe(pid).field).forEach((u) => {
+        this.filterCommandTargets(pid, me.field.concat(this.foe(pid).field), ctx).forEach((u) => {
           if (u && !u.dead && u !== source && u.level <= (e.maxLevel || 3)) pools.push(u);
         });
       }
@@ -92,7 +92,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 装备场上所有单位的血量（沙仑玫瑰）
     case 'equipSumHp': {
-      const all = this.me(pid).field.concat(this.foe(pid).field).filter(Boolean);
+      const all = this.filterCommandTargets(pid, this.me(pid).field.concat(this.foe(pid).field).filter(Boolean), ctx);
       const sum = all.reduce((n, u) => n + Math.max(0, u.hp || 0), 0);
       t.units.forEach((u) => {
         u.equip.push({ cid: 'x_gqux_ct1', atk: 0, hp: sum, owner: pid });
@@ -125,14 +125,14 @@ module.exports = function (pid, source, e, ctx, t) {
     /* ================= 第三批之后的通用动作 ================= */
     // 对除来源外的所有单位造成伤害（本间芽衣）
     case 'damageAllOther': {
-      me.field.concat(foe.field).filter((u) => u && u !== source).forEach((u) => {
+      this.filterCommandTargets(pid, me.field.concat(foe.field).filter((u) => u && u !== source), ctx).forEach((u) => {
         this.damageUnit(u, e.value || 10, { ignoreDefense: true, defer: true, source });
       });
       this.sweepDead();
       break;
     }
     case 'damageAllUnits': {
-      me.field.concat(foe.field).filter(Boolean).forEach((u) => {
+      this.filterCommandTargets(pid, me.field.concat(foe.field).filter(Boolean), ctx).forEach((u) => {
         this.damageUnit(u, e.value || 20, { ignoreDefense: true, defer: true, source });
       });
       this.sweepDead();

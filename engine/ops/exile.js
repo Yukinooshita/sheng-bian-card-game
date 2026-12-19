@@ -15,20 +15,20 @@ module.exports = function (pid, source, e, ctx, t) {
   switch (e.op) {
     // 放逐 1 张敌方场上单位
     case 'exileRandomEnemyUnit': {
-      const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile)), ctx);
       if (!list.length) { this.log('敌方没有可以被除外的单位。'); break; }
       this.exileUnit(list[this.rng.int(list.length)], e.returnTurn ? { returnTurn: this.turn + e.returnTurn } : {});
       break;
     }
     case 'exileAllEnemy': {
-      this.foe(pid).field.filter(Boolean).forEach((u) => {
+      this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx).forEach((u) => {
         if (!(u.kw && u.kw.noExile)) this.exileUnit(u);
       });
       break;
     }
     // 放逐场上或手牌中的 1 张单位（先敌方场上，其次敌方手牌）
     case 'exileAnyUnit': {
-      const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile)), ctx);
       if (list.length) {
         this.exileUnit(list[this.rng.int(list.length)]);
         break;
@@ -50,7 +50,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 自动返回：优先敌方等级 ≤ N 的单位，否则自己等级 ≤ N 的其它单位
     case 'bounceAuto': {
       const maxLv = e.maxLevel || 99;
-      const foeList = this.foe(pid).field.filter((u) => u && u.level <= maxLv);
+      const foeList = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level <= maxLv), ctx);
       const ownList = me.field.filter((u) => u && u !== source && u.level <= maxLv);
       let target = null;
       let own = false;
@@ -70,7 +70,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 返回场上所有等级 ≤ N 的单位，每返回 1 张给随机己方单位 +10/+10
     case 'bounceAllAtMost': {
       const maxLv = e.maxLevel || 3;
-      const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.me(q).field.filter((u) => u && u.level <= maxLv)), []);
+      const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.filterCommandTargets(pid, this.me(q).field.filter((u) => u && u.level <= maxLv), ctx)), []);
       const toDeck = this.ownHasKw(pid, 'bounceToDeck');
       list.forEach((u) => {
         if (this.bounceUnit(u, toDeck)) {

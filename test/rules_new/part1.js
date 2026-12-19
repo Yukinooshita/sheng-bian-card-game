@@ -226,7 +226,8 @@ module.exports = function run(t) {
     g.me('P1').ap = 3;
     const i = giveHand(g, 'P1', 'c_boc_1');
     const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: boss.uid } });
-    ok(!r.ok, '不受敌方指令影响的单位不能被选为目标');
+    ok(r.ok, '不受敌方指令影响的单位仍可被选为目标（指令正常施放）：' + (r.error || ''));
+    ok(boss.suppress === 0 && g.me('P1').ap === 2, '四皇不受影响但仍正常扣费，实际 压制 ' + boss.suppress + ' / AP ' + g.me('P1').ap);
   }
 
   console.log('— 虹夏：玩家选择压制，血量更低时再选一次 —');

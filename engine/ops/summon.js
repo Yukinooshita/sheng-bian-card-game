@@ -36,6 +36,8 @@ module.exports = function (pid, source, e, ctx, t) {
         const qp = this.me(q);
         qp.field.forEach((u, slot) => {
           if (!u) return;
+          // 敌方指令清场跳过带「不受敌方指令影响」的单位（四皇）：留场、不计入抽牌总数、装备不跟随
+          if (this.isCommandImmune(pid, u, ctx)) return;
           qp.field[slot] = null;
           u.dead = true;
           items.push({ owner: q, cid: u.cardId, kind: 'unit', block: !!u.blockGranted });
@@ -46,6 +48,7 @@ module.exports = function (pid, source, e, ctx, t) {
         // 装置视为位于槽 1..n 之后的额外部署槽队列
         qp.devices.slice().forEach((d) => {
           if (!d) return;
+          if (this.isCommandImmune(pid, d, ctx)) return;
           d.dead = true;
           items.push({ owner: q, cid: d.cardId, kind: 'device', block: !!d.blockGranted });
           // 装置身上的装备同样按主人与格挡标记收进 items 并清空
@@ -102,7 +105,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 压制双方场上等级最高的单位（完全压制）
     case 'suppressAllHighest': {
       ['P1', 'P2'].forEach((q) => {
-        const list = this.me(q).field.filter(Boolean);
+        const list = this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx);
         if (!list.length) return;
         const maxLv = Math.max(...list.map((u) => u.level));
         list.filter((u) => u.level === maxLv).forEach((u) => {
@@ -126,17 +129,18 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 消灭对方 1 个等级 ≤ N 的单位（东乡美森）
     case 'destroyLowEnemy': {
-      const list = this.foe(pid).field.filter((u) => u && u.level <= (e.maxLevel || 2));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level <= (e.maxLevel || 2)), ctx);
       if (!list.length) { this.log('敌方没有符合条件的单位。'); break; }
       const one = list[this.rng.int(list.length)];
       this.log(`${one.name} 被消灭。`);
       this.killUnit(one, true, { die: false });
       break;
     }
-    // 眩晕敌方全体
+    // 眩晕敌方全体（含敌方装置；跳过免疫眩晕与不受敌方指令影响的单位）
     case 'stunEnemyAll': {
-      this.foe(pid).field.forEach((u) => {
-        if (!u || (u.kw && u.kw.immuneStun)) return;
+      const fp = this.foe(pid);
+      const list = fp.field.concat(fp.devices || []).filter((u) => u && !(u.kw && u.kw.immuneStun));
+      this.filterCommandTargets(pid, list, ctx).forEach((u) => {
         this.addStun(u, e.value || 1, pid);
         this.log(`${u.name} 被眩晕 ${e.value || 1} 回合。`);
       });

@@ -202,7 +202,6 @@ module.exports = {
       if (!chosenUnit) fail('需要选择一个单位');
       if (chosenUnit.owner !== pid) {
         if (!this.targetable(pid, chosenUnit)) fail('该单位处于隐匿状态');
-        if (chosenUnit.kw && chosenUnit.kw.immuneCmd) fail(`${chosenUnit.name} 不受敌方指令影响`);
       }
       const blocked = this.commandTargetBlock(def, chosenUnit);
       if (blocked) fail(blocked);

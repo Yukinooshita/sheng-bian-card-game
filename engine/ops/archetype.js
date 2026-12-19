@@ -15,7 +15,7 @@ module.exports = function (pid, source, e, ctx, t) {
   switch (e.op) {
     // 突围：放逐敌方 1 张单位，若没有则己方全体 +20/+10（1 回合）
     case 'exileAnyOrBuff': {
-      const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile)), ctx);
       if (list.length) {
         this.exileUnit(list[this.rng.int(list.length)]);
         break;
@@ -78,7 +78,7 @@ module.exports = function (pid, source, e, ctx, t) {
       for (let k = 0; k < n; k++) this.discardRandom(pid, 1);
       const before = ['P1', 'P2'].reduce((s, q) => s + this.me(q).field.filter(Boolean).length, 0);
       for (let k = 0; k < n; k++) {
-        me.field.concat(this.foe(pid).field).filter(Boolean).forEach((u) => {
+        this.filterCommandTargets(pid, me.field.concat(this.foe(pid).field).filter(Boolean), ctx).forEach((u) => {
           this.damageUnit(u, 30, { ignoreDefense: true, defer: true });
         });
         this.sweepDead();
@@ -115,7 +115,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'naoDeploy': {
       const p = this.me(pid);
       this.discardRandom(pid, 2);
-      const list = this.foe(pid).field.filter((u) => u && u.level <= 2 && !(u.kw && u.kw.noExile));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level <= 2 && !(u.kw && u.kw.noExile)), ctx);
       if (list.length) {
         this.exileUnit(list[this.rng.int(list.length)]);
       } else if (source && !source.dead) {
@@ -131,7 +131,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 有宇弃牌：对敌方 1 张单位 25，若没有敌方失去 1 生命
     case 'yuuDiscard': {
-      const list = this.foe(pid).field.filter(Boolean);
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
       if (list.length) {
         const one = list[this.rng.int(list.length)];
         this.damageUnit(one, e.value || 25, { defer: true });
@@ -149,7 +149,7 @@ module.exports = function (pid, source, e, ctx, t) {
         for (let k = 0; k < n; k++) this.discardRandom(q, 1);
         this.draw(q, e.draw || 6, '星之海学园');
       });
-      const list = this.foe(pid).field.filter((u) => u && u.level <= 2 && !(u.kw && u.kw.noExile));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level <= 2 && !(u.kw && u.kw.noExile)), ctx);
       if (list.length) {
         this.exileUnit(list[this.rng.int(list.length)]);
       } else {
@@ -178,7 +178,7 @@ module.exports = function (pid, source, e, ctx, t) {
         if (k % 2 === 1) {
           pairs += 1;
           this.draw(pid, 1, '漆黑烈焰使');
-          const list = this.foe(pid).field.filter(Boolean);
+          const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
           if (list.length) this.damageUnit(list[this.rng.int(list.length)], 25, { defer: true, source, command: true });
           else this.damagePlayer(otherOf(pid), 1, source);
         }

@@ -23,8 +23,8 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 眩晕敌方等级 ≤ N 的单位
     case 'stunEnemyAtMost': {
-      this.foe(pid).field.forEach((u) => {
-        if (u && u.level <= (e.maxLevel || 2) && !(u.kw && u.kw.immuneStun)) {
+      this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx).forEach((u) => {
+        if (u.level <= (e.maxLevel || 2) && !(u.kw && u.kw.immuneStun)) {
           this.addStun(u, e.value || 1, pid);
           this.log(`${u.name} 被眩晕。`);
         }
@@ -88,7 +88,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'exileReturn': {
       let target = t.units[0];
       if (!target) {
-        const list = this.foe(pid).field.filter(Boolean);
+        const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
         target = list.length ? list[this.rng.int(list.length)] : null;
       }
       if (!target) break;

@@ -15,7 +15,7 @@ module.exports = function (pid, source, e, ctx, t) {
   switch (e.op) {
     // 阿卡林：返回 2 张敌方单位；自己场上没有单位时抽 2 张
     case 'bounceEnemyOrDraw': {
-      const list = this.foe(pid).field.filter(Boolean);
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
       if (!list.length && me.field.filter(Boolean).length === 0) {
         this.draw(pid, e.value || 2, '阿卡林');
         break;
@@ -27,7 +27,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 娱乐部：返回 1 张单位，敌方下 2 回合无法抽牌
     case 'bounceAndBlockDraw': {
-      const list = this.foe(pid).field.filter(Boolean);
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
       if (list.length) this.bounceUnit(list[this.rng.int(list.length)], this.ownHasKw(pid, 'bounceToDeck'));
       this.foe(pid).noDrawTurns = Math.max(this.foe(pid).noDrawTurns || 0, e.value || 2);
       this.log(`${this.foe(pid).name} 下 ${e.value || 2} 个回合无法抽牌。`);

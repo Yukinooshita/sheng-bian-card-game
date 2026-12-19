@@ -34,14 +34,15 @@ module.exports = function (pid, source, e, ctx, t) {
     // 随机一个敌方单位耐久 -1，并压制它左右相邻的敌方单位
     case 'drainSuppressAdjacent': {
       const fp = this.foe(pid);
-      const list = fp.field.filter(Boolean);
+      const list = this.filterCommandTargets(pid, fp.field.filter(Boolean), ctx);
       if (!list.length) { this.log('敌方场上没有单位。'); break; }
       const one = list[this.rng.int(list.length)];
       const idx = fp.field.findIndex((u) => u === one);
       one.dur -= 1;
       this.log(`${one.name} 耐久 -1（剩 ${one.dur}）。`);
       if (one.dur <= 0) this.killUnit(one, !!one.kw.wither);
-      [fp.field[idx - 1], fp.field[idx + 1]].filter((u) => u && !u.dead).forEach((u) => {
+      const nbs = this.filterCommandTargets(pid, [fp.field[idx - 1], fp.field[idx + 1]].filter((u) => u && !u.dead), ctx);
+      nbs.forEach((u) => {
         if (u.kw && u.kw.unsuppressible) return;
         this.addSuppress(u, 1, pid);
         this.log(`${u.name} 的相邻单位被压制。`);
@@ -117,7 +118,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 随机弹回 1 个敌方单位，其主人抽 N 张
     case 'bounceEnemyDraw': {
       const fp = this.foe(pid);
-      const list = fp.field.filter(Boolean);
+      const list = this.filterCommandTargets(pid, fp.field.filter(Boolean), ctx);
       if (!list.length) { this.log('敌方场上没有单位。'); break; }
       const one = list[this.rng.int(list.length)];
       const idx = fp.field.findIndex((u) => u === one);
@@ -146,7 +147,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 消灭所有被压制/遏制的单位（默认双方）
     case 'destroySuppressed': {
       ['P1', 'P2'].forEach((q) => {
-        this.me(q).field.filter(Boolean).forEach((u) => {
+        this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx).forEach((u) => {
           if ((u.suppress || 0) > 0) this.killUnit(u, true, { die: false });
         });
       });

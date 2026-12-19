@@ -150,7 +150,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 眩晕等级更低的敌方单位（天堂真矢）
     case 'stunLowerEnemy': {
-      const list = this.foe(pid).field.filter((u) => u && u.level < (source ? source.level : 99));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level < (source ? source.level : 99)), ctx);
       if (!list.length) { this.log('没有等级更低的敌方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
       this.addStun(pick, e.value || 1, pid);
@@ -159,7 +159,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 压制等级更高的敌方单位（克洛）
     case 'suppressHigherEnemy': {
-      const list = this.foe(pid).field.filter((u) => u && u.level > (source ? source.level : 0) && !(u.kw && u.kw.unsuppressible));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level > (source ? source.level : 0) && !(u.kw && u.kw.unsuppressible)), ctx);
       if (!list.length) { this.log('没有等级更高的敌方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
       this.addSuppress(pick, e.value || 1, pid);
@@ -172,7 +172,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!target) break;
       const p = this.me(target.owner);
       const idx = p.field.findIndex((x) => x === target);
-      [p.field[idx - 1], p.field[idx + 1]].filter((u) => u && !u.dead).forEach((u) => {
+      const nbs = this.filterCommandTargets(pid, [p.field[idx - 1], p.field[idx + 1]].filter((u) => u && !u.dead), ctx);
+      nbs.forEach((u) => {
         this.damageUnit(u, e.value || 20, { ignoreDefense: true, defer: true, source });
       });
       this.sweepDead();

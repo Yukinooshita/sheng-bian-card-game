@@ -32,7 +32,7 @@ module.exports = function (pid, source, e, ctx, t) {
       break;
     }
     case 'bounceEnemyOne': {
-      const list = this.foe(pid).field.filter(Boolean);
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
       if (!list.length) { this.log('敌方没有单位。'); break; }
       this.bounceUnit(list[this.rng.int(list.length)], this.ownHasKw(pid, 'bounceToDeck'));
       break;
@@ -64,7 +64,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!n) { this.log('本回合没有失去行动点，不结算。'); break; }
       for (let k = 0; k < n; k++) {
         if (e.mode === 'dur') {
-          const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.me(q).field.filter(Boolean)), []);
+          const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx)), []);
           if (!list.length) break;
           const pick = list[this.rng.int(list.length)];
           pick.dur -= 1;
@@ -79,7 +79,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 尤莉：场上所有耐久 ≤ N 的单位进弃牌区
     case 'destroyLowDur': {
       ['P1', 'P2'].forEach((q) => {
-        this.me(q).field.filter(Boolean).forEach((u) => {
+        this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx).forEach((u) => {
           if (u.dur <= (e.value || 2)) {
             this.log(`${u.name} 耐久 ≤${e.value || 2}，进入弃牌区。`);
             this.killUnit(u, false);

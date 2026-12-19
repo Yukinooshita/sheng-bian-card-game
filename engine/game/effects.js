@@ -210,12 +210,26 @@ module.exports = {
   },
 
 
+  // 「不受敌方指令影响」：仅当本次结算是指令卡效果（ctx.command）且目标属于对方、在场并带 kw.immuneCmd
+  isCommandImmune(pid, unit, ctx) {
+    return !!(ctx && ctx.command && unit && !unit.dead && unit.owner !== pid && unit.kw && unit.kw.immuneCmd);
+  },
+
+
+  // 过滤掉敌方不受指令影响的单位（非指令结算原样返回）
+  filterCommandTargets(pid, units, ctx) {
+    if (!ctx || !ctx.command) return units || [];
+    return (units || []).filter((u) => !this.isCommandImmune(pid, u, ctx));
+  },
+
+
   applyEffect(pid, source, e, ctx) {
     ctx = ctx || {};
     if (!this.checkCond(pid, source, e, ctx)) return;
     // 只在第 N 次攻击时触发的效果（例如巴麻美）
     if (e.whenAttackIndex && ctx.attackIndex !== e.whenAttackIndex) return;
     const t = this.resolveTargets(pid, source, e.target, ctx, e);
+    if (ctx.command && t && Array.isArray(t.units)) t.units = this.filterCommandTargets(pid, t.units, ctx);
     let done = false;
     for (const group of OP_GROUPS) {
       if (group.call(this, pid, source, e, ctx, t)) { done = true; break; }

@@ -16,7 +16,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 眩晕所有受伤单位，并按上回合亡计次数加“本间芽衣子”进弃牌区
     case 'stunWoundedAndAdd': {
       ['P1', 'P2'].forEach((q) => {
-        this.me(q).field.filter(Boolean).forEach((u) => {
+        this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx).forEach((u) => {
           if (u.hp < u.hpMax) {
             this.addStun(u, e.value || 1, pid);
             this.log(`${u.name} 受伤且被眩晕。`);
@@ -45,7 +45,7 @@ module.exports = function (pid, source, e, ctx, t) {
         this.log(`${pick.name} 被消灭（单刀直入）。`);
         this.killUnit(pick, true, { die: false });
       }
-      const foeList = this.foe(pid).field.filter(Boolean);
+      const foeList = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
       if (foeList.length) {
         const target = foeList[this.rng.int(foeList.length)];
         this.log(`${target.name} 被消灭（单刀直入）。`);

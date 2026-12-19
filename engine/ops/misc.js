@@ -43,7 +43,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 完全遏制（压制 2 层）双方场上等级最低的单位（暴走）
     case 'suppressAllLowest': {
       ['P1', 'P2'].forEach((q) => {
-        const list = this.me(q).field.filter(Boolean);
+        const list = this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx);
         if (!list.length) return;
         const minLv = Math.min(...list.map((u) => u.level));
         list.filter((u) => u.level === minLv).forEach((u) => {
@@ -100,7 +100,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 遏制 1 张敌方单位，若没有则敌方弃 1 张（黑金锯手）
     case 'suppressOrDiscardFoe': {
-      const list = this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.unsuppressible));
+      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.unsuppressible)), ctx);
       if (!list.length) {
         this.log('敌方没有可遏制的单位，改为弃牌。');
         this.discardRandom(otherOf(pid), e.value || 1);
@@ -174,7 +174,7 @@ module.exports = function (pid, source, e, ctx, t) {
           this.notifyDiscard(q);
         }
         for (let k = 0; k < n; k++) {
-          const list = qp.field.filter(Boolean);
+          const list = this.filterCommandTargets(pid, qp.field.filter(Boolean), ctx);
           if (list.length) {
             const one = list[this.rng.int(list.length)];
             this.damageUnit(one, e.value || 20, { defer: true });
@@ -194,8 +194,9 @@ module.exports = function (pid, source, e, ctx, t) {
         this.damageUnit(u, e.value || 50, { defer: true });
         const p = this.me(u.owner);
         const idx = p.field.findIndex((x) => x === u);
-        [p.field[idx - 1], p.field[idx + 1]].forEach((nb) => {
-          if (!nb || nb.dead || (nb.kw && nb.kw.unsuppressible)) return;
+        const nbs = this.filterCommandTargets(pid, [p.field[idx - 1], p.field[idx + 1]].filter((nb) => nb && !nb.dead), ctx);
+        nbs.forEach((nb) => {
+          if (nb.kw && nb.kw.unsuppressible) return;
           this.addSuppress(nb, 1, pid);
           this.log(`${nb.name} 被压制 ${nb.suppress} 层。`);
         });
@@ -205,7 +206,7 @@ module.exports = function (pid, source, e, ctx, t) {
     // 压制所有攻击力低于来源的敌方单位（秋山澪）
     case 'suppressLowerAtk': {
       const base = source && source.uid ? source.atk : 0;
-      this.foe(pid).field.filter(Boolean).forEach((u) => {
+      this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx).forEach((u) => {
         if (u.atk >= base || (u.kw && u.kw.unsuppressible)) return;
         this.addSuppress(u, 1, pid);
         this.log(`${u.name} 攻击低于 ${source ? source.name : '来源'}，被压制 ${u.suppress} 层。`);
@@ -246,8 +247,8 @@ module.exports = function (pid, source, e, ctx, t) {
     // 眩晕双方等级 ≥ N 的单位（冬之钟）
     case 'stunLevelAtLeast': {
       ['P1', 'P2'].forEach((q) => {
-        this.me(q).field.forEach((u) => {
-          if (u && u.level >= (e.level || 3) && !(u.kw && u.kw.immuneStun)) {
+        this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx).forEach((u) => {
+          if (u.level >= (e.level || 3) && !(u.kw && u.kw.immuneStun)) {
             this.addStun(u, e.value || 1, pid);
             this.log(`${u.name} 被眩晕 ${e.value || 1} 回合。`);
           }

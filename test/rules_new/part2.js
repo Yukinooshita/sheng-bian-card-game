@@ -2,7 +2,7 @@
 
 /** 规则断言（下）：阵亡区 / 除外 / 衍生物 / 免疫 / 固有 */
 module.exports = function run(t) {
-  const { ok, fresh, put, giveHand } = t;
+  const { ok, fresh, put, giveHand, DB } = t;
 
   console.log('— 进入阵亡区触发（丘比） —');
   {
@@ -97,14 +97,103 @@ module.exports = function run(t) {
     ok(big.level === 4, '测试用单位等级应为 4');
   }
 
-  console.log('— 免疫敌方指令 —');
+  console.log('— 免疫敌方指令：可选中、正常扣费，四皇不受影响 —');
   {
     const g = fresh();
     const boss = put(g, 'P2', 'u_op_5', 0); // 四皇
     const i = giveHand(g, 'P1', 'c_yan_1');  // 烈焰弹
     g.me('P1').ap = 6;
+    const hp0 = boss.hp;
     const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: boss.uid } });
-    ok(!r.ok, '四皇不受敌方指令影响，应被拒绝');
+    ok(r.ok, '四皇仍可被敌方指令选为目标（指令正常施放）：' + (r.error || ''));
+    ok(boss.hp === hp0 && boss.dmg === 0, '四皇不受敌方指令效果影响（不掉血）');
+    ok(g.me('P1').ap === 4 && g.me('P1').discard.indexOf('c_yan_1') >= 0, '指令正常扣费并进弃牌区');
+  }
+  {
+    // 断言 1：敌方单目标指令（返回 / 伤害）选四皇均正常施放并扣费，四皇面板与状态不变。
+    const g = fresh();
+    const boss = put(g, 'P2', 'u_op_5', 0);
+    g.me('P1').ap = 9;
+    const iBounce = giveHand(g, 'P1', 'c_gak_2'); // 紧急状况应对手册：返回 + 弃牌
+    const rB = g.action('P1', { type: 'command', hand: iBounce, target: { kind: 'unit', uid: boss.uid } });
+    ok(rB.ok && boss.owner === 'P2' && g.me('P2').field[0] && g.me('P2').field[0].uid === boss.uid,
+      '返回指令选四皇应正常施放但四皇留在场上：' + (rB.error || ''));
+    const iDestroy = giveHand(g, 'P1', 'c_yuyu_2'); // 锻坏：对 1 个单位 80 伤害（1 费）
+    const hp1 = boss.hp;
+    const rD = g.action('P1', { type: 'command', hand: iDestroy, target: { kind: 'unit', uid: boss.uid } });
+    ok(rD.ok && boss.dmg === 0 && boss.hp === hp1, '伤害指令选四皇应正常施放但四皇不掉血：' + (rD.error || ''));
+    ok(g.me('P1').ap === 9 - 2 - 1, '两条指令应正常扣费（2 + 1 点），实际剩 ' + g.me('P1').ap);
+  }
+  {
+    // 断言 2：敌方 clearFieldDraw 清场时四皇留场、不计入抽牌总数；敌方 stunEnemyAll 跳过四皇但眩晕其它敌方单位与装置。
+    const g = fresh();
+    g.me('P1').hand = [{ cid: 'c_mad_1', uses: 0 }];
+    g.me('P2').hand = [];
+    g.me('P1').deck = Array(10).fill('u_yan_1');
+    g.me('P2').deck = Array(10).fill('u_yan_1');
+    g.me('P1').ap = 3;
+    put(g, 'P1', 'u_yan_1', 0);
+    const boss = put(g, 'P2', 'u_op_5', 0);
+    put(g, 'P2', 'u_yan_1', 1);
+    const rC = g.action('P1', { type: 'command', hand: 0 });
+    ok(rC.ok, '魔女之夜应可用：' + (rC.error || ''));
+    ok(!boss.dead && g.me('P2').field[0] && g.me('P2').field[0].uid === boss.uid, '敌方指令清场应跳过四皇，四皇留场');
+    ok(g.me('P1').field.every((u) => !u) && !g.me('P2').field[1], '其它单位仍被清场');
+    ok(g.me('P1').hand.length === 2 && g.me('P2').hand.length === 2,
+      '四皇不计入抽牌总数（清掉 2 张，双方各抽 2），实际 ' + g.me('P1').hand.length + '/' + g.me('P2').hand.length);
+
+    const g2 = fresh();
+    put(g2, 'P1', 'u_op_4', 0); // 满足旧霸王色 Ⅳ 级前置（也兼容 06 删除 require）
+    const boss2 = put(g2, 'P2', 'u_op_5', 1);
+    const small = put(g2, 'P2', 'u_yan_1', 0);
+    const dev = g2.makeUnit('x_gqux_11', 'P2');
+    g2.me('P2').devices.push(dev);
+    g2.recalcAll();
+    g2.me('P1').ap = 5;
+    const iStun = giveHand(g2, 'P1', 'c_op_3');
+    const rS = g2.action('P1', { type: 'command', hand: iStun });
+    ok(rS.ok, '霸王色应可用：' + (rS.error || ''));
+    ok(!boss2.stunned && small.stunned && dev.stunned,
+      'stunEnemyAll 跳过敌方四皇，仍眩晕其它敌方单位与装置，实际 四皇' + boss2.stunned + ' 小兵' + small.stunned + ' 装置' + dev.stunned);
+  }
+  {
+    // 断言 3：己方指令可正常增益己方四皇；敌方单位非指令效果（onDeploy 压制 / 亡计伤害）仍可影响四皇。
+    const g = fresh();
+    const myBoss = put(g, 'P1', 'u_op_5', 0);
+    g.me('P1').ap = 3;
+    const i = giveHand(g, 'P1', 'c_sen_1');
+    const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: myBoss.uid } });
+    ok(r.ok && myBoss.atk === 85 && myBoss.hpMax === 90, '己方指令可正常增益己方四皇（80/80 → 85/90），实际 ' + myBoss.atk + '/' + myBoss.hpMax);
+
+    const g2 = fresh();
+    const boss2 = put(g2, 'P1', 'u_op_5', 0);
+    const enemy = put(g2, 'P2', 'x_gqux_9', 0); // 魔女：部署时压制 1 张敌方单位（单位效果，非指令）
+    g2.fire(enemy, 'onDeploy', {});
+    ok(boss2.suppress === 1, '敌方单位非指令效果仍可压制四皇，实际压制 ' + boss2.suppress);
+    g2.applyEffect('P2', null, DB.cards.u_yan_7.effects.onDeath[0], {});
+    ok(boss2.dmg === 10, '敌方单位亡计（非指令伤害）仍可伤害四皇，实际 dmg=' + boss2.dmg);
+  }
+  {
+    // 断言 4：手牌中的四皇不在场，仍可被敌方指令放回牌库底；平泽唯 commandImmune 光环同样免疫敌方指令。
+    const g = fresh();
+    g.me('P2').hand = [{ cid: 'u_op_5', uses: 0 }];
+    g.me('P2').deck = ['u_yan_1'];
+    g.me('P1').ap = 3;
+    const i = giveHand(g, 'P1', 'c_op_1');
+    const r = g.action('P1', { type: 'command', hand: i });
+    ok(r.ok && g.me('P2').hand.length === 0 && g.me('P2').deck[0] === 'u_op_5',
+      '手牌中的四皇不在场，仍可被敌方指令放回牌库底：' + (r.error || ''));
+
+    const g2 = fresh();
+    put(g2, 'P2', 'x_keion_4', 0); // Ⅲ
+    put(g2, 'P2', 'x_keion_5', 1); // Ⅳ
+    const wei = put(g2, 'P2', 'x_keion_7', 2); // 平泽唯：≥3 张己方不受敌方指令影响
+    ok(g2.me('P2').field.filter(Boolean).every((u) => u.kw.immuneCmd), '平泽唯光环应使己方全体带 immuneCmd');
+    g2.me('P1').ap = 3;
+    const i2 = giveHand(g2, 'P1', 'c_yan_1');
+    const hp0 = wei.hp;
+    const r2 = g2.action('P1', { type: 'command', hand: i2, target: { kind: 'unit', uid: wei.uid } });
+    ok(r2.ok && wei.dmg === 0 && wei.hp === hp0, '平泽唯光环的 immuneCmd 同样免疫敌方指令效果：' + (r2.error || ''));
   }
 
   console.log('— 贝斯笑话：Ⅱ 级攻击免费 —');
