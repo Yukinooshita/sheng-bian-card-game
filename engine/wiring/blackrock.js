@@ -47,9 +47,12 @@ module.exports = {
       { op: 'discardOpponent', value: 2 }
     ]
   },
-  // 小小鸟：从阵亡区拿 2 张单位当装备挂到 Ⅳ 级及以上单位上，并修复它
+  // 小小鸟：从己方阵亡区随机取 2 张单位牌装备到 1 张当前等级 ≥Ⅳ 的单位（双方含装置）并修复它
   x_blackrock_c2: {
-    target: 'allyUnit',
+    target: 'unit',
+    deviceTargets: true,
+    targetMinLevel: 4,
+    require: { graveUnitsAtLeast: 2 },
     effects: [{ op: 'equipFromGrave', minLevel: 4, value: 2, target: 'chosen' }]
   },
   // 暴走：完全遏制双方等级最低的单位，把狂岩射手或由宇加入手牌

@@ -198,6 +198,9 @@ module.exports = {
       const blocked = this.commandTargetBlock(def, chosenUnit);
       if (blocked) fail(blocked);
     }
+    if (chosenUnit && def.targetMinLevel && chosenUnit.level < def.targetMinLevel) {
+      fail(`${chosenUnit.name} 等级不足（需要 ${def.targetMinLevel} 级及以上）`);
+    }
     return { skipTarget: false, chosenUnit };
   },
 
@@ -218,6 +221,15 @@ module.exports = {
       if (!p.field.some((u) => u && u.level >= def.require.ownHasLevelAtLeast)) {
         fail(`需要己方有 ${def.require.ownHasLevelAtLeast} 级及以上单位在场才能使用`);
       }
+    }
+    // 己方阵亡区至少 N 张单位牌才能使用（小小鸟）
+    if (def.require && def.require.graveUnitsAtLeast) {
+      const need = def.require.graveUnitsAtLeast;
+      const have = p.grave.filter((raw) => {
+        const d = CARDS[cidOf(raw)];
+        return d && d.type === 'unit';
+      }).length;
+      if (have < need) fail(`需要己方阵亡区至少 ${need} 张单位牌才能使用`);
     }
 
     const targetInfo = this.resolveCommandTarget(pid, def, a);

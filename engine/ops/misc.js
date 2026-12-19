@@ -81,11 +81,11 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${this.me(pid).name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
       break;
     }
-    // 从阵亡区把单位当装备挂到一张高等级单位身上，并修复它（小小鸟）
+    // 从施放者阵亡区随机取 N 张单位牌作为装备挂到目标上（加攻与等级、不加血），并修复目标（小小鸟）
     case 'equipFromGrave': {
-      const target = t.units.find((u) => u.level >= (e.minLevel || 4));
+      const target = t.units.find((u) => u && !u.dead && u.level >= (e.minLevel || 4));
       if (!target) { this.log('没有等级足够的单位可以装备。'); break; }
-      const p = this.me(target.owner);
+      const p = this.me(pid);
       // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象：读出时保留格挡标记
       const pool = p.grave.filter((raw) => {
         const cid = cidOf(raw);
@@ -93,7 +93,8 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       if (!pool.length) { this.log('阵亡区没有单位。'); break; }
       let n = 0;
-      for (let k = 0; k < (e.value || 2) && pool.length; k++) {
+      const take = Math.min(e.value || 2, pool.length);
+      for (let k = 0; k < take; k++) {
         const raw = pool.splice(this.rng.int(pool.length), 1)[0];
         const gi = p.grave.indexOf(raw);
         if (gi < 0) continue;
@@ -101,14 +102,14 @@ module.exports = function (pid, source, e, ctx, t) {
         const cid = cidOf(raw);
         const d = CARDS[cid];
         target.equip.push({
-          cid, atk: d.atk || 0, hp: d.hp || 0, level: d.level, perm: true,
-          owner: target.owner, block: !!(raw && raw.block)
+          cid, atk: d.atk || 0, hp: 0, levelBonus: d.level, perm: true,
+          owner: pid, block: !!(raw && raw.block)
         });
         n += 1;
         this.log(`${d.name} 作为装备挂到 ${target.name} 上（攻 +${d.atk || 0}）。`);
       }
-      target.dmg = 0;
       this.recalcAll();
+      this.repairUnit(target);
       this.log(`${target.name} 被修复${n ? '，并继承 ' + n + ' 张装备' : ''}。`);
       break;
     }

@@ -59,7 +59,7 @@ function scaffold(g, pid) {
   // 手牌给点东西，避免“手里没牌”分支崩
   for (let i = 0; i < 3; i++) me.hand.push({ cid: 'u_yan_1', uses: 0 });
   me.discard.push('u_yan_1', 'u_yan_1');
-  me.grave.push('u_yan_1');
+  me.grave.push('u_yan_1', 'u_yan_1');
 }
 
 // 目标必须满足卡面限制（不可压制 / 隐匿），否则冒烟会被“合法拒绝”误报成崩溃；

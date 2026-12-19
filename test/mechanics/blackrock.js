@@ -219,4 +219,100 @@ module.exports = function run(t) {
     g6.me('P1').ap = 9;
     ok(!g6.action('P1', { type: 'deploy', hand: h6, slot: 0 }).ok, '由宇不能直接部署');
   }
+
+  console.log('— 黑岩：小小鸟（前置 / 目标 / 取墓 / 装备 / 修复 / 四皇跳过 / 提升等级升变）—');
+  {
+    // 前置：己方阵亡区不足 2 张单位牌直接拒绝（不扣 AP / 不计次 / 指令留在手牌）；补足后可打出
+    const g = fresh();
+    const host = put(g, 'P1', 'x_blackrock_4', 0);
+    g.me('P1').hand = [{ cid: 'x_blackrock_c2', uses: 0 }];
+    g.me('P1').grave = ['u_yan_1', 'c_yan_1'];
+    g.me('P1').ap = 5;
+    const r0 = g.action('P1', { type: 'command', hand: 0, target: { side: 'ally', uid: host.uid } });
+    ok(!r0.ok && /需要己方阵亡区至少 2 张单位牌/.test(r0.error || ''), '阵亡区单位牌不足 2 张时应拒绝：' + JSON.stringify(r0));
+    ok(g.me('P1').ap === 5 && !g.me('P1').commandUses['x_blackrock_c2'] && g.me('P1').hand.length === 1, '拒绝时不扣行动点、不计使用次数、指令仍在手牌');
+    g.me('P1').grave = ['u_yan_1', 'u_yan_1', 'c_yan_1'];
+    const r1 = g.action('P1', { type: 'command', hand: 0, target: { side: 'ally', uid: host.uid } });
+    ok(r1.ok && g.me('P1').ap === 3, '补足 2 张单位牌后小小鸟应可用且扣 2 点行动点：' + (r1.error || '') + ' ap ' + g.me('P1').ap);
+  }
+  {
+    // 目标：低于 Ⅳ 拒绝；敌方单位 / 己方装置可作目标；敌方四皇目标效果整体跳过
+    const g = fresh();
+    const low = put(g, 'P1', 'x_blackrock_3', 0); // Ⅲ
+    g.me('P1').hand = [{ cid: 'x_blackrock_c2', uses: 0 }];
+    g.me('P1').grave = ['u_yan_1', 'u_yan_1'];
+    g.me('P1').ap = 5;
+    const bad = g.action('P1', { type: 'command', hand: 0, target: { side: 'ally', uid: low.uid } });
+    ok(!bad.ok && /等级不足/.test(bad.error || '') && g.me('P1').ap === 5, '低于 Ⅳ 的目标应被拒绝且不扣行动点：' + JSON.stringify(bad));
+
+    const g2 = fresh();
+    const foeT = put(g2, 'P2', 'x_blackrock_4', 0);
+    foeT.dmg = 20;
+    g2.me('P1').grave = ['x_blackrock_1', 'x_blackrock_1'];
+    g2.me('P1').hand = [{ cid: 'x_blackrock_c2', uses: 0 }];
+    g2.me('P1').ap = 5;
+    const r2 = g2.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: foeT.uid } });
+    ok(r2.ok && foeT.equip.length === 2 && foeT.dmg === 0 && foeT.hp === foeT.hpMax, '敌方单位可作目标并获得装备与修复：' + (r2.error || ''));
+
+    const g3 = fresh();
+    const dev = g3.makeUnit('x_anohana_7', 'P1'); // Ⅵ 装置
+    g3.me('P1').devices.push(dev);
+    g3.recalcAll();
+    g3.me('P1').grave = ['x_blackrock_1', 'x_blackrock_1'];
+    g3.me('P1').hand = [{ cid: 'x_blackrock_c2', uses: 0 }];
+    g3.me('P1').ap = 5;
+    const r3 = g3.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: dev.uid, side: 'ally' } });
+    ok(r3.ok && dev.equip.length === 2 && dev.level === 8, '己方装置可作目标并加装备与等级（6→8），实际 ' + dev.level + ' ' + (r3.error || ''));
+
+    const g4 = fresh();
+    const emperor = put(g4, 'P2', 'u_op_5', 0);
+    emperor.dmg = 30;
+    g4.me('P1').grave = ['x_blackrock_1', 'x_blackrock_1'];
+    g4.me('P1').hand = [{ cid: 'x_blackrock_c2', uses: 0 }];
+    g4.me('P1').ap = 5;
+    const r4 = g4.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: emperor.uid } });
+    ok(r4.ok && g4.me('P1').ap === 3, '敌方四皇可被选中并正常施放扣费：' + (r4.error || ''));
+    ok(g4.me('P1').grave.length === 2 && emperor.equip.length === 0 && emperor.dmg === 30, '敌方四皇目标应整体跳过（不取墓、不装备、不修复）');
+  }
+  {
+    // 取墓 / 装备属性 / 修复联动：3 单位 + 1 指令 → 随机取 2 张单位，加攻与等级、不加血，修复回满并触发 onRepair
+    const g = fresh();
+    const host = put(g, 'P1', 'x_blackrock_4', 0); // Ⅳ 65/75
+    host.dmg = 30;
+    put(g, 'P1', 'x_anohana_4', 1); // 鹤间知利子：己方单位被修复时 +20/+20
+    g.me('P1').grave = ['x_blackrock_1', 'x_blackrock_1', 'x_blackrock_1', 'c_yan_1'];
+    g.me('P1').hand = [{ cid: 'x_blackrock_c2', uses: 0 }];
+    g.me('P1').ap = 5;
+    const r = g.action('P1', { type: 'command', hand: 0, target: { side: 'ally', uid: host.uid } });
+    ok(r.ok, '小小鸟应可用：' + (r.error || ''));
+    ok(host.equip.length === 2 && g.me('P1').grave.length === 2 && g.me('P1').grave.indexOf('c_yan_1') >= 0, '应只从墓地随机取 2 张单位牌，指令牌留在墓地');
+    ok(host.atk === 65 + 50 && host.hpMax === 75, '宿主应加两张装备攻击（25×2）且不加血量，实际 ' + host.atk + '/' + host.hpMax);
+    ok(host.level === 6, '两张 Ⅰ 级装备应使当前等级 +2（Ⅳ→Ⅵ），实际 ' + host.level);
+    ok(host.dmg === 0 && host.hp === host.hpMax && host.atkMod === 20 && host.hpMod === 20, '应修复回满并触发 onRepair 联动 +20/+20，实际 dmg ' + host.dmg + ' atkMod ' + host.atkMod);
+  }
+  {
+    // 装备提高的当前等级可作由宇升变材料；升变时装备按主人进施放者弃牌区：只触发进入弃牌区时、不触发弃掉时
+    const g = fresh();
+    const host = put(g, 'P1', 'x_blackrock_4', 0);
+    host.equip.push({ cid: 'x_blackrock_1', atk: 25, hp: 0, levelBonus: 1, perm: true, owner: 'P1' });
+    g.recalcAll();
+    ok(host.level === 5, 'Ⅳ 级宿主装备 Ⅰ 级牌后当前等级应为 Ⅴ，实际 ' + host.level);
+    g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }];
+    const i = giveHand(g, 'P1', 'x_blackrock_7');
+    g.me('P1').ap = 9;
+    const r = g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [host.uid] });
+    ok(r.ok && g.me('P1').field[0].cardId === 'x_blackrock_7', '装备提升到 Ⅴ 的宿主应可作为由宇的 Ⅴ×1 材料升变：' + (r.error || ''));
+    ok(g.me('P1').discard.indexOf('x_blackrock_1') >= 0, '装备应按主人进入施放者弃牌区');
+    ok(g.me('P2').hand.length === 1, '装备进弃牌区只触发进入弃牌区时、不触发弃掉时（战轮妖精不令敌方弃牌）');
+
+    const g2 = fresh();
+    const host2 = put(g2, 'P1', 'x_blackrock_4', 0);
+    host2.equip.push({ cid: 'u_mad_5', atk: 40, hp: 0, levelBonus: 1, perm: true, owner: 'P1' }); // 晓美焰：进入弃牌区时 +5/+5 账本
+    g2.recalcAll();
+    const j = giveHand(g2, 'P1', 'x_blackrock_7');
+    g2.me('P1').ap = 9;
+    const r2 = g2.action('P1', { type: 'upgrade', hand: j, slot: 0, materials: [host2.uid] });
+    ok(r2.ok && g2.me('P1').discard.indexOf('u_mad_5') >= 0, '装备（晓美焰）升变时进弃牌区');
+    ok(g2.permBonus('P1', 'x_blackrock_7').atk === 5, '写进入弃牌区时的装备进弃牌区应触发 onDiscard（+5/+5 账本）');
+  }
 };
