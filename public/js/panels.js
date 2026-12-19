@@ -42,7 +42,8 @@
     if (!list.length) { wrap.classList.add('hidden'); S.pickSel.clear(); S.pickOrder = []; S.pickKey = ''; return; }
     const item = list[0];
     const key = item.kind + '|' + (item.n || '') + '|' + (item.value || '') + '|' + (item.reason || '') +
-      '|' + (item.remaining || '') + '|' + (item.unitUid || '') + '|' + S.view.me.hand.length + '|' + S.view.turn;
+      '|' + (item.remaining || '') + '|' + (item.unitUid || '') + '|' + S.view.me.hand.length + '|' + S.view.turn +
+      '|' + (item.status || '') + '|' + (item.cids || []).join(',');
     if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); S.pickOrder = []; }
 
     wrap.classList.remove('hidden');
@@ -54,23 +55,30 @@
       immediateAttackPick: '选择立即攻击目标',
       handToGravePick: '选择要放入墓地的手牌',
       graveUnitPick: '从墓地选择单位',
-      viewHandBottomPick: '查看敌方手牌'
+      viewHandBottomPick: '查看敌方手牌',
+      addOneOfPick: '选择要加入手牌的卡'
     };
-    $('pickTitle').textContent = titles[item.kind] || '选择';
+    $('pickTitle').textContent = item.kind === 'suppress' && item.status === 'pressure'
+      ? '选择要遏制的单位'
+      : (titles[item.kind] || '选择');
     $('pickRule').textContent =
       item.kind === 'discard'
         ? '规则：弃牌由你自己挑' + (item.filter ? '（只能选符合条件的牌）' : '') + (S.view.yourTurn ? '' : '（对手的效果，轮到你也能先选）')
         : item.kind === 'suppress'
-          ? '规则：可选双方场上任意单位（含装置）；不可压制与按隐匿规则不可选的目标不能选；也可以跳过本次压制'
-          : item.kind === 'repairPick'
-            ? '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1'
-            : item.kind === 'immediateAttackPick'
-              ? '规则：必须完成这次立即攻击，不能跳过或做其它操作'
-              : item.kind === 'handToGravePick' || item.kind === 'graveUnitPick'
-                ? '规则：每一步都不能取消或撤回'
-                : item.kind === 'viewHandBottomPick'
-                  ? '规则：选中的牌加入敌方牌库底；选定后不可撤回，也可以放弃此步'
-                  : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
+          ? (item.status === 'pressure'
+            ? '规则：只能选敌方场上单位与装置；不可压制不挡遏制；不能跳过'
+            : '规则：可选双方场上任意单位（含装置）；不可压制与按隐匿规则不可选的目标不能选；也可以跳过本次压制')
+          : item.kind === 'addOneOfPick'
+            ? '规则：从下面的卡中选 1 张加入手牌，不能跳过'
+            : item.kind === 'repairPick'
+              ? '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1'
+              : item.kind === 'immediateAttackPick'
+                ? '规则：必须完成这次立即攻击，不能跳过或做其它操作'
+                : item.kind === 'handToGravePick' || item.kind === 'graveUnitPick'
+                  ? '规则：每一步都不能取消或撤回'
+                  : item.kind === 'viewHandBottomPick'
+                    ? '规则：选中的牌加入敌方牌库底；选定后不可撤回，也可以放弃此步'
+                    : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
     const body = $('pickBody');
     body.innerHTML = '';
 
@@ -231,37 +239,59 @@
       return;
     }
 
-    // 选择压制的单位（虹夏）：双方场上单位与装置都可选，或跳过本次压制
+    // 暴走：从候选里选 1 张加入手牌（不可跳过）
+    if (item.kind === 'addOneOfPick') {
+      $('pickTip').textContent = (item.reason || '选择 1 张加入手牌') + '（不可跳过）';
+      (item.cids || []).forEach((cid) => {
+        const cd = def(cid);
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
+        pill.appendChild(E('span', 'pp-name', cd.name));
+        pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'addOneOfPick', cid } });
+        };
+        body.appendChild(pill);
+      });
+      return;
+    }
+
+    // 压制（虹夏）/ 遏制（黑金锯手，status:'pressure'）：候选 = 场上单位 + 装置并按隐匿规则过滤
     if (item.kind === 'suppress') {
-      $('pickTip').textContent = item.reason || '选择要压制的单位';
+      const pressure = item.status === 'pressure';
+      $('pickTip').textContent = item.reason || (pressure ? '选择要遏制的单位' : '选择要压制的单位');
       const v = S.view;
-      // 候选 = 该方场上单位 + 装置；排除不可压制，以及按通用隐匿规则不可选的目标（该方还有非隐匿单位时隐匿单位不可选）
+      // 压制排除不可压制；遏制不排除不可压制。该方还有非隐匿单位时隐匿单位不可选
       const sidePicks = (pl) => {
         const list = (pl.field || []).concat(pl.devices || []).filter(Boolean);
         const anyPublic = list.some((x) => !(x.kw && x.kw.stealth));
-        return list.filter((u) => !(u.kw && u.kw.unsuppressible) && (!(u.kw && u.kw.stealth) || !anyPublic));
+        return list.filter((u) => (pressure || !(u.kw && u.kw.unsuppressible)) && (!(u.kw && u.kw.stealth) || !anyPublic));
       };
-      const picks = sidePicks(v.me).map((u) => ({ u, own: true }))
-        .concat(sidePicks(v.foe).map((u) => ({ u, own: false })));
+      const picks = pressure
+        ? sidePicks(v.foe).map((u) => ({ u, own: false }))
+        : sidePicks(v.me).map((u) => ({ u, own: true })).concat(sidePicks(v.foe).map((u) => ({ u, own: false })));
       picks.forEach(({ u, own }) => {
         const pill = E('button', 'pick-pill targetable');
         pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
         pill.appendChild(E('span', 'pp-name', u.name + (own ? '（己方）' : '（敌方）') + (u.kw && u.kw.device ? '（装置）' : '')));
-        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + (u.suppress ? ' · 压制 ' + u.suppress : '')));
+        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + (u.suppress ? ' · 压制 ' + u.suppress : '') + (u.pressure ? ' · 遏制 ' + u.pressure : '')));
         pill.onclick = (ev) => {
           ev.stopPropagation();
           send({ t: 'action', action: { type: 'suppressPick', uid: u.uid } });
         };
         body.appendChild(pill);
       });
-      if (!picks.length) $('pickTip').textContent = '场上没有可以压制的单位。';
-      const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过效果');
-      skipBtn.title = '不压制任何单位，结束本次选择';
-      skipBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        send({ t: 'action', action: { type: 'suppressPick', skip: true } });
-      };
-      body.appendChild(skipBtn);
+      if (!picks.length) $('pickTip').textContent = pressure ? '场上没有可以遏制的单位。' : '场上没有可以压制的单位。';
+      if (!pressure) {
+        const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过效果');
+        skipBtn.title = '不压制任何单位，结束本次选择';
+        skipBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'suppressPick', skip: true } });
+        };
+        body.appendChild(skipBtn);
+      }
       return;
     }
 
@@ -338,7 +368,8 @@
       return '可以攻击：点一个敌方单位，或点对手信息栏打脸。';
     }
     if (src.mode === 'cmd') {
-      return '指令目标：点一个' + (S.cmd && S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd && S.cmd.kind === 'unit' ? '场上单位（含装置）' : '己方单位')) + '。';
+      const minTxt = cd.targetMinLevel ? '（当前等级 ≥ ' + (ROMAN[cd.targetMinLevel] || cd.targetMinLevel) + '）' : '';
+      return '指令目标：点一个' + (S.cmd && S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd && S.cmd.kind === 'unit' ? '场上单位（含装置）' : '己方单位')) + minTxt + '。';
     }
     if (src.mode === 'pick') {
       return '已选 ' + S.pickSel.size + ' 张：继续点手牌选择，选够后点「确认弃掉」。';

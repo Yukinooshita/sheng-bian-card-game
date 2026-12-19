@@ -154,8 +154,12 @@
       hint = pend.kind === 'discard'
         ? ('先选 ' + pend.n + ' 张要弃掉的牌（' + (pend.reason || '弃牌') + '）：直接点手牌多选，选够后点确认。')
         : pend.kind === 'suppress'
-          ? ('选择要压制的单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或点“跳过效果”不选。')
-          : pend.kind === 'repairPick'
+          ? (pend.status === 'pressure'
+            ? ('选择要遏制的单位（' + (pend.reason || '效果') + '）：点下方按钮选择敌方场上单位或装置，不能跳过。')
+            : ('选择要压制的单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或点“跳过效果”不选。'))
+          : pend.kind === 'addOneOfPick'
+            ? ('选择 1 张加入手牌（' + (pend.reason || '效果') + '）：点下方按钮选择，不能跳过。')
+            : pend.kind === 'repairPick'
             ? ('选择要修复的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或跳过获得生命 +1。')
             : pend.kind === 'immediateAttackPick'
               ? ('选择立即攻击目标（' + (pend.reason || '效果') + '）：必须完成这次攻击后才能进行其它操作。')
@@ -197,7 +201,8 @@
     } else if (S.cmd) {
       const cd = cmdCard();
       const where = S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd.kind === 'unit' ? '场上单位（含装置）' : '己方单位');
-      hint = '点击一个' + where + '作为指令目标' +
+      const minTxt = cd && cd.targetMinLevel ? '（当前等级 ≥ ' + (ROMAN[cd.targetMinLevel] || cd.targetMinLevel) + '）' : '';
+      hint = '点击一个' + where + minTxt + '作为指令目标' +
         (cd && canSkipCommandTarget(cd) ? '；也可以点「跳过此效果」继续结算，Esc 取消出牌。' : '；Esc / 右键取消出牌。');
     } else if (S.sel && S.sel.type === 'cmd') {
       hint = '已选中指令：点中栏「打出」打出，Esc 取消。';

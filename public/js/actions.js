@@ -103,8 +103,19 @@
           !v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast)) {
         return '需要场上有 ' + cd.require.ownHasLevelAtLeast + ' 级及以上的单位';
       }
+      if (cd.require && cd.require.graveUnitsAtLeast) {
+        const have = (v.me.grave || []).filter((cid) => {
+          const d = def(cid);
+          return d && d.type === 'unit';
+        }).length;
+        if (have < cd.require.graveUnitsAtLeast) {
+          return '己方阵亡区至少需要 ' + cd.require.graveUnitsAtLeast + ' 张单位牌';
+        }
+      }
       if (cd.target && !commandAnyTarget(cd) && !canSkipCommandTarget(cd)) {
-        return '场上没有可选的指令目标';
+        return cd.targetMinLevel
+          ? '场上没有当前等级 ≥ ' + (ROMAN[cd.targetMinLevel] || cd.targetMinLevel) + ' 的合法目标'
+          : '场上没有可选的指令目标';
       }
       return '';
     }

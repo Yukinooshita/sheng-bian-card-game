@@ -161,12 +161,13 @@
 
   function unitDef(u) { return def(u.cardId); }
 
-  /* 指令选目标时的限制：不可压制（真正判定在服务器） */
+  /* 指令选目标时的限制：不可压制 / 目标最低等级（真正判定在服务器） */
   function cmdTargetBlock(cd, u, isOwn) {
     if (!cd || !u) return '';
     const chosen = (Array.isArray(cd.effects) ? cd.effects : []).filter((e) => e.target === 'chosen');
     const suppressOnly = chosen.length > 0 && chosen.every((e) => String(e.op).indexOf('suppress') === 0);
     if (suppressOnly && u.kw && u.kw.unsuppressible) return '该单位不可被压制';
+    if (cd.targetMinLevel && u.level < cd.targetMinLevel) return '该单位当前等级不足（需要 ' + cd.targetMinLevel + ' 级及以上）';
     return '';
   }
 
@@ -182,7 +183,8 @@
     const pool = (pl.field || []).concat(pl.devices || []).filter(Boolean);
     const anyPublic = pool.some((x) => !(x.kw && x.kw.stealth));
     const cands = cd.deviceTargets ? pool : (pl.field || []).filter(Boolean);
-    return cands.some((u) => (isOwn || !(u.kw && u.kw.stealth && anyPublic)) && !cmdTargetBlock(cd, u, isOwn));
+    const minLv = cd.targetMinLevel || 0;
+    return cands.some((u) => u.level >= minLv && (isOwn || !(u.kw && u.kw.stealth && anyPublic)) && !cmdTargetBlock(cd, u, isOwn));
   }
 
   /* 场上有没有这张指令的合法目标（deviceTargets 时含双方装置） */
