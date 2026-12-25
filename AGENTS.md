@@ -37,7 +37,7 @@
 ## 3. 目录、命令与验收速查
 
 - **完整目录职责表**（每个文件管什么、什么情况下改）、**全部常用命令**、**改动验收矩阵**、**常见任务步骤**、**代码风格与行数上限细节**、**已知待办**：见 [`docs/仓库地图.md`](docs/仓库地图.md)。
-- 核心入口速记：`engine/config.js`（数值）、`engine/cards.js` + `engine/cards_extra.js`（卡面）、`engine/wiring/*.js`（接线）、`engine/effects_extra.js`（合并/转正）、`engine/game/*.js`（结算）、`engine/ops/*.js`（147 个 op，14 个主题文件）、`server.js`（联机）、`public/`（前端）、`test/`（断言）、`tools/check.js`（自检）。
+- 核心入口速记：`engine/config.js`（数值）、`engine/cards.js` + `engine/cards_extra.js`（卡面）、`engine/wiring/*.js`（接线）、`engine/effects_extra.js`（合并/转正）、`engine/game/*.js`（结算）、`engine/ops/*.js`（154 个 op，14 个主题文件）、`server.js`（联机）、`public/`（前端）、`test/`（断言）、`tools/check.js`（自检）。
 - 最常用自检：`node tools/check.js`、`node test/arch.js`、`node test/rules.js`、`node test/rules_new.js`、`node test/mechanics.js`、`node test/fixes.js`、`node test/commands_smoke.js`、`node test/sim.js 40`、`node test/net.js`、`node test/solo.js`、`node test/export_cards.js`。
 - 若本地有 `_local/`（私有工具，不入库）：迭代用 `node _local/tools/verify.js fast --quiet --log`，批末按任务卡档位（`engine` / `cards` / `server`）加 `--quiet --log`，收尾 `all --quiet --log`。
 
