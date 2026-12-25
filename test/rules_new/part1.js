@@ -214,6 +214,8 @@ module.exports = function run(t) {
   {
     const g = fresh();
     const tree = put(g, 'P2', 'u_yuyu_1', 0);
+    tree.level = 2; // 犬吠埼树：当前等级 ≥Ⅱ 时自身吃光环“无法被压制”
+    g.recalcAll();
     g.me('P1').ap = 3;
     const i = giveHand(g, 'P1', 'c_boc_1');
     const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: tree.uid } });
@@ -269,8 +271,8 @@ module.exports = function run(t) {
   }
   {
     const g = fresh({ interactive: true });
-    const un = put(g, 'P2', 'u_yuyu_1', 0); // 犬吠埼树：不可压制
-    const e = put(g, 'P2', 'u_op_2', 1);
+    const un = put(g, 'P2', 'u_yuyu_1', 0); un.level = 2; // 犬吠埼树：当前 ≥Ⅱ 才带“不可压制”光环（随后的 put 会重算）
+    const e = put(g, 'P2', 'u_yan_1', 1); // Ⅰ 级友军不吃树的光环，仍可被压制（血 5 低于虹夏）
     const unUid = un.uid;
     const eUid = e.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
@@ -310,7 +312,7 @@ module.exports = function run(t) {
   }
   {
     const g = fresh({ interactive: true });
-    const un = put(g, 'P2', 'u_yuyu_1', 0); // 只有不可压制单位
+    const un = put(g, 'P2', 'u_yuyu_1', 0); un.level = 2; // 只有不可压制单位（当前 ≥Ⅱ 的树）
     const unUid = un.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
@@ -346,7 +348,7 @@ module.exports = function run(t) {
   }
   {
     const g = fresh();
-    const un = put(g, 'P2', 'u_yuyu_1', 0);
+    const un = put(g, 'P2', 'u_yuyu_1', 0); un.level = 2; // 当前 ≥Ⅱ 的树才不可被压制
     const unUid = un.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');

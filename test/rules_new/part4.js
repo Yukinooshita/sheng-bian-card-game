@@ -169,7 +169,9 @@ module.exports = function run(t) {
     const iA = calls.indexOf('u_mad_5');
     const iB = calls.indexOf('u_yuyu_4');
     ok(iA >= 0 && iB >= 0 && iB < iA, '后收集的槽2 触发应先结算（B 先于 A），实际次序 ' + calls.join(','));
-    ok(g.permBonus('P1', 'u_mad_6').atk === 5, '晓美焰从场上进弃牌区仍应触发进入弃牌区时（onDiscard +5）');
+    ok(g.permBonus('P1', 'u_mad_6').atk === -5 && g.permBonus('P1', 'u_mad_6').hp === -5,
+      '晓美焰从场上进弃牌区仍触发进入弃牌区时（≥Ⅳ +5/+5），与东乡的 ≥Ⅳ -10/-10 叠加为 -5/-5，实际 ' +
+      g.permBonus('P1', 'u_mad_6').atk + '/' + g.permBonus('P1', 'u_mad_6').hp);
   }
   {
     // 清场不触发 onDie / onGrave；空场可发动

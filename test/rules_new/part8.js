@@ -273,7 +273,7 @@ module.exports = function run(t) {
     const had = g.me('P1').pending.length === 1;
     const skip = g.action('P1', { type: 'suppressPick', skip: true });
     ok(had && skip.ok && g.me('P1').pending.length === 0, '隐匿 5 血低于虹夏应挂起第二次且可跳过'); }
-  { const g = fresh({ interactive: true }); put(g, 'P2', 'u_yuyu_1', 0);
+  { const g = fresh({ interactive: true }); const tr = put(g, 'P2', 'u_yuyu_1', 0); tr.level = 2; // 当前 ≥Ⅱ 才有“不可压制”光环
     const r = upgradeHiro(g);
     ok(r.ok && g.me('P1').pending.length === 0, '敌方只有不可压制单位时没有可压制的目标（部署中的虹夏不在候选里），不挂起选择');
     const mine = g.me('P1').field.filter(Boolean);
@@ -356,7 +356,7 @@ module.exports = function run(t) {
     ok(r.ok && g.me('P1').field[0].suppress === 1, '阴暗地爬行可压制己方单位 1 层：' + (r.error || ''));
   }
   { const g = fresh();
-    const un = put(g, 'P2', 'u_yuyu_1', 0);
+    const un = put(g, 'P2', 'u_yuyu_1', 0); un.level = 2; g.recalcAll(); // 当前 ≥Ⅱ 才有“不可压制”光环
     g.me('P1').ap = 3; g.me('P1').hand = [];
     const r = g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_boc_1'), target: { kind: 'unit', uid: un.uid } });
     ok(!r.ok && g.me('P1').ap === 3 && g.me('P1').hand.length === 1 && g.me('P2').field[0].suppress === 0,
@@ -431,12 +431,12 @@ module.exports = function run(t) {
   { const g = fresh();
     const un = put(g, 'P1', 'u_yuyu_1', 0);
     un.level = 5; // 不可压制且当前最高
-    const low = put(g, 'P1', 'u_boc_4', 1); // Ⅲ（若误按单方最高会被压）
+    const low = put(g, 'P1', 'u_yan_1', 1); // Ⅰ（不吃树的 ≥Ⅱ 光环，若误按单方最高会被压）
     const boss = put(g, 'P2', 'u_op_5', 0); // Ⅴ 敌方不受指令影响
     g.me('P1').ap = 5;
     const r = castSummer(g);
     ok(r.ok && un.suppress === 0 && boss.suppress === 0, '不可压制与敌方 immuneCmd 的 Ⅴ 级单位都跳过：' + (r.error || ''));
-    ok(low.suppress === 0, '全局最高为 Ⅴ（即使都不可压制/免疫），不会转而压制己方较低的 Ⅲ 级单位');
+    ok(low.suppress === 0, '全局最高为 Ⅴ（即使都不可压制/免疫），不会转而压制己方较低的 Ⅰ 级单位');
   }
   { const g = fresh();
     const tgt = put(g, 'P2', 'u_mad_4', 0);

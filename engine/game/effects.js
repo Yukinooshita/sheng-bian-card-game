@@ -145,10 +145,10 @@ module.exports = {
     if (c.ownAtLeast) return all.length >= c.ownAtLeast;
     if (c.hasLevelAtLeast) return all.some((u) => u.level >= c.hasLevelAtLeast);
     if (c.notHasLevelAtLeast) return !all.some((u) => u.level >= c.notHasLevelAtLeast);
-    // “己方唯一最高等级”：自己等级严格高于其它己方单位
+    // “己方唯一最高等级”：自己等级严格高于己方场上全部单位与装置（按当前等级；空场算满足）
     if (c.soleHighest) {
       if (!source || !source.uid) return false;
-      return all.length === 1 || all.every((u) => u === source || u.level < source.level);
+      return all.every((u) => u === source || u.level < source.level);
     }
     if (c.cmdIndexAtLeast) return (ctx.cmdIndex || 1) >= c.cmdIndexAtLeast;
     if (c.apAtLeast) return this.me(pid).ap >= c.apAtLeast;

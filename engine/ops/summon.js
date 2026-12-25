@@ -131,13 +131,32 @@ module.exports = function (pid, source, e, ctx, t) {
       this.needSuppressPick(pid, source, '虹夏：选择要压制的单位');
       break;
     }
-    // 消灭对方 1 个等级 ≤ N 的单位（东乡美森）
-    case 'destroyLowEnemy': {
-      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level <= (e.maxLevel || 2)), ctx);
-      if (!list.length) { this.log('敌方没有符合条件的单位。'); break; }
-      const one = list[this.rng.int(list.length)];
+    // 东乡美森：选择双方场上 1 个当前等级 ≤ N 的单位或装置（不含来源自身，敌方按隐匿）消灭进阵亡区
+    // （不触发阵亡时，触发进入阵亡区时）；随后敌方弃 N 张（手牌所有者选，不足弃光、空手跳过）
+    case 'destroyLowAny': {
+      const maxLevel = e.maxLevel == null ? 2 : e.maxLevel;
+      const discard = e.discard == null ? 2 : e.discard;
+      const sourceUid = source && source.uid ? source.uid : null;
+      const list = this.destroyLowTargets(pid, sourceUid, maxLevel);
+      if (!list.length) {
+        this.log('场上没有等级不大于Ⅱ的单位。');
+        this.discardRandom(otherOf(pid), discard, '东乡美森');
+        break;
+      }
+      if (this.isHuman(pid) && list.length > 1) {
+        this.pushPending(pid, {
+          kind: 'destroyLowPick',
+          sourceUid,
+          maxLevel,
+          discard,
+          reason: `${source && source.name ? source.name : '效果'}：选择要消灭的单位`
+        });
+        break;
+      }
+      const one = this.isHuman(pid) ? list[0] : list[this.rng.int(list.length)];
       this.log(`${one.name} 被消灭。`);
-      this.killUnit(one, true, { die: false });
+      this.destroyToGrave(one);
+      this.discardRandom(otherOf(pid), discard, '东乡美森');
       break;
     }
     // 眩晕敌方全体（含敌方装置；跳过免疫眩晕与不受敌方指令影响的单位）

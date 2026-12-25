@@ -177,7 +177,11 @@
                   ? ('从己方阵亡区选择 1 张单位加入手牌（' + (pend.reason || '效果') + '）：这一步不能取消。')
                   : pend.kind === 'viewHandBottomPick'
                     ? ('查看敌方手牌（' + (pend.reason || '见闻色') + '）：点下方一张牌把它放回敌方牌库底，或点“放弃此步”；选定后不可撤回。')
-                    : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
+                    : pend.kind === 'drawGravePick'
+                      ? ('选择 1 张刚抽到的牌放入墓地（' + (pend.reason || '效果') + '）：点下方按钮选择，不能跳过。')
+                      : pend.kind === 'destroyLowPick'
+                        ? ('选择要消灭的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择双方场上等级不大于Ⅱ的单位或装置，不能跳过。')
+                        : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
       $('hintBar').textContent = hint;
       return;
     }
@@ -270,5 +274,61 @@
   }
 
 
-  Object.assign(SB, { renderMid, renderHintAndBar, renderLog, toggleLog, closeLog });
+  /* 额外待选面板（由 panels.js 的 renderPick 在通用分支前调用，命中返回 true）：
+   * 犬吠埼风：从抽到的牌里选 1 张放入墓地；东乡美森：选 1 个当前等级不大于Ⅱ的场上单位或装置消灭 */
+  function renderExtraPick(item, body) {
+    if (item.kind === 'drawGravePick') {
+      $('pickTitle').textContent = '选择 1 张抽到的牌加入墓地';
+      $('pickRule').textContent = '规则：只能从刚抽到的这几张里选 1 张放入阵亡区（保留格挡）；不能跳过';
+      $('pickTip').textContent = (item.reason || '选择 1 张抽到的牌加入墓地') + '（不可取消）';
+      (item.cards || []).forEach((c, idx) => {
+        const cd = def(c.cid);
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
+        pill.appendChild(E('span', 'pp-name', cd.name));
+        if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
+        else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'drawGravePick', index: idx } });
+        };
+        body.appendChild(pill);
+      });
+      return true;
+    }
+    if (item.kind === 'destroyLowPick') {
+      $('pickTitle').textContent = '选择要消灭的单位';
+      $('pickRule').textContent = '规则：可选双方场上当前等级不大于Ⅱ的单位与装置（不含来源自身）；敌方隐匿单位按隐匿规则不可选，不能跳过';
+      $('pickTip').textContent = item.reason || '选择要消灭的单位';
+      const maxLv = item.maxLevel == null ? 2 : item.maxLevel;
+      const v = S.view;
+      // 己方单位与装置除来源自身外都可选；敌方还要过隐匿（该方有非隐匿单位时隐匿单位不可选）
+      const side = (pl, own) => {
+        const list = (pl.field || []).concat(pl.devices || []).filter(Boolean);
+        const anyPublic = list.some((x) => !(x.kw && x.kw.stealth));
+        return list.filter((u) => u.level <= maxLv &&
+          !(own && String(u.uid) === String(item.sourceUid || '')) &&
+          (own || !(u.kw && u.kw.stealth) || !anyPublic));
+      };
+      const picks = side(v.me, true).map((u) => ({ u, own: true }))
+        .concat(side(v.foe, false).map((u) => ({ u, own: false })));
+      picks.forEach(({ u, own }) => {
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+        pill.appendChild(E('span', 'pp-name', u.name + (own ? '（己方）' : '（敌方）') + (u.kw && u.kw.device ? '（装置）' : '')));
+        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'destroyLowPick', uid: u.uid } });
+        };
+        body.appendChild(pill);
+      });
+      if (!picks.length) $('pickTip').textContent = '场上没有符合条件的单位。';
+      return true;
+    }
+    return false;
+  }
+
+
+  Object.assign(SB, { renderMid, renderHintAndBar, renderLog, toggleLog, closeLog, renderExtraPick });
 })(window.SB = window.SB || {});

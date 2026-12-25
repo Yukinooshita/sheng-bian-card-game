@@ -87,6 +87,15 @@ module.exports = {
           });
           u._auraKw = null;
         }
+        // 光环授予的关键词（grantKw）每次重算先撤销，光环结算时再按条件重新授予
+        if (u._auraGrant) {
+          const baseGrant = CARDS[u.cardId] && CARDS[u.cardId].kw ? CARDS[u.cardId].kw : {};
+          u._auraGrant.forEach((k) => {
+            if (baseGrant[k] != null) u.kw[k] = baseGrant[k];
+            else delete u.kw[k];
+          });
+          u._auraGrant = null;
+        }
         (u.equip || []).forEach((e) => {
           const ep = e.perm ? this.permBonus(e.owner || pid, e.cid) : { atk: 0, hp: 0 };
           u.atk += (e.atk || 0) + ep.atk;
@@ -131,6 +140,15 @@ module.exports = {
             else delete d.kw[k];
           });
           d._auraKw = null;
+        }
+        // 光环授予的关键词（grantKw）与单位同口径：先撤销，再按条件重新授予
+        if (d._auraGrant) {
+          const baseGrant = CARDS[d.cardId] && CARDS[d.cardId].kw ? CARDS[d.cardId].kw : {};
+          d._auraGrant.forEach((k) => {
+            if (baseGrant[k] != null) d.kw[k] = baseGrant[k];
+            else delete d.kw[k];
+          });
+          d._auraGrant = null;
         }
         (d.equip || []).forEach((e) => {
           const ep = e.perm ? this.permBonus(e.owner || pid, e.cid) : { atk: 0, hp: 0 };
@@ -214,6 +232,14 @@ module.exports = {
             if (a.commandImmune) { t.kw.immuneCmd = true; t._auraImmuneCmd = true; }
             if (a.blockEndDraw) { t.kw.blockEndDraw = true; t._auraBlockEndDraw = true; }
             if (a.info) t.info = a.info;
+            // 光环授予关键词（犬吠埼树：己方 ≥Ⅱ 单位“不可压制”）；记下以便下次重算撤销
+            if (a.grantKw) {
+              t._auraGrant = t._auraGrant || [];
+              Object.keys(a.grantKw).forEach((k) => {
+                t.kw[k] = a.grantKw[k];
+                if (t._auraGrant.indexOf(k) < 0) t._auraGrant.push(k);
+              });
+            }
           });
           // 非 block 的 selfKw 已在 3.5 迭代结算；这里只处理条件格挡
           if (a.selfKw && a.selfKw.block) {

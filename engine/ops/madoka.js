@@ -44,9 +44,12 @@ module.exports = function (pid, source, e, ctx, t) {
     // 永久效果账本（按印刷等级给己方全区域单位牌永久 +a/+b）
     case 'permBuff': {
       const mode = e.mode === 'levelEq' ? 'levelEq' : 'levelAtLeast';
-      this.addPermRule(pid, { mode, level: e.level || 0, atk: e.atk || 0, hp: e.hp || 0 });
+      const atk = Number(e.atk) || 0;
+      const hp = Number(e.hp) || 0;
+      const signed = (n) => (n >= 0 ? '+' + n : String(n));
+      this.addPermRule(pid, { mode, level: e.level || 0, atk, hp });
       this.log(
-        `${me.name} 己方${mode === 'levelEq' ? '等级 ' + (e.level || 0) : '等级不小于 ' + (e.level || 0)}的单位永久 +${e.atk || 0}/+${e.hp || 0}。`
+        `${me.name} 己方${mode === 'levelEq' ? '等级 ' + (e.level || 0) : '等级不小于 ' + (e.level || 0)}的单位永久 ${signed(atk)}/${signed(hp)}。`
       );
       break;
     }

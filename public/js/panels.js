@@ -86,7 +86,8 @@
                     : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
     const body = $('pickBody');
     body.innerHTML = '';
-
+    // 额外待选（抽牌选 1 进墓地 / 选 1 个低等级单位消灭）由 mid.js 扩展渲染，命中则直接返回
+    if (SB.renderExtraPick && SB.renderExtraPick(item, body)) return;
     if (item.kind === 'discard') {
       const hand = S.view.me.hand || [];
       $('pickTip').textContent = (item.reason || '弃牌') + ' · 已选 ' + S.pickSel.size + '/' + item.n;
@@ -265,7 +266,6 @@
       });
       return;
     }
-
     // 压制（虹夏）/ 遏制（黑金锯手，status:'pressure'）/ 放逐：候选 = 场上单位 + 装置并按隐匿规则过滤
     if (item.kind === 'suppress' || item.kind === 'exilePick') {
       const pressure = item.status === 'pressure';

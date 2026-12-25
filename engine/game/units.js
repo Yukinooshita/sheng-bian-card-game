@@ -165,6 +165,44 @@ module.exports = {
   },
 
 
+  // 消灭候选：双方场上当前等级 ≤ maxLevel 的单位与装置（不含来源自身；敌方按隐匿判定）
+  destroyLowTargets(pid, sourceUid, maxLevel) {
+    const out = [];
+    ['P1', 'P2'].forEach((q) => {
+      this.fieldUnits(q).forEach((u) => {
+        if (!u || u.dead) return;
+        if (u.level > maxLevel) return;
+        if (sourceUid && String(u.uid) === String(sourceUid)) return;
+        if (u.owner !== pid && !this.targetable(pid, u)) return;
+        out.push(u);
+      });
+    });
+    return out;
+  },
+
+
+  /* 消灭 1 个场上单位或装置：移出场上、装备归主人弃牌区、进所有者阵亡区；
+   * 不触发阵亡时（onDie），只触发进入阵亡区时（onGrave） */
+  destroyToGrave(u) {
+    if (!u || u.dead) return false;
+    const owner = u.owner;
+    const p = this.me(owner);
+    const idx = p.field.findIndex((x) => x && x.uid === u.uid);
+    if (idx >= 0) { this.killUnit(u, true, { die: false }); return true; }
+    const di = (p.devices || []).findIndex((d) => d && d.uid === u.uid);
+    if (di < 0) return false;
+    p.devices.splice(di, 1);
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e.cid, '装备随主人离场', e.block));
+    u.equip = [];
+    u.dead = true;
+    p.grave.push(zoneEntry(u.cardId, u.blockGranted));
+    this.log(`${u.name} 被消灭，进入阵亡区。`);
+    this.fireCard(owner, u.cardId, 'onGrave');
+    this.recalcAll();
+    return true;
+  },
+
+
   // 己方除外一张牌后：森夏抽牌 / 库洛成长 / 十花双倍
   notifyOwnExile(pid, unit) {
     const p = this.me(pid);

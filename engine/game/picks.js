@@ -8,7 +8,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { fail, cidOf, zoneEntry, handEntry } = require('../shared');
+const { otherOf, fail, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -212,6 +212,45 @@ module.exports = {
     fp.deck.unshift(zoneEntry(card.cid, card.block));
     this.log(`${p.name} 查看 ${fp.name} 的手牌，将【${CARDS[card.cid].name}】放回其牌库底。`);
     return this.resumeCommandFromItem(pid, item);
+  },
+
+
+  /* 犬吠埼风：从刚抽到的牌里选 1 张放入阵亡区（保留格挡，只触发进入阵亡区时） */
+  doDrawGravePick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'drawGravePick');
+    if (!item) fail('现在没有要加入墓地的抽牌');
+    const idx = Number(a.index);
+    const cards = Array.isArray(item.cards) ? item.cards : [];
+    if (!(idx >= 0 && idx < cards.length)) fail('选择不合法');
+    const handIdx = (Number(item.start) || 0) + idx;
+    const card = p.hand[handIdx];
+    if (!card || card.cid !== cards[idx].cid) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    p.hand.splice(handIdx, 1);
+    this.toGrave(pid, card.cid, null, card.block);
+    this.log(`${p.name} 将从抽到的牌中选中的 ${CARDS[card.cid].name} 放入阵亡区。`);
+    return { ok: true };
+  },
+
+
+  /* 东乡美森：选择 1 个当前等级不大于Ⅱ的场上单位或装置消灭，随后敌方弃 N 张 */
+  doDestroyLowPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'destroyLowPick');
+    if (!item) fail('现在没有要选择消灭的单位');
+    const u = this.unitOnField(a.uid);
+    if (!u) fail('需要选择一个场上单位');
+    if (item.sourceUid && String(u.uid) === String(item.sourceUid)) fail('不能选择来源自身');
+    if (u.owner !== pid && !this.targetable(pid, u)) fail(`【${u.name}】处于隐匿状态，无法选择`);
+    const maxLevel = item.maxLevel == null ? 2 : item.maxLevel;
+    if (u.level > maxLevel) fail('只能选择等级不大于Ⅱ的单位');
+    if (this.destroyLowTargets(pid, item.sourceUid || null, maxLevel).indexOf(u) < 0) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.log(`${u.name} 被消灭。`);
+    this.destroyToGrave(u);
+    this.discardRandom(otherOf(pid), item.discard == null ? 2 : item.discard, '东乡美森');
+    return { ok: true };
   },
 
 

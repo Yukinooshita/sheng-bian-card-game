@@ -109,6 +109,29 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
+    // 犬吠埼风：抽 N 张，再由玩家从抽到的牌里选 1 张放入阵亡区（保留格挡，只触发进入阵亡区时）
+    case 'drawThenGravePick': {
+      const p = this.me(pid);
+      const before = p.hand.length;
+      this.draw(pid, Number(e.value) || 4, '效果');
+      const drawn = p.hand.slice(before);
+      if (!drawn.length) { this.log('没有抽到牌，跳过加入墓地。'); break; }
+      if (this.isHuman(pid) && drawn.length > 1) {
+        this.pushPending(pid, {
+          kind: 'drawGravePick',
+          start: before,
+          cards: drawn.map((c) => ({ cid: c.cid, block: !!c.block })),
+          reason: `${source && source.name ? source.name : '效果'}：选择 1 张抽到的牌放入墓地`
+        });
+        break;
+      }
+      const pick = drawn.length === 1 ? drawn[0] : drawn[this.rng.int(drawn.length)];
+      const handIdx = p.hand.indexOf(pick);
+      if (handIdx >= 0) p.hand.splice(handIdx, 1);
+      this.toGrave(pid, pick.cid, null, pick.block);
+      this.log(`${p.name} 将 ${CARDS[pick.cid].name} 放入阵亡区。`);
+      break;
+    }
     // 双方各抽 N 张
     case 'drawBoth': {
       this.draw(pid, e.value || 1, '效果');

@@ -81,6 +81,18 @@ module.exports = {
   },
 
 
+  // 任一方留有延迟入场（deploySuspend），或入场链挂起的待选（可能挂在对身上）没做完：
+  // 此时任何玩家的选择以外动作（结束回合 / 部署 / 升变 / 攻击等）都要等它收尾，
+  // 避免回合被切走或落点被别的部署抢占。
+  deployBusy() {
+    return ['P1', 'P2'].some((q) => {
+      const p = this.me(q);
+      return (p.deploySuspend || []).length > 0
+        || (p.pending || []).some((x) => x && x.deployResume);
+    });
+  },
+
+
   // 待选完成后续跑入场事务：链完的继续入场，顺序保持不变
   resumeDeploys() {
     ['P1', 'P2'].forEach((pid) => {

@@ -486,35 +486,32 @@ const cards = {
 
   u_yuyu_1: {
     id: 'u_yuyu_1', name: '犬吠埼树', type: 'unit', level: 1,
-    atk: 0, hp: 25, dur: 3, kw: { unsuppressible: true },
-    aura: [{ scope: 'allyAtLeast', level: 3, atk: 5, hp: 5 }],
-    text: '光环：己方 Ⅲ 级及以上单位 +5/+5；自身无法被压制。'
+    atk: 0, hp: 25, dur: 3,
+    aura: [{ scope: 'ownFieldBaseLevelAtLeast', level: 2, includeSelf: true, atk: 5, hp: 5, grantKw: { unsuppressible: true } }],
+    text: '光环：己方等级不小于Ⅱ的单位 +5/+5，无法被压制。'
   },
   u_yuyu_2: {
     id: 'u_yuyu_2', name: '犬吠埼风', type: 'unit', level: 2,
     atk: 30, hp: 20, dur: 3,
     effects: {
-      onDeploy: [
-        { op: 'draw', value: 4, cond: { soleHighest: true } },
-        { op: 'discardToGrave', value: 1, cond: { soleHighest: true } }
-      ]
+      onDeploy: [{ op: 'drawThenGravePick', value: 4, cond: { soleHighest: true } }]
     },
-    text: '部署时：若它是己方唯一最高等级，抽 4 张，其中 1 张放入阵亡区。'
+    text: '部署时：若具有己方唯一最高等级，抽 4 张牌，将其中 1 张加入墓地。'
   },
   u_yuyu_3: {
     id: 'u_yuyu_3', name: '三好夏凜', type: 'unit', level: 3,
     atk: 20, hp: 20, dur: 3, kw: { swift: true, double: true },
     effects: { onDeploy: [{ op: 'gainAp', value: 1, debt: 1 }] },
-    text: '迅速，可攻击 2 次；部署时 +1 行动点，下回合少 1 点。'
+    text: '迅速，可攻击 2 次。部署时：获得 1 点行动点，下回合开始时失去 1 点行动点。'
   },
   u_yuyu_4: {
     id: 'u_yuyu_4', name: '东乡美森', type: 'unit', level: 4,
     atk: 80, hp: 50, dur: 3,
     effects: {
-      onDeploy: [{ op: 'destroyLowEnemy', maxLevel: 2 }],
-      onDiscard: [{ op: 'buff', atk: -10, hp: -10, target: 'allyLevelAtLeast', level: 4 }]
+      onDeploy: [{ op: 'destroyLowAny', maxLevel: 2, discard: 2 }],
+      onDiscard: [{ op: 'permBuff', mode: 'levelAtLeast', level: 4, atk: -10, hp: -10 }]
     },
-    text: '部署时：消灭 1 个敌方 Ⅱ 级及以下单位；进入弃牌区时，己方 Ⅳ 级以上单位永久 -10/-10。'
+    text: '部署时：消灭 1 个等级不大于Ⅱ的单位，敌方弃 2 张牌。进入弃牌区时：己方所有等级不小于Ⅳ的单位永久 -10/-10。'
   },
   u_yuyu_5: {
     id: 'u_yuyu_5', name: '结城友奈', type: 'unit', level: 5,
