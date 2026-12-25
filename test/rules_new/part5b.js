@@ -220,7 +220,7 @@ module.exports = function run(t) {
     // 待召回队列记录 block:true、放逐前等级与下回合；其主人下回合开始时先回手再部署：
     // blockGranted 恢复为 true，且 onDeploy 被触发（抽 2 张），加上回合开始抽 2 张，P2 手牌应为 0 + 2 + 2 = 4。
     const g = fresh();
-    const y = put(g, 'P1', 'u_yuyu_5', 0); // 结城友奈 Ⅴ 60/60
+    const y = put(g, 'P1', 'u_yuyu_5', 0); // 结城友奈 Ⅴ 50/60
     const foeU = put(g, 'P2', 'x_revuestar_2', 0); // 露崎真昼 Ⅱ 10/20，部署时抽 2
     foeU.blockGranted = true;
     g.me('P2').hand = [];

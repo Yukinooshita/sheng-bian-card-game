@@ -108,6 +108,23 @@ module.exports = {
   },
 
 
+  // 满开标记：带标记的单位进入弃牌区时一次性触发永久账本（levelEq 按这张牌的印刷等级，己方全区域 -10/-10）
+  triggerDiscardPenalty(u) {
+    if (!u || !u.discardPenalty) return false;
+    const mark = u.discardPenalty;
+    u.discardPenalty = null;
+    this.addPermRule(u.owner, { mode: 'levelEq', level: mark.level, atk: mark.atk, hp: mark.hp });
+    this.log(`${u.name} 的满开标记：己方等级 ${mark.level} 的单位永久 ${mark.atk}/${mark.hp}。`);
+    return true;
+  },
+
+
+  // 满开标记随离场消除（返回手牌 / 除外 / 放逐 / 装备化 / 进阵亡区：只要不进弃牌区就不触发）
+  clearDiscardPenalty(u) {
+    if (u && u.discardPenalty) u.discardPenalty = null;
+  },
+
+
   // 触发“某张卡”的效果（没有实体单位时用，例如它已经在阵亡区/弃牌区了）
   // 不再用 _firing 抑制嵌套触发：嵌套触发按调用顺序同步结算（后发先至）。
   fireCard(pid, cid, hook, ctx) {

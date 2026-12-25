@@ -228,6 +228,14 @@ module.exports = {
   },
 
 
+  // 勇者部：被选中的友方单位本回合无法升变、回合结束阵亡（与碎裂同一套标记）
+  markRitualUnit(unit) {
+    if (!unit || unit.dead) return;
+    this.applyEffect(unit.owner, unit, { op: 'markNoUpgrade', target: 'self' }, {});
+    this.applyEffect(unit.owner, unit, { op: 'markDoomed', target: 'self' }, {});
+  },
+
+
   applyEffect(pid, source, e, ctx) {
     ctx = ctx || {};
     if (!this.checkCond(pid, source, e, ctx)) return;

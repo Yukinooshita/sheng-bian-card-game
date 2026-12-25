@@ -40,6 +40,24 @@ module.exports = function (pid, source, e, ctx, t) {
       else this.damagePlayer(pid, e.value, source);
       break;
     }
+    // 毁坏：进入时选了敌方目标则对其造成 N 伤害（四皇等指令免疫跳过；目标已离场跳过）；
+    // 进入时没选目标（敌方场上没有单位与装置）才让敌方失去 M 点生命
+    case 'damageChosenOrFoeLife': {
+      const had = !!(ctx && (ctx.chosenUnit || ctx.chosenUid));
+      if (!had) {
+        this.damagePlayer(otherOf(pid), e.lifeLoss == null ? 4 : e.lifeLoss, source);
+        break;
+      }
+      // 目标已离场时暂停恢复只剩元信息占位对象（_pseudo），同样按“已离场跳过”处理
+      const chosen = ctx.chosenUnit;
+      const real = chosen && !chosen.dead && !chosen._pseudo;
+      const list = real ? this.filterCommandTargets(pid, [chosen], ctx) : [];
+      list.forEach((u) => {
+        this.damageUnit(u, e.value == null ? 80 : e.value, { ignoreDefense: true, defer: true, command: !!ctx.command });
+      });
+      this.sweepDead();
+      break;
+    }
     case 'healFull': {
       t.units.forEach((u) => this.repairUnit(u));
       break;
@@ -65,6 +83,16 @@ module.exports = function (pid, source, e, ctx, t) {
           } else {
             u.level = capNum(u.level + e.level, max);
           }
+        } else if (e.levelAdd) {
+          // 满开：当前等级 +N（不是设为某级；装备等级保留，累加后同样受 995 上限约束）
+          u.level = capNum(u.level + Number(e.levelAdd), max);
+        }
+        // 满开标记：进入弃牌区时一次性触发永久账本（按这张牌的印刷等级命中己方全区域同等级单位牌）
+        if (e.discardPenalty) {
+          const printed = CARDS[u.cardId] ? CARDS[u.cardId].level : u.level;
+          const dp = e.discardPenalty;
+          u.discardPenalty = { level: printed, atk: Number(dp.atk) || 0, hp: Number(dp.hp) || 0 };
+          this.log(`${u.name} 获得满开标记：进入弃牌区时己方等级 ${printed} 的单位永久 ${Number(dp.atk) || 0}/${Number(dp.hp) || 0}。`);
         }
       });
       this.recalcAll();

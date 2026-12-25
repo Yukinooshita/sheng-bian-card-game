@@ -18,11 +18,44 @@ module.exports = function (pid, source, e, ctx, t) {
       this.exileBanishPick(pid, source, ctx, e.reason);
       break;
     }
-    // 放逐 1 张敌方场上单位
-    case 'exileRandomEnemyUnit': {
-      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile)), ctx);
-      if (!list.length) { this.log('敌方没有可以被除外的单位。'); break; }
-      this.exileUnit(list[this.rng.int(list.length)], e.returnTurn ? { returnTurn: this.turn + e.returnTurn } : {});
+    // 结城友奈：部署时放逐场上 1 张单位（双方场上单位与装置、不含来源自身、敌方按隐匿），
+    // 记下放逐前的当前等级；入场重算后若该等级 ≥ minLevel，在场上立即攻击 1 次
+    case 'banishThenAttack': {
+      const minLevel = e.minLevel == null ? 4 : e.minLevel;
+      this.exileBanishPick(pid, source, ctx, e.reason, { attackMinLevel: minLevel });
+      break;
+    }
+    // 勇者部：指令放逐（双方场上单位与装置里选 1 张；敌方四皇等“不受敌方指令影响”可选中但跳过放逐），
+    // 放逐前当前等级写进 ctx.banishedLevel，供后续效果判断条件分支
+    case 'banishPickCommand': {
+      const list = this.banishTargets(pid, null);
+      if (!list.length) { ctx.banishedLevel = 0; this.log('场上没有可以被放逐的单位。'); break; }
+      if (this.isHuman(pid) && list.length > 1) {
+        this._pause = { kind: 'exilePick', banishCommand: true, reason: e.reason || '勇者部：选择要放逐的单位' };
+        break;
+      }
+      const pick = this.isHuman(pid) ? list[0] : list[this.rng.int(list.length)];
+      ctx.banishedLevel = this.banishByCommand(pid, pick, ctx);
+      break;
+    }
+    // 勇者部：放逐前当前等级 ≥ minLevel 时抽 N 张，再选己方场上 1 张非装置单位立即攻击 1 次
+    //（本回合无法升变、回合结束阵亡，同碎裂口径）；没有己方单位时只抽牌
+    case 'braveRitualDraw': {
+      const minLevel = e.minLevel == null ? 4 : e.minLevel;
+      if (!(Number(ctx.banishedLevel) >= minLevel)) {
+        this.log('放逐目标的等级小于Ⅳ，勇者部后续效果不结算。');
+        break;
+      }
+      this.draw(pid, e.draw == null ? 4 : e.draw, '勇者部');
+      const allies = this.me(pid).field.filter((u) => u && !u.dead);
+      if (!allies.length) { this.log('没有可以立即攻击的己方单位，跳过。'); break; }
+      if (this.isHuman(pid)) {
+        this._pause = { kind: 'ritualAllyPick', reason: '勇者部：选择要立即攻击的己方单位' };
+        break;
+      }
+      const pick = allies[this.rng.int(allies.length)];
+      this.markRitualUnit(pick);
+      this.autoImmediateAttack(pid, pick, this.immediateAttackCount(pick));
       break;
     }
     case 'exileAllEnemy': {

@@ -418,6 +418,11 @@
       if (cd.require && cd.require.ownHasLevelAtLeast) {
         return v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast);
       }
+      // 勇者部：场上没有可放逐的单位或装置时不可用（服务器同样拒绝）
+      if (cd.require && cd.require.banishTarget) {
+        const pool = (v.me.field || []).concat(v.foe.field || [], v.me.devices || [], v.foe.devices || []).filter(Boolean);
+        return pool.length > 0;
+      }
       return true;
     }
     const lv = cd.level || 1;

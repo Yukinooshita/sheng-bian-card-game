@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5, zoneEntry, handEntry } = require('../shared');
+const { fail, shuffle, r5, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -46,6 +46,7 @@ module.exports = {
     (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e.cid, '装备随主人离场', e.block));
     u.equip = [];
     u.dead = true;
+    this.clearDiscardPenalty(u);
     if (toDeckTop) {
       p.deck.push(zoneEntry(u.cardId, u.blockGranted));
       this.log(`${u.name} 被返回牌库顶。`);
@@ -85,6 +86,7 @@ module.exports = {
     (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e.cid, '装备随主人除外', e.block));
     u.equip = [];
     u.dead = true;
+    this.clearDiscardPenalty(u);
     p.exile.push(zoneEntry(u.cardId, u.blockGranted));
     this.fire(u, 'onExile', {});
     this.fireCard(u.owner, u.cardId, 'onExile');
@@ -116,19 +118,26 @@ module.exports = {
   },
 
 
-  /* 放逐选择：交互模式真人从候选里选；非交互 / 机器人走随机源；有后续指令时用 _pause 挂起续跑 */
-  exileBanishPick(pid, source, ctx, reason) {
+  /* 放逐选择：交互模式真人从候选里选；非交互 / 机器人走随机源；有后续指令时用 _pause 挂起续跑。
+   * opts.attackMinLevel：放逐前当前等级 ≥ 该值时，入场后立即攻击 1 次（结城友奈） */
+  exileBanishPick(pid, source, ctx, reason, opts) {
     const sourceUid = source && source.uid ? source.uid : null;
     const list = this.banishTargets(pid, sourceUid);
     if (!list.length) { this.log('场上没有可以被放逐的单位。'); return false; }
+    const extra = {};
+    if (opts && opts.attackMinLevel != null && sourceUid) {
+      extra.attackUnitUid = sourceUid;
+      extra.attackMinLevel = opts.attackMinLevel;
+    }
     if (this.isHuman(pid) && list.length > 1) {
-      const item = { kind: 'exilePick', sourceUid, reason: reason || '选择要放逐的单位' };
+      const item = Object.assign({ kind: 'exilePick', sourceUid, reason: reason || '选择要放逐的单位' }, extra);
       if (ctx && ctx.command) { this._pause = item; return true; }
       this.pushPending(pid, item);
       return true;
     }
     const pick = this.isHuman(pid) ? list[0] : list[this.rng.int(list.length)];
-    this.banishUnit(pick);
+    const lv = this.banishUnit(pick);
+    if (extra.attackUnitUid) this.markDeployAttack(source, lv, extra.attackMinLevel);
     return true;
   },
 
@@ -154,6 +163,7 @@ module.exports = {
     (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e.cid, '装备随主人被放逐', e.block));
     u.equip = [];
     u.dead = true;
+    this.clearDiscardPenalty(u);
     p.exile.push(zoneEntry(u.cardId, u.blockGranted));
     this.fireCard(owner, u.cardId, 'onExile');
     this.log(`${u.name} 被放逐，将在第 ${this.turn + 1} 回合开始时召回。`);
@@ -161,7 +171,7 @@ module.exports = {
     p.pendingRecall.push({ cid: u.cardId, turn: this.turn + 1, level, block: !!u.blockGranted });
     this.notifyOwnExile(owner, u);
     this.recalcAll();
-    return true;
+    return level;
   },
 
 
@@ -195,6 +205,7 @@ module.exports = {
     (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e.cid, '装备随主人离场', e.block));
     u.equip = [];
     u.dead = true;
+    this.clearDiscardPenalty(u);
     p.grave.push(zoneEntry(u.cardId, u.blockGranted));
     this.log(`${u.name} 被消灭，进入阵亡区。`);
     this.fireCard(owner, u.cardId, 'onGrave');
@@ -364,10 +375,9 @@ module.exports = {
     }
     if (info.type === 'return') {
       const unit = this.makeUnit(info.cid, pid);
-      // 除外返回保留格挡标记；等级 ≥ Ⅳ 返回时眩晕
+      // 除外返回保留格挡标记（已不再有“等级 ≥ Ⅳ 返回即眩晕”）
       if (info.block) unit.blockGranted = true;
-      if (info.stun) this.addStun(unit, 1, otherOf(pid));
-      const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽${info.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`;
+      const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽。`;
       this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log });
       return;
     }
@@ -382,3 +392,5 @@ module.exports = {
     }
   }
 };
+
+Object.assign(module.exports, require('./banish'));

@@ -68,6 +68,8 @@ module.exports = {
     }
     this.recalcAll();
     this.log(pl.log || `${p.name} 部署 ${def.name || unit.name}${isDev ? '（不占部署槽）' : '到第 ' + (Number(pl.slot) + 1) + ' 槽'}。`);
+    // 入场后立即攻击（结城友奈）：部署时放逐的牌放逐前当前等级 ≥ minLevel 时，入场重算后先在场攻击 1 次
+    if (this.runDeployAttack(pid, unit)) return;
     this.fire(unit, 'onAfterDeploy', {});
     if (isDev) this.afterDeviceDeploy(pid, unit);
     this.afterDeploy(pid, unit, def);
@@ -223,7 +225,8 @@ module.exports = {
           if (mdef && mdef.inheritEquipOnUpgrade) (u.equip || []).forEach((e) => inherited.push(e));
           else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '升变材料装备', e.block));
           u.equip = [];
-          // 材料卡进弃牌区时保留它的格挡标记
+          // 材料卡进弃牌区：先触发满开标记的永久账本，再落弃牌区并保留它的格挡标记
+          this.triggerDiscardPenalty(u);
           this.toDiscard(pid, u.cardId, '升变材料', u.blockGranted);
           this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
         }
@@ -278,6 +281,7 @@ module.exports = {
       if (def.inheritEquipOnUpgrade) (u.equip || []).forEach((e) => inherited.push(e));
       else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '升变材料装备', e.block));
       u.equip = [];
+      this.triggerDiscardPenalty(u);
       this.toDiscard(pid, u.cardId, '升变材料', u.blockGranted);
       this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
     } finally {
@@ -326,6 +330,7 @@ module.exports = {
 
     p.field[slot] = null;
     src.dead = true;
+    this.clearDiscardPenalty(src);
     // 源单位身上原有的装备随它离场：按装备主人进弃牌区并保留格挡标记
     (src.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '装备随主人离场', e.block));
     src.equip = [];
@@ -359,6 +364,7 @@ module.exports = {
     this.payAp(p, this.cfg.equipCost == null ? 1 : this.cfg.equipCost);
     p.devices = p.devices.filter((d) => d !== dev);
     dev.dead = true;
+    this.clearDiscardPenalty(dev);
     // 装置身上可能挂有装备（如 equipAnySide 的新人）：装置作为装备离场时按主人退回弃牌区并保留格挡标记
     (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e.cid, '装备随装置离场', e.block));
     dev.equip = [];

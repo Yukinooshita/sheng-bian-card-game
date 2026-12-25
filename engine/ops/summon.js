@@ -41,7 +41,8 @@ module.exports = function (pid, source, e, ctx, t) {
           if (this.isCommandImmune(pid, u, ctx)) return;
           qp.field[slot] = null;
           u.dead = true;
-          items.push({ owner: q, cid: u.cardId, kind: 'unit', block: !!u.blockGranted });
+          items.push({ owner: q, cid: u.cardId, kind: 'unit', block: !!u.blockGranted, penalty: u.discardPenalty || null });
+          u.discardPenalty = null;
           // 装备按装备主人与自身格挡标记入弃牌区
           (u.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block }));
           u.equip = [];
@@ -51,7 +52,8 @@ module.exports = function (pid, source, e, ctx, t) {
           if (!d) return;
           if (this.isCommandImmune(pid, d, ctx)) return;
           d.dead = true;
-          items.push({ owner: q, cid: d.cardId, kind: 'device', block: !!d.blockGranted });
+          items.push({ owner: q, cid: d.cardId, kind: 'device', block: !!d.blockGranted, penalty: d.discardPenalty || null });
+          d.discardPenalty = null;
           // 装置身上的装备同样按主人与格挡标记收进 items 并清空
           (d.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block }));
           d.equip = [];
@@ -65,6 +67,11 @@ module.exports = function (pid, source, e, ctx, t) {
       // 后发先至：按收集顺序的逆序结算“进入弃牌区时”
       for (let i = items.length - 1; i >= 0; i--) {
         const x = items[i];
+        // 满开标记随这条弃牌条目触发永久账本（装备条目没有标记）
+        if (x.penalty) {
+          this.addPermRule(x.owner, { mode: 'levelEq', level: x.penalty.level, atk: x.penalty.atk, hp: x.penalty.hp });
+          this.log(`${CARDS[x.cid] ? CARDS[x.cid].name : x.cid} 的满开标记：${this.me(x.owner).name} 等级 ${x.penalty.level} 的单位永久 ${x.penalty.atk}/${x.penalty.hp}。`);
+        }
         this.fireCard(x.owner, x.cid, 'onDiscard', { reason: '魔女之夜' });
       }
       if (total > 0) {

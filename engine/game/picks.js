@@ -86,7 +86,7 @@ module.exports = {
   },
 
 
-  /* 碎裂 / 巴麻美：选择立即攻击目标（必须完成） */
+  /* 碎裂 / 巴麻美 / 结城友奈 / 勇者部：选择立即攻击目标（必须完成） */
   doImmediateAttackPick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'immediateAttackPick');
@@ -94,7 +94,7 @@ module.exports = {
     const unit = this.owUnit(pid, String(item.unitUid));
     if (!unit || unit.dead) {
       p.pending = p.pending.filter((x) => x !== item);
-      return this.resumeCommandFromItem(pid, item);
+      return this.finishImmediateAttackPending(pid, item);
     }
     const tgt = a.target || {};
     const res = tgt.kind === 'player'
@@ -104,6 +104,13 @@ module.exports = {
     item.remaining = (item.remaining || 1) - 1;
     if (item.remaining > 0 && this.owUnit(pid, String(item.unitUid))) return { ok: true };
     p.pending = p.pending.filter((x) => x !== item);
+    return this.finishImmediateAttackPending(pid, item);
+  },
+
+
+  // 立即攻击待选收尾：入场后立即攻击（结城友奈）补部署后；被暂停的指令后续（碎裂/巴麻美/勇者部）继续结算
+  finishImmediateAttackPending(pid, item) {
+    if (item && item.afterEntry) return this.resumeEntryAfterAttack(item.afterEntry);
     return this.resumeCommandFromItem(pid, item);
   },
 
@@ -186,7 +193,14 @@ module.exports = {
     if (u.owner !== pid && !this.targetable(pid, u)) fail(`【${u.name}】处于隐匿状态，无法选择`);
     if (this.banishTargets(pid, item.sourceUid || null).indexOf(u) < 0) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
-    this.banishUnit(u);
+    // 勇者部是指令放逐（敌方四皇可选中但跳过放逐）；结城友奈是单位效果放逐（四皇照常放逐）
+    const lv = item.banishCommand ? this.banishByCommand(pid, u, { command: true }) : this.banishUnit(u);
+    if (item.banishCommand) item.banishedLevel = lv;
+    // 结城友奈：把放逐前的当前等级记到入场单位上，入场后按它决定是否立即攻击
+    if (item.attackUnitUid) {
+      const src = this.deployOrFieldUnit(item.attackUnitUid);
+      if (src) this.markDeployAttack(src, lv, item.attackMinLevel);
+    }
     if (item.cmd) return this.resumeCommandFromItem(pid, item);
     return { ok: true };
   },
@@ -254,6 +268,28 @@ module.exports = {
   },
 
 
+  /* 勇者部：选择 1 张己方场上非装置单位立即攻击（本回合无法升变、回合结束阵亡，同碎裂口径） */
+  doRitualAllyPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'ritualAllyPick');
+    if (!item) fail('现在没有要选择的己方单位');
+    const u = this.owUnit(pid, String(a.uid));
+    if (!u) fail('需要选择一个己方场上单位');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.markRitualUnit(u);
+    // 立即攻击 1 次：真人继续选目标，结算完再收尾指令后续（下回合少 1 点行动点等）
+    this.pushPending(pid, {
+      kind: 'immediateAttackPick',
+      reason: `${u.name}：选择立即攻击的目标`,
+      unitUid: u.uid,
+      remaining: this.immediateAttackCount(u),
+      cmd: item.cmd,
+      rest: item.rest || []
+    });
+    return { ok: true };
+  },
+
+
   /* 指令收尾：使用次数累计、进弃牌区或第 3 次除外 */
   finishCommandCard(pid, cmd) {
     if (!cmd) return { ok: true };
@@ -275,7 +311,8 @@ module.exports = {
   resumeCommandFromItem(pid, item) {
     if (!item || !item.cmd) return { ok: true };
     const cmd = item.cmd;
-    let src = item.chosenUid ? this.owUnit(pid, String(item.chosenUid)) : null;
+    // 暂停期间目标可能还在场上（含敌方单位与装置）：按 uid 在双方在场单位里重新取一次
+    let src = item.chosenUid ? this.unitOnField(item.chosenUid) : null;
     if (!src && item.chosenCardId) {
       const d = CARDS[item.chosenCardId];
       src = {
@@ -286,6 +323,9 @@ module.exports = {
       };
     }
     const ctx = { chosenUnit: src, cmdIndex: cmd.cmdIndex || 1, command: true, skipTarget: !!cmd.skipTarget };
+    // 目标在暂停期间离场时 src 为空，但 chosenUid 仍说明“进入时选过目标”（毁坏的条件分支按它判定）
+    if (item.chosenUid) ctx.chosenUid = item.chosenUid;
+    if (item.banishedLevel != null) ctx.banishedLevel = item.banishedLevel;
     const rest = item.rest || [];
     for (let i = 0; i < rest.length; i++) {
       this.applyEffect(pid, src, rest[i], ctx);

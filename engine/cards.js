@@ -515,28 +515,36 @@ const cards = {
   },
   u_yuyu_5: {
     id: 'u_yuyu_5', name: '结城友奈', type: 'unit', level: 5,
-    atk: 60, hp: 60, dur: 3,
-    effects: { onDeploy: [{ op: 'exileReturn' }] },
-    text: '部署时：除外 1 个敌方单位，它在主人下回合开始时返回（等级 ≥ Ⅳ 时返回即眩晕）。'
+    atk: 50, hp: 60, dur: 3,
+    effects: { onDeploy: [{ op: 'banishThenAttack', minLevel: 4 }] },
+    text: '部署时：放逐场上 1 张单位，若其等级不小于Ⅳ，立即攻击 1 次。'
   },
   c_yuyu_1: {
-    id: 'c_yuyu_1', name: '满开', type: 'command', cost: 0, target: 'allyUnit',
-    effects: [{ op: 'buff', atk: 30, hp: 20, level: 3, target: 'chosen' }],
-    text: '1 个己方单位 +30/+20，等级变为 Ⅲ。'
+    id: 'c_yuyu_1', name: '满开', type: 'command', cost: 0, target: 'allyUnit', deviceTargets: true,
+    effects: [
+      { op: 'buff', atk: 30, hp: 20, levelAdd: 2, discardPenalty: { atk: -10, hp: -10 }, target: 'chosen' }
+    ],
+    text: '使己方场上一张单位 +30/+20、等级 +2；该单位进入弃牌区时，同等级单位永久 -10/-10。'
   },
   c_yuyu_2: {
-    id: 'c_yuyu_2', name: '锻坏', type: 'command', cost: 1, target: 'enemyUnit',
+    id: 'c_yuyu_2', name: '毁坏', type: 'command', cost: 1,
+    target: 'enemyUnit', deviceTargets: true, optionalTargetIfNone: true,
     effects: [
       { op: 'damagePlayer', value: 2, target: 'selfPlayer' },
-      { op: 'discardRandom', value: 2 },
-      { op: 'damage', value: 80, target: 'chosen' }
+      { op: 'discardChoice', value: 2, reason: '毁坏：选择 2 张牌弃掉' },
+      { op: 'damageChosenOrFoeLife', value: 80, lifeLoss: 4 }
     ],
-    text: '失去 2 点生命、弃 2 张牌，对 1 个单位造成 80 伤害。'
+    text: '失去 2 点生命，弃 2 张牌，对敌方场上 1 张单位造成 80 点伤害；若没有，敌方失去 4 点生命。'
   },
   c_yuyu_3: {
-    id: 'c_yuyu_3', name: '勇者部', type: 'command', cost: 2, target: 'allyUnit',
-    effects: [{ op: 'ready', target: 'chosen' }, { op: 'draw', value: 1 }],
-    text: '1 个己方单位立即可以再攻击 1 次，抽 1 张牌。'
+    id: 'c_yuyu_3', name: '勇者部', type: 'command', cost: 2,
+    require: { banishTarget: true },
+    effects: [
+      { op: 'banishPickCommand', reason: '勇者部：选择要放逐的单位' },
+      { op: 'braveRitualDraw', minLevel: 4, draw: 4 },
+      { op: 'apDebt', side: 'self', value: 1 }
+    ],
+    text: '放逐场上 1 张单位。若其等级不小于Ⅳ，抽 4 张牌，使友方场上 1 张单位立即攻击 1 次，无法升变，回合结束阵亡。下回合开始时失去 1 点行动点。'
   },
 
   /* ================= 学院孤岛 ================= */

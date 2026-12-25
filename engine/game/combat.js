@@ -102,6 +102,8 @@ module.exports = {
     const goGrave = toGrave && !redirect;
     const twice = this.ownHasKw(unit.owner, 'doubleDeathrattle');
     if (goGrave) {
+      // 阵亡进阵亡区：满开标记直接消除，不触发
+      this.clearDiscardPenalty(unit);
       p.grave.push(zoneEntry(unit.cardId, unit.blockGranted));
       this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡' : '进入阵亡区'}，进入阵亡区。`);
       if (die) {
@@ -117,6 +119,8 @@ module.exports = {
         this.fireCard(unit.owner, unit.cardId, 'onDie');
         if (twice) this.fireCard(unit.owner, unit.cardId, 'onDie');
       }
+      // 进入弃牌区：先触发满开标记的永久账本，再结算牌面“进入弃牌区时”（两者都生效）
+      this.triggerDiscardPenalty(unit);
       this.fireCard(unit.owner, unit.cardId, 'onDiscard');
     }
     this.fire(unit, 'onLeaveField', { death: true });
@@ -322,6 +326,23 @@ module.exports = {
     if (!this.targetable(pid, def)) return { ok: false, error: '该单位处于隐匿状态，无法被攻击' };
     this.resolveAttack(pid, unit, { kind: 'unit', unit: def }, { attackIndex: (unit.attacksUsedThisTurn || 0) + 1 });
     return { ok: true };
+  },
+
+
+  // 自动立即攻击（机器人 / 非交互）：每次从合法目标里按随机源选，敌方空场（或无可选单位）则攻击玩家
+  autoImmediateAttack(pid, unit, count) {
+    const n = Number(count) || 1;
+    for (let k = 0; k < n; k++) {
+      const live = this.owUnit(pid, unit.uid);
+      if (!live || live.dead) break;
+      const cand = this.immediateTargets(pid);
+      if (cand.units.length) {
+        const pick = cand.units[this.rng.int(cand.units.length)];
+        this.resolveImmediateAttack(pid, live, { kind: 'unit', uid: pick.uid });
+      } else if (cand.canPlayer) {
+        this.resolveImmediateAttack(pid, live, { kind: 'player' });
+      } else break;
+    }
   },
 
 

@@ -39,12 +39,15 @@ module.exports = {
     // 古兰吉涅尔：己方装置耐久耗尽时召回
     const recaller = p.field.find((u) => u && !u.dead && u.kw && u.kw.recallDeviceOnDurLoss);
     if (recaller) {
+      // 离场到非弃牌区（召回手牌）：满开标记消除，不触发
+      this.clearDiscardPenalty(dev);
       p.hand.push(handEntry(dev.cardId, dev.blockGranted));
       this.log(`${dev.name} 耐久耗尽，被 ${recaller.name} 召回手牌。`);
       return;
     }
     p.discard.push(zoneEntry(dev.cardId, dev.blockGranted));
     this.log(`${dev.name} 耐久耗尽，进入弃牌区。`);
+    this.triggerDiscardPenalty(dev);
     this.fireCard(dev.owner, dev.cardId, 'onDiscard');
   },
 

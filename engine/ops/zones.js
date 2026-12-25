@@ -152,6 +152,7 @@ module.exports = function (pid, source, e, ctx, t) {
       // 返回手牌保留格挡标记
       fp.hand.push(handEntry(one.cardId, one.blockGranted));
       one.dead = true;
+      this.clearDiscardPenalty(one);
       this.log(`${one.name} 被返回手牌，${fp.name} 抽 ${e.value || 2} 张。`);
       this.draw(fp.id, e.value || 2, '单位被返回');
       this.recalcAll();

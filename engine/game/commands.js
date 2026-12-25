@@ -30,7 +30,8 @@ module.exports = {
         || a.type === 'repairPick' || a.type === 'immediateAttackPick'
         || a.type === 'handToGravePick' || a.type === 'graveUnitPick'
         || a.type === 'viewHandBottomPick' || a.type === 'addOneOfPick' || a.type === 'slotPick'
-        || a.type === 'exilePick' || a.type === 'drawGravePick' || a.type === 'destroyLowPick') {
+        || a.type === 'exilePick' || a.type === 'drawGravePick' || a.type === 'destroyLowPick'
+        || a.type === 'ritualAllyPick') {
         // 自己回合、对手回合都可以先把这个选择做完
         result = a.type === 'discardPick' ? this.doDiscardPick(pid, a)
           : a.type === 'allyDamagePick' ? this.doAllyDamagePick(pid, a)
@@ -44,6 +45,7 @@ module.exports = {
           : a.type === 'exilePick' ? this.doExilePick(pid, a)
           : a.type === 'drawGravePick' ? this.doDrawGravePick(pid, a)
           : a.type === 'destroyLowPick' ? this.doDestroyLowPick(pid, a)
+          : a.type === 'ritualAllyPick' ? this.doRitualAllyPick(pid, a)
           : this.doViewHandBottomPick(pid, a);
       } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
@@ -100,6 +102,11 @@ module.exports = {
     }
     p.pending = p.pending.filter((x) => x !== item);
     this.discardNow(pid, need, list, item.reason);
+    // 被暂停的指令后续（毁坏：弃牌之后还有伤害/失血分支）等选完再续跑
+    if (item.rest) {
+      this.sweepDead();
+      return this.resumeCommandFromItem(pid, item);
+    }
     return { ok: true };
   },
 
@@ -197,6 +204,8 @@ module.exports = {
     if (def.target === 'enemyUnit' || def.target === 'unit') {
       const wantAlly = def.target === 'unit' && tgt.side === 'ally';
       chosenUnit = findIn(wantAlly ? pid : otherOf(pid), tgt.uid, !!def.deviceTargets);
+      // 敌方场上没有任何单位与装置时可不选目标直接打出（毁坏）；有单位则必须选 1 个目标
+      if (!chosenUnit && def.optionalTargetIfNone && !wantAlly && !tgt.uid && !this.fieldUnits(otherOf(pid)).length) return { skipTarget: false, chosenUnit: null };
       if (!chosenUnit) fail('需要选择一个单位');
       if (chosenUnit.owner !== pid) {
         if (!this.targetable(pid, chosenUnit)) fail('该单位处于隐匿状态');
@@ -242,6 +251,10 @@ module.exports = {
       }).length;
       if (have < need) fail(`需要己方阵亡区至少 ${need} 张单位牌才能使用`);
     }
+    // 场上至少要有 1 张可放逐的单位或装置才能使用（勇者部）
+    if (def.require && def.require.banishTarget && !this.banishTargets(pid, null).length) {
+      fail('场上没有可以被放逐的单位或装置');
+    }
 
     const targetInfo = this.resolveCommandTarget(pid, def, a);
     const skipTarget = targetInfo.skipTarget;
@@ -282,10 +295,12 @@ module.exports = {
     const cmdMeta = { cid: inst.cid, name: def.name, cmdIndex, skipTarget, block: !!inst.block };
     let paused = false;
     const loops = twice ? 2 : 1;
+    // 同一张指令的各段效果共用一份结算上下文（例如放逐记录的 banishedLevel 要传给后续效果）
+    const cmdCtx = { chosenUnit, chosenUid: chosenUnit ? chosenUnit.uid : null, cmdIndex, command: true };
     outer:
     for (let k = 0; k < loops; k++) {
       for (let ei = 0; ei < effects.length; ei++) {
-        this.applyEffect(pid, chosenUnit, effects[ei], { chosenUnit, cmdIndex, command: true });
+        this.applyEffect(pid, chosenUnit, effects[ei], cmdCtx);
         if (this._pause) {
           const pauser = this._pause;
           this._pause = null;

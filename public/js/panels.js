@@ -58,7 +58,7 @@
       graveUnitPick: '从墓地选择单位',
       viewHandBottomPick: '查看敌方手牌',
       addOneOfPick: '选择要加入手牌的卡', exilePick: '选择要放逐的单位',
-      slotPick: '选择部署位置'
+      slotPick: '选择部署位置', ritualAllyPick: '选择要立即攻击的己方单位'
     };
     $('pickTitle').textContent = item.kind === 'suppress' && item.status === 'pressure'
       ? '选择要遏制的单位'

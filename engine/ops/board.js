@@ -52,6 +52,7 @@ module.exports = function (pid, source, e, ctx, t) {
           // 返回手牌保留格挡标记
           p.hand.push(handEntry(u.cardId, u.blockGranted));
           u.dead = true;
+          this.clearDiscardPenalty(u);
           this.log(`${u.name} 被返回手牌。`);
           this.recalcAll();
         }
@@ -73,6 +74,7 @@ module.exports = function (pid, source, e, ctx, t) {
         // 返回手牌保留格挡标记
         p.hand.push(handEntry(u.cardId, u.blockGranted));
         u.dead = true;
+        this.clearDiscardPenalty(u);
         this.log(`${u.name} 被返回手牌。`);
         this.discardRandom(owner, lv, '被返回手牌');
         this.recalcAll();
@@ -82,11 +84,6 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'discardOpponent': this.discardRandom(otherOf(pid), e.value, '指令'); break;
     case 'destroy': {
       t.units.forEach((u) => this.killUnit(u, true, { die: false }));
-      break;
-    }
-    // 放逐（旧“除外返回”）：下回合开始召回并部署；不再返回眩晕、不再进 returns 队列
-    case 'exileReturn': {
-      this.exileBanishPick(pid, source, ctx, e.reason);
       break;
     }
     default:

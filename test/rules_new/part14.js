@@ -40,7 +40,7 @@ module.exports = function run(t) {
   {
     const g = fresh();
     const mat = put(g, 'P1', 'u_op_2', 0);
-    const tank = put(g, 'P2', 'u_yuyu_5', 0); // Ⅴ 60/60
+    const tank = put(g, 'P2', 'u_yuyu_5', 0); // Ⅴ 50/60
     g.me('P1').hand = [{ cid: 'u_yuyu_3', uses: 0 }];
     g.me('P1').ap = 1;
     const r = g.action('P1', { type: 'upgrade', hand: 0, slot: 0, materials: [mat.uid] });
@@ -265,7 +265,7 @@ module.exports = function run(t) {
     // 进入弃牌区时：己方 ≥Ⅳ（场上按当前等级、场外按印刷等级，含东乡自身）永久 -10/-10；<Ⅳ 不动；重复触发叠加
     const g = fresh();
     const dong = put(g, 'P1', 'u_yuyu_4', 0); // Ⅳ 80/50
-    const yuyu = put(g, 'P1', 'u_yuyu_5', 1); // Ⅴ 60/60
+    const yuyu = put(g, 'P1', 'u_yuyu_5', 1); // Ⅴ 50/60
     const low = put(g, 'P1', 'u_op_2', 2);    // Ⅱ 25/25
     const dev = putDevice(g, 'P1', 'x_gqux_12'); // Ⅴ 装置 60/60
     g.fireCard('P1', 'u_yuyu_4', 'onDiscard');
@@ -274,7 +274,7 @@ module.exports = function run(t) {
     ok(g.permBonus('P1', 'u_yuyu_5').atk === -10 && g.permBonus('P1', 'u_mad_5').atk === -10 &&
       g.permBonus('P1', 'u_yuyu_3').atk === 0, '场外 ≥Ⅳ 牌永久 -10/-10，<Ⅳ 牌不动');
     ok(dong.atk === 70 && dong.hpMax === 40, '场上东乡按当前等级 Ⅳ 吃 -10/-10（80/50 → 70/40），实际 ' + dong.atk + '/' + dong.hpMax);
-    ok(yuyu.atk === 50 && yuyu.hpMax === 50, '场上友奈 Ⅴ 60/60 → 50/50');
+    ok(yuyu.atk === 40 && yuyu.hpMax === 50, '场上友奈 Ⅴ 50/60 → 40/50');
     ok(low.atk === 25 && low.hpMax === 25, '场上 Ⅱ 级 25/25 不动');
     ok(dev.atk === 50 && dev.hpMax === 50, '装置按当前等级 Ⅴ 吃 -10/-10（60/60 → 50/50）');
     ok(dong.atkMod === 0 && dong.hpMod === 0 && low.atkMod === 0, '永久账本不改场上临时加成（atkMod / hpMod 保持 0）');
@@ -288,11 +288,11 @@ module.exports = function run(t) {
     put(g, 'P1', 'u_yuyu_4', 0); // 东乡 Ⅳ
     const raised = put(g, 'P1', 'u_mad_2', 1); // 印刷 Ⅱ 20/30
     g.applyEffect('P1', null, { op: 'buff', target: 'chosen', level: 4 }, { chosenUnit: raised });
-    const lowered = put(g, 'P1', 'u_yuyu_5', 2); // 印刷 Ⅴ 60/60
+    const lowered = put(g, 'P1', 'u_yuyu_5', 2); // 印刷 Ⅴ 50/60
     g.applyEffect('P1', null, { op: 'buff', target: 'chosen', level: 3 }, { chosenUnit: lowered });
     g.fireCard('P1', 'u_yuyu_4', 'onDiscard');
     ok(raised.atk === 10 && raised.hpMax === 20, '印刷 Ⅱ 被提到当前 Ⅳ 的场上单位吃 -10/-10（20/30 → 10/20），实际 ' + raised.atk + '/' + raised.hpMax);
-    ok(lowered.atk === 60 && lowered.hpMax === 60, '印刷 Ⅴ 被降到当前 Ⅲ 的场上单位不吃账本（60/60 不变）');
+    ok(lowered.atk === 50 && lowered.hpMax === 60, '印刷 Ⅴ 被降到当前 Ⅲ 的场上单位不吃账本（50/60 不变）');
     ok(g.permBonus('P1', 'u_yuyu_5').atk === -10, '场外仍按印刷等级 Ⅴ 吃 -10/-10');
   }
   {

@@ -19,7 +19,7 @@ module.exports = function run(t) {
   console.log('— 放逐并下回合召回（结城友奈） —');
   {
     const g = fresh();
-    const y = put(g, 'P1', 'u_yuyu_5', 0); // Ⅴ 60/60
+    const y = put(g, 'P1', 'u_yuyu_5', 0); // Ⅴ 50/60
     put(g, 'P2', 'u_yan_1', 1);
     g.fire(y, 'onDeploy', {});
     ok(g.me('P2').field.filter(Boolean).length === 0, '敌方单位应被放逐（移出场上）');
@@ -120,7 +120,7 @@ module.exports = function run(t) {
     const rB = g.action('P1', { type: 'command', hand: iBounce, target: { kind: 'unit', uid: boss.uid } });
     ok(rB.ok && boss.owner === 'P2' && g.me('P2').field[0] && g.me('P2').field[0].uid === boss.uid,
       '返回指令选四皇应正常施放但四皇留在场上：' + (rB.error || ''));
-    const iDestroy = giveHand(g, 'P1', 'c_yuyu_2'); // 锻坏：对 1 个单位 80 伤害（1 费）
+    const iDestroy = giveHand(g, 'P1', 'c_yuyu_2'); // 毁坏：对 1 个单位 80 伤害（1 费）
     const hp1 = boss.hp;
     const rD = g.action('P1', { type: 'command', hand: iDestroy, target: { kind: 'unit', uid: boss.uid } });
     ok(rD.ok && boss.dmg === 0 && boss.hp === hp1, '伤害指令选四皇应正常施放但四皇不掉血：' + (rD.error || ''));

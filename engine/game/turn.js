@@ -187,7 +187,7 @@ module.exports = {
       const r = due[di];
       // 效果入场落点：无空槽进弃牌区；真人有 ≥2 空槽挂 slotPick，选后由 applySlotPick 继续入场
       const pick = this.requestEffectSlot(pid, `除外返回：选择 ${CARDS[r.cid] ? CARDS[r.cid].name : r.cid} 的部署位置`, {
-        type: 'return', cid: r.cid, block: !!r.block, stun: !!r.stun
+        type: 'return', cid: r.cid, block: !!r.block
       });
       if (pick.pending) {
         p.turnStartResume = { pid, turn: this.turn, extraDraw: extraDraw || 0, due: due.slice(di + 1) };
@@ -201,8 +201,7 @@ module.exports = {
       const unit = this.makeUnit(r.cid, pid);
       // 除外返回保留格挡标记（离场后恢复可用）
       if (r.block) unit.blockGranted = true;
-      if (r.stun) this.addStun(unit, 1, otherOf(pid));
-      const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽${r.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`;
+      const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽。`;
       this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log });
       if ((p.deploySuspend || []).length) {
         // 入场链被待选打断：本次返回由 deploySuspend 记住，同批其余返回单位与回合开始余下步骤暂存在
@@ -309,6 +308,7 @@ module.exports = {
       (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '漫无止境的八月', e.block));
       u.equip = [];
       u.dead = true;
+      this.clearDiscardPenalty(u);
       p.deck.push(zoneEntry(u.cardId, u.blockGranted));
     });
     for (let k = 0; k < n; k++) {

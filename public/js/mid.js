@@ -181,7 +181,9 @@
                       ? ('选择 1 张刚抽到的牌放入墓地（' + (pend.reason || '效果') + '）：点下方按钮选择，不能跳过。')
                       : pend.kind === 'destroyLowPick'
                         ? ('选择要消灭的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择双方场上等级不大于Ⅱ的单位或装置，不能跳过。')
-                        : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
+                        : pend.kind === 'ritualAllyPick'
+                          ? ('选择 1 张己方场上单位立即攻击（' + (pend.reason || '勇者部') + '）：点下方按钮选择，不能跳过。')
+                          : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
       $('hintBar').textContent = hint;
       return;
     }
@@ -277,6 +279,25 @@
   /* 额外待选面板（由 panels.js 的 renderPick 在通用分支前调用，命中返回 true）：
    * 犬吠埼风：从抽到的牌里选 1 张放入墓地；东乡美森：选 1 个当前等级不大于Ⅱ的场上单位或装置消灭 */
   function renderExtraPick(item, body) {
+    if (item.kind === 'ritualAllyPick') {
+      $('pickTitle').textContent = '选择要立即攻击的己方单位';
+      $('pickRule').textContent = '规则：只能选己方场上 1 张非装置单位；它会立即攻击 1 次、本回合无法升变、回合结束阵亡；不能跳过';
+      $('pickTip').textContent = (item.reason || '选择要立即攻击的己方单位') + '（不可取消）';
+      const field = (S.view.me.field || []).filter(Boolean);
+      field.forEach((u) => {
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+        pill.appendChild(E('span', 'pp-name', u.name));
+        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'ritualAllyPick', uid: u.uid } });
+        };
+        body.appendChild(pill);
+      });
+      if (!field.length) $('pickTip').textContent = '没有可以立即攻击的己方单位。';
+      return true;
+    }
     if (item.kind === 'drawGravePick') {
       $('pickTitle').textContent = '选择 1 张抽到的牌加入墓地';
       $('pickRule').textContent = '规则：只能从刚抽到的这几张里选 1 张放入阵亡区（保留格挡）；不能跳过';

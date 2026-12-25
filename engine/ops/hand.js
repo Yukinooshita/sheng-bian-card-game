@@ -117,6 +117,18 @@ module.exports = function (pid, source, e, ctx, t) {
       this.recalcAll();
       break;
     }
+    // 由手牌所有者自己挑 N 张弃掉（真人暂停指令后续效果，选完再续跑；机器人/非交互随机弃）；
+    // 不足弃光、空手跳过（毁坏）
+    case 'discardChoice': {
+      const n = Number(e.value) || 0;
+      if (n <= 0 || !me.hand.length) { this.log('没有可弃的手牌，跳过弃牌。'); break; }
+      if (this.isHuman(pid)) {
+        this._pause = { kind: 'discard', n: Math.min(n, me.hand.length), reason: e.reason || '选择弃牌' };
+        break;
+      }
+      this.discardNow(pid, n, null, e.reason || '效果弃牌');
+      break;
+    }
     // 下回合少拿行动点
     case 'apDebt': {
       const sides = e.side === 'both' ? ['P1', 'P2'] : [e.side === 'foe' ? otherOf(pid) : pid];

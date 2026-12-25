@@ -112,7 +112,13 @@
           return '己方阵亡区至少需要 ' + cd.require.graveUnitsAtLeast + ' 张单位牌';
         }
       }
-      if (cd.target && !commandAnyTarget(cd) && !canSkipCommandTarget(cd)) {
+      if (cd.require && cd.require.banishTarget) {
+        const pool = (v.me.field || []).concat(v.foe.field || [], v.me.devices || [], v.foe.devices || [])
+          .filter(Boolean);
+        if (!pool.length) return '场上没有可以被放逐的单位或装置';
+      }
+      // optionalTargetIfNone（毁坏）：敌方场上没有单位与装置时可以不选目标直接打出
+      if (cd.target && !commandAnyTarget(cd) && !canSkipCommandTarget(cd) && !cd.optionalTargetIfNone) {
         return cd.targetMinLevel
           ? '场上没有当前等级 ≥ ' + (ROMAN[cd.targetMinLevel] || cd.targetMinLevel) + ' 的合法目标'
           : '场上没有可选的指令目标';
@@ -271,6 +277,11 @@
     const hc = v && v.me.hand ? v.me.hand[i] : null;
     if (!hc) return;
     const cd = def(hc.cid);
+    if (cd.target && cd.optionalTargetIfNone && !commandAnyTarget(cd)) {
+      // 敌方场上没有单位与装置：直接打出，走“没有目标”分支（毁坏）
+      castCommand(i);
+      return;
+    }
     if (cd.target) {
       S.cmd = { i, kind: cd.target };
       renderTable();
