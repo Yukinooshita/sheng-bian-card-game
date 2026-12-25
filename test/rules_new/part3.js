@@ -144,7 +144,7 @@ module.exports = function run(t) {
     const up = giveHand(g, 'P1', 'u_mad_4'); // Ⅲ 升级目标
     g.me('P1').hand = [{ cid: 'u_mad_4', uses: 0 }, { cid: 'u_mad_5', uses: 0 }];
     g.me('P1').ap = 5;
-    const r = g.action('P1', { type: 'upgrade', hand: 0, materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: 0, slot: 0, materials: [mat.uid] });
     ok(r.ok, '升变应成功：' + (r.error || ''));
     ok(g.me('P1').pending[0] && g.me('P1').pending[0].filter, '杏子应挂起筛选弃牌');
     // 手牌只剩晓美焰（合法）

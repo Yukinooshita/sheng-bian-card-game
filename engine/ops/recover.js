@@ -31,17 +31,22 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
-    // 从手牌免费部署 1 张 ≤Ⅰ 的单位（原肠生物）；同样走入场事务
+    // 从手牌免费部署 1 张 ≤Ⅰ 的单位（原肠生物）；同样走入场事务，落点由效果入场规则决定
     case 'deployFromHandFree': {
       const p = this.me(pid);
       const idx = p.hand.findIndex((h) => CARDS[h.cid] && CARDS[h.cid].type === 'unit' && CARDS[h.cid].level <= (e.levelMax || 1));
       if (idx < 0) { this.log('手牌里没有可以免费部署的低级单位。'); break; }
-      const slot = p.field.findIndex((x) => !x);
-      if (slot < 0) { this.log('没有空部署槽。'); break; }
+      if (!this.emptySlotIdx(pid).length) { this.log('没有空部署槽。'); break; }
       const card = p.hand.splice(idx, 1)[0];
       const def = CARDS[card.cid];
+      const pick = this.requestEffectSlot(pid, `免费部署 ${def.name}：选择部署位置`, {
+        type: 'freeDeploy',
+        card: JSON.parse(JSON.stringify(card))
+      });
+      if (pick.none) { this.log('没有空部署槽。'); break; }
+      if (pick.pending) break;
       const u = this.placeUnit(pid, card, card.cid);
-      this.beginDeploy(pid, u, { slot, device: false, ascend: false, log: `${p.name} 免费部署 ${def.name} 到第 ${slot + 1} 槽。` });
+      this.beginDeploy(pid, u, { slot: pick.slot, device: false, ascend: false, log: `${p.name} 免费部署 ${def.name} 到第 ${pick.slot + 1} 槽。` });
       break;
     }
     // 按名字召回（从阵亡区或弃牌区拿指定卡）

@@ -22,6 +22,7 @@
   const playCommand = function () { return SB.playCommand.apply(this, arguments); };
   const tryDeploy = function () { return SB.tryDeploy.apply(this, arguments); };
   const doUpgrade = function () { return SB.doUpgrade.apply(this, arguments); };
+  const upgradeDestSlots = function () { return SB.upgradeDestSlots.apply(this, arguments); };
   const requestEndTurn = function () { return SB.requestEndTurn.apply(this, arguments); };
 
   function renderMid() {
@@ -48,9 +49,12 @@
         if (S.sel && S.sel.type === 'hand' && levelOfHand() >= 2) {
           const rec = matchRecipe(levelOfHand(), selectedMats());
           if (rec) {
-            const b = E('button', 'btn primary small', '确认升变');
-            b.onclick = () => doUpgrade();
-            bar.appendChild(b);
+            upgradeDestSlots().forEach((slot) => {
+              const b = E('button', 'btn primary small', '升变到第 ' + (slot + 1) + ' 槽');
+              b.title = '把选中的材料升变成这张牌，落在第 ' + (slot + 1) + ' 槽（材料腾出的槽也可选）';
+              b.onclick = () => doUpgrade(slot);
+              bar.appendChild(b);
+            });
           }
         }
         if (handDeployMode()) {
@@ -157,7 +161,9 @@
           ? (pend.status === 'pressure'
             ? ('选择要遏制的单位（' + (pend.reason || '效果') + '）：点下方按钮选择敌方场上单位或装置，不能跳过。')
             : ('选择要压制的单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或点“跳过效果”不选。'))
-          : pend.kind === 'addOneOfPick'
+          : pend.kind === 'slotPick'
+            ? ('效果让一个单位入场（' + (pend.reason || '效果') + '）：点下方按钮或空部署槽选择位置。')
+            : pend.kind === 'addOneOfPick'
             ? ('选择 1 张加入手牌（' + (pend.reason || '效果') + '）：点下方按钮选择，不能跳过。')
             : pend.kind === 'repairPick'
             ? ('选择要修复的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或跳过获得生命 +1。')
@@ -198,6 +204,8 @@
       const su = src ? def(src.cardId).specialUpgrade : null;
       const lv = su ? (ROMAN[su.level] || su.level) : '目标';
       hint = '点一张手牌中的 ' + lv + ' 级单位完成升变；Esc 取消。';
+    } else if (S.sel && S.sel.type === 'specialUpgradeSlot') {
+      hint = '点一个空部署槽（原单位腾出的槽也可选）完成升变；Esc 取消。';
     } else if (S.cmd) {
       const cd = cmdCard();
       const where = S.cmd.kind === 'enemyUnit' ? '敌方单位' : (S.cmd.kind === 'unit' ? '场上单位（含装置）' : '己方单位');
@@ -224,7 +232,7 @@
         const ok = matchRecipe(levelOfHand(), selectedMats());
         hint = '升变【' + def(card.cid).name + '】需要 ' + (recTxt || '无配方') +
           '，已选：' + (selectedMats().map((u) => ROMAN[u.level]).join('+') || '无') +
-          (ok ? '（可以升变，点“确认升变”）' : '');
+          (ok ? '（可以升变：点一个空部署槽，或点中栏「升变到第 N 槽」）' : '');
       }
     } else {
       hint = '你的回合：点一张手牌选中（一次一张），再按提示操作；Esc 或右键取消，Enter 结束回合，数字键 1~9 选牌。';

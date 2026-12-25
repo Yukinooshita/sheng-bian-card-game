@@ -49,7 +49,7 @@ module.exports = function run(t) {
     const gi = fresh({ interactive: true }); put(gi, 'P2', 'u_yan_1', 0); const fb = put(gi, 'P2', 'u_op_5', 1);
     const matI = put(gi, 'P1', 'u_yan_1', 0); const own = put(gi, 'P1', 'x_blackrock_1', 1);
     const hi = giveHand(gi, 'P1', 'x_blackrock_2'); gi.me('P1').ap = 9;
-    const dr = gi.action('P1', { type: 'upgrade', hand: hi, materials: [matI.uid] });
+    const dr = gi.action('P1', { type: 'upgrade', hand: hi, slot: 0, materials: [matI.uid] });
     ok(dr.ok, '黑金锯手应能升变部署：' + (dr.error || ''));
     const pend = gi.me('P1').pending[0];
     ok(pend && pend.kind === 'suppress' && pend.status === 'pressure', '多个敌方单位时应挂起压力选择 pending');

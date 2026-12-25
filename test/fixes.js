@@ -282,7 +282,7 @@ function giveHand(g, pid, cid) {
   giveHand(g, 'P1', 'u_mad_2');
   giveHand(g, 'P1', 'u_mad_5');
   giveHand(g, 'P1', 'u_yan_1');
-  const r = g.action('P1', { type: 'upgrade', hand: up, materials: [mat.uid] });
+  const r = g.action('P1', { type: 'upgrade', hand: up, slot: 0, materials: [mat.uid] });
   ok(r.ok, '交互模式用杏子升变应成功：' + (r.error || ''));
   ok(p.pending.length === 1 && p.pending[0].kind === 'discard' && p.pending[0].filter,
     '升变杏子后应挂起带筛选的弃牌选择');

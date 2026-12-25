@@ -287,19 +287,21 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 直接生成 1 张单位/装置并放上场（怀表、星空、红之惨剧）；同样走入场事务
+    // 直接生成 1 张单位/装置并放上场（怀表、星空、红之惨剧）；装置进装置区，单位需选空槽
     case 'deployToken': {
       const d = CARDS[e.cid];
       if (!d) { this.log('未知的衍生物：' + e.cid); break; }
       const p = this.me(pid);
-      const u = this.makeUnit(e.cid, pid);
       if (d.kw && d.kw.device) {
+        const u = this.makeUnit(e.cid, pid);
         this.beginDeploy(pid, u, { device: true, ascend: false, log: `${p.name} 部署装置 ${d.name}（不占部署槽）。` });
-      } else {
-        const slot = p.field.findIndex((x) => !x);
-        if (slot < 0) { this.log('没有空部署槽，衍生物无法部署。'); break; }
-        this.beginDeploy(pid, u, { slot, device: false, ascend: false, log: `${p.name} 部署 ${d.name} 到第 ${slot + 1} 槽。` });
+        break;
       }
+      const pick = this.requestEffectSlot(pid, `衍生物 ${d.name} 入场：选择部署位置`, { type: 'token', cid: e.cid });
+      if (pick.none) { this.log('没有空部署槽，衍生物无法部署。'); break; }
+      if (pick.pending) break;
+      const u = this.makeUnit(e.cid, pid);
+      this.beginDeploy(pid, u, { slot: pick.slot, device: false, ascend: false, log: `${p.name} 部署 ${d.name} 到第 ${pick.slot + 1} 槽。` });
       break;
     }
     default:

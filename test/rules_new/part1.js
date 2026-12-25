@@ -239,7 +239,7 @@ module.exports = function run(t) {
     const e2Uid = e2.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0); // 喜多郁代 Ⅲ，升变 Ⅳ 的材料
     const i = giveHand(g, 'P1', 'u_boc_5');
-    const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     ok(r.ok, '虹夏应能由 Ⅲ 级升变：' + (r.error || ''));
     ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'suppress', '虹夏部署后应挂起选择压制目标的待选');
     const blocked = g.action('P1', { type: 'endTurn' });
@@ -261,7 +261,7 @@ module.exports = function run(t) {
     const e = put(g, 'P2', 'u_boc_5', 0); // 敌方虹夏 45/45，不比虹夏 45 血低
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
-    g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     const pick = g.action('P1', { type: 'suppressPick', uid: e.uid });
     ok(pick.ok, '选择血量不比虹夏低的敌方单位应成功：' + (pick.error || ''));
     ok(g.foe('P1').field.filter(Boolean).find((u) => u.uid === e.uid).suppress === 1, '目标应被压制 1 层');
@@ -275,7 +275,7 @@ module.exports = function run(t) {
     const eUid = e.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
-    g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     const bad = g.action('P1', { type: 'suppressPick', uid: unUid });
     ok(!bad.ok, '不可压制的单位不能被选为压制目标');
     ok(g.me('P1').pending.length === 1 && g.foe('P1').field.filter(Boolean).find((u) => u.uid === unUid).suppress === 0, '非法选择不消耗待选，也不施加压制');
@@ -292,7 +292,7 @@ module.exports = function run(t) {
     const eUid = e.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
-    g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     const skip = g.action('P1', { type: 'suppressPick', skip: true });
     ok(skip.ok, '第一次选择也可以跳过：' + (skip.error || ''));
     ok(g.me('P1').pending.length === 0 && g.foe('P1').field.filter(Boolean).find((u) => u.uid === eUid).suppress === 0, '跳过第一次后不压制，也不再挂起第二次');
@@ -301,7 +301,7 @@ module.exports = function run(t) {
     const g = fresh({ interactive: true });
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
-    const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     ok(r.ok, '敌方空场时虹夏也能正常部署：' + (r.error || ''));
     // 部署时机：部署时虹夏尚未入场，不是压制候选；双方场上都没有可压制的单位，不挂起选择
     ok(g.me('P1').pending.length === 0, '敌方空场且己方没有其它在场单位时没有可压制的目标，不挂起选择');
@@ -314,7 +314,7 @@ module.exports = function run(t) {
     const unUid = un.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
-    const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     ok(r.ok, '敌方只有不可压制单位时虹夏也能正常部署：' + (r.error || ''));
     // 敌方不可压制单位不可选，部署中的虹夏自己又不在候选里 → 没有可压制目标，不挂起待选
     ok(g.me('P1').pending.length === 0, '敌方不可压制且虹夏尚未入场时没有可压制目标，不挂起选择');
@@ -337,7 +337,7 @@ module.exports = function run(t) {
       const v = seq.length ? seq.shift() : origInt(n);
       return Math.min(Math.max(0, v), Math.max(0, n - 1));
     };
-    const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     g.rng.int = origInt;
     ok(r.ok, '非交互模式虹夏正常部署：' + (r.error || ''));
     ok(g.me('P1').pending.length === 0, '非交互模式不挂起选择');
@@ -350,7 +350,7 @@ module.exports = function run(t) {
     const unUid = un.uid;
     const mat = put(g, 'P1', 'u_boc_4', 0);
     const i = giveHand(g, 'P1', 'u_boc_5');
-    const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: i, slot: 0, materials: [mat.uid] });
     ok(r.ok, '非交互模式遇到不可压制单位也不报错：' + (r.error || ''));
     ok(g.foe('P1').field.filter(Boolean).find((u) => u.uid === unUid).suppress === 0, '不可压制单位不会被压制');
   }

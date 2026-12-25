@@ -94,7 +94,7 @@ module.exports = function run(t) {
     ok(g2.action('P1', { type: 'equip', uid: eqSrc.uid, host: mat2.uid }).ok, '新人应能装备到超新星');
     g2.me('P1').hand = [{ cid: 'u_op_4', uses: 0, block: true }];
     g2.me('P1').ap = 3;
-    const r2 = g2.action('P1', { type: 'specialUpgrade', uid: mat2.uid, hand: 0 });
+    const r2 = g2.action('P1', { type: 'specialUpgrade', uid: mat2.uid, hand: 0, slot: 1 });
     ok(r2.ok, '超新星应能特殊升变为手牌 Ⅳ 级单位：' + (r2.error || ''));
     ok(g2.me('P1').ap === 2, '特殊升变应消耗 1 点行动点，实际剩 ' + g2.me('P1').ap);
     const nw = g2.me('P1').field[1];

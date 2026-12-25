@@ -83,11 +83,19 @@ module.exports = {
     const p = this.me(pid);
     for (let di = 0; di < due.length; di++) {
       const r = due[di];
-      const slot = p.field.findIndex((u) => !u);
-      if (slot < 0) {
+      // 效果入场落点：无空槽进弃牌区；真人有 ≥2 空槽挂 slotPick，选后由 applySlotPick 继续入场
+      const pick = this.requestEffectSlot(pid, `除外返回：选择 ${CARDS[r.cid] ? CARDS[r.cid].name : r.cid} 的部署位置`, {
+        type: 'return', cid: r.cid, block: !!r.block, stun: !!r.stun
+      });
+      if (pick.pending) {
+        p.turnStartResume = { pid, turn: this.turn, extraDraw: extraDraw || 0, due: due.slice(di + 1) };
+        return 'suspended';
+      }
+      if (pick.none) {
         this.toDiscard(pid, r.cid, '除外后没有空槽可回', r.block);
         continue;
       }
+      const slot = pick.slot;
       const unit = this.makeUnit(r.cid, pid);
       // 除外返回保留格挡标记（离场后恢复可用）
       if (r.block) unit.blockGranted = true;

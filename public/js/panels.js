@@ -17,6 +17,7 @@
   const deployCost = function () { return SB.deployCost.apply(this, arguments); };
   const togglePickCard = function () { return SB.togglePickCard.apply(this, arguments); };
   const commandCost = function () { return SB.commandCost.apply(this, arguments); };
+  const sendSlotPick = function () { return SB.sendSlotPick.apply(this, arguments); };
 
   /* ---------------- 需要玩家自己选：弃牌 / 扣己方血 ---------------- */
 
@@ -56,7 +57,8 @@
       handToGravePick: '选择要放入墓地的手牌',
       graveUnitPick: '从墓地选择单位',
       viewHandBottomPick: '查看敌方手牌',
-      addOneOfPick: '选择要加入手牌的卡'
+      addOneOfPick: '选择要加入手牌的卡',
+      slotPick: '选择部署位置'
     };
     $('pickTitle').textContent = item.kind === 'suppress' && item.status === 'pressure'
       ? '选择要遏制的单位'
@@ -70,6 +72,8 @@
             : '规则：可选双方场上任意单位（含装置）；不可压制与按隐匿规则不可选的目标不能选；也可以跳过本次压制')
           : item.kind === 'addOneOfPick'
             ? '规则：从下面的卡中选 1 张加入手牌，不能跳过'
+            : item.kind === 'slotPick'
+              ? '规则：选一个空的部署槽让入场的单位落位（不占槽的单位不会让你选）'
             : item.kind === 'repairPick'
               ? '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1'
               : item.kind === 'immediateAttackPick'
@@ -238,7 +242,16 @@
       body.appendChild(skipBtn);
       return;
     }
-
+    // 效果入场：选择空部署槽（衍生物 / 免费部署 / 除外返回）
+    if (item.kind === 'slotPick') {
+      const slots = (S.view.me.field || []).map((u, i) => (u ? -1 : i)).filter((i) => i >= 0);
+      $('pickTip').textContent = slots.length ? ((item.reason || '选择部署位置') + ' · 点一个空部署槽') : '没有空的部署槽。';
+      slots.forEach((slot) => body.appendChild(E('button', 'pick-pill targetable', '第 ' + (slot + 1) + ' 槽')));
+      Array.from(body.children).forEach((pill, k) => {
+        pill.onclick = (ev) => { ev.stopPropagation(); sendSlotPick(slots[k]); };
+      });
+      return;
+    }
     // 暴走：从候选里选 1 张加入手牌（不可跳过）
     if (item.kind === 'addOneOfPick') {
       $('pickTip').textContent = (item.reason || '选择 1 张加入手牌') + '（不可跳过）';
@@ -410,7 +423,7 @@
     const upCost = S.cfg.upgradeCost || 0;
     return '升变需要 ' + (recTxt || '未配置配方') +
       '；已选材料：' + (selectedMats().map((u) => ROMAN[u.level]).join('+') || '无') +
-      (ok ? '，可以升变' + (upCost ? '（消耗 ' + upCost + ' 行动点）' : '（不消耗行动点）') + '。' : '。');
+      (ok ? '，可以升变' + (upCost ? '（消耗 ' + upCost + ' 行动点）' : '（不消耗行动点）') + '：点一个空部署槽（材料腾出的槽也可选）完成。' : '。');
   }
 
   function renderCardDetail() {

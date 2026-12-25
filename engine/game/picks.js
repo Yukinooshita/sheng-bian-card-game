@@ -159,6 +159,21 @@ module.exports = {
   },
 
 
+  /* 效果入场（衍生物 / 免费部署 / 除外返回）：选择空部署槽，选定后继续入场
+   * 待选挂在该单位的主人名下，非当前回合方也可以提交自己的 slotPick */
+  doSlotPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'slotPick');
+    if (!item) fail('现在没有要选择的部署位置');
+    const slot = Number(a.slot);
+    const free = this.emptySlotIdx(pid);
+    if (!Number.isInteger(slot) || free.indexOf(slot) < 0) fail('请选择一个空的部署槽');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.applySlotPick(pid, item.info, slot);
+    return { ok: true };
+  },
+
+
   /* 见闻色：查看敌方手牌，选择 1 张放回其牌库底（skip 为 true 时放弃此步） */
   doViewHandBottomPick(pid, a) {
     const p = this.me(pid);

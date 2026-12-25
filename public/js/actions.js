@@ -188,8 +188,10 @@
         return;
       }
       const uid = S.sel.uid;
-      clearSel();
-      send({ t: 'action', action: { type: 'specialUpgrade', uid, hand: i } });
+      // 材料（原单位）先离场：原单位所在槽与空槽都可作为升变后的落点，下一步点槽完成
+      S.sel = { type: 'specialUpgradeSlot', uid, hand: i };
+      renderTable();
+      toast('点一个空部署槽（原单位所在的槽也可选）完成升变');
       return;
     }
 
@@ -292,12 +294,42 @@
     renderTable();
   }
 
-  function doUpgrade() {
+  /* 升变可选落点：现有空槽 + 已选材料腾出的槽（只做提示，真正判定在服务器） */
+  function upgradeDestSlots() {
+    if (!S.sel || S.sel.type !== 'hand' || !S.view) return [];
+    const hc = S.view.me.hand[S.sel.i];
+    if (!hc) return [];
+    const cd = def(hc.cid);
+    if (!cd || cd.type !== 'unit' || (cd.level || 1) < 2) return [];
+    if (!matchRecipe(cd.level || 1, selectedMats())) return [];
+    const field = S.view.me.field || [];
+    const out = [];
+    for (let i = 0; i < field.length; i++) {
+      const u = field[i];
+      if (!u || S.mats.indexOf(u.uid) >= 0) out.push(i);
+    }
+    return out;
+  }
+
+  function doUpgrade(slot) {
     if (!S.sel || S.sel.type !== 'hand' || !S.mats.length) return;
+    if (slot == null) return;
     const i = S.sel.i;
     const mats = S.mats.slice();
     clearSel();
-    send({ t: 'action', action: { type: 'upgrade', hand: i, materials: mats } });
+    send({ t: 'action', action: { type: 'upgrade', hand: i, materials: mats, slot } });
+  }
+
+  function trySpecialUpgradeSlot(slot) {
+    if (!S.sel || S.sel.type !== 'specialUpgradeSlot') return;
+    const uid = S.sel.uid;
+    const hand = S.sel.hand;
+    clearSel();
+    send({ t: 'action', action: { type: 'specialUpgrade', uid, hand, slot } });
+  }
+
+  function sendSlotPick(slot) {
+    send({ t: 'action', action: { type: 'slotPick', slot } });
   }
 
   function doEquip(hostUid, canHost, isSelf) {
@@ -398,5 +430,5 @@
   }
 
 
-  Object.assign(SB, { clearSel, selectedMats, matchRecipe, deployCost, commandCost, canAttackNow, canAttackPlayer, handSelectBlock, togglePickCard, onHandClick, castCommand, playCommand, tryDeploy, toggleMat, doUpgrade, doEquip, onMyUnit, onFoeUnit, attackPlayer });
+  Object.assign(SB, { clearSel, selectedMats, matchRecipe, deployCost, commandCost, canAttackNow, canAttackPlayer, handSelectBlock, togglePickCard, onHandClick, castCommand, playCommand, tryDeploy, toggleMat, upgradeDestSlots, doUpgrade, trySpecialUpgradeSlot, sendSlotPick, doEquip, onMyUnit, onFoeUnit, attackPlayer });
 })(window.SB = window.SB || {});

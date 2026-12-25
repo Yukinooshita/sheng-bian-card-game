@@ -460,7 +460,7 @@ module.exports = function run(t) {
       const mat = put(g, 'P1', 'u_mad_3', 0); // 杏子 Ⅱ 作材料（升变时弃 1 张Ⅱ级以上单位）
       g.me('P1').hand = [{ cid: 'u_mad_4', uses: 0 }]; // 唯一手牌就是升变目标（Ⅲ 巴麻美）
       g.me('P1').ap = 3;
-      const r = g.action('P1', { type: 'upgrade', hand: 0, materials: [mat.uid] });
+      const r = g.action('P1', { type: 'upgrade', hand: 0, slot: 0, materials: [mat.uid] });
       ok(r.ok, '交互=' + interactive + '：唯一合法牌是目标牌时升变应成功：' + (r.error || ''));
       const f = g.me('P1').field;
       ok(f[0] && f[0].cardId === 'u_mad_4', '交互=' + interactive + '：升变目标应落在原材料槽');

@@ -159,6 +159,10 @@ function playout(seed, steps) {
       const idx = p.grave.findIndex((cid) => CARDS[cid] && CARDS[cid].type === 'unit');
       return game.action(pid, { type: 'graveUnitPick', index: idx });
     }
+    if (item.kind === 'slotPick') {
+      const slot = (item.slots || []).find((s) => !p.field[s]);
+      return slot == null ? null : game.action(pid, { type: 'slotPick', slot });
+    }
     return null;
   }
   function madokaDrive(game, maxSteps) {
@@ -207,7 +211,14 @@ function playout(seed, steps) {
         const def = CARDS[me.hand[i].cid];
         if (def.type !== 'unit' || def.level < 2) continue;
         for (const combo of combos) {
-          const r = game.action(pid, { type: 'upgrade', hand: i, materials: combo });
+          // 材料先离场：可选落点 = 现有空槽 + 材料槽，取第一个（真人升变必须传 slot）
+          const freed = new Set(combo);
+          let dest = -1;
+          for (let s = 0; s < me.field.length; s++) {
+            if (!me.field[s] || freed.has(me.field[s].uid)) { dest = s; break; }
+          }
+          if (dest < 0) continue;
+          const r = game.action(pid, { type: 'upgrade', hand: i, slot: dest, materials: combo });
           if (r.ok) { acted = true; break; }
         }
       }

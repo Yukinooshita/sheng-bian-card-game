@@ -188,10 +188,12 @@ module.exports = {
     }
 
     const extra = Math.max(0, ...mats.map((u) => u.pressure || 0));
+    const isDev = !!(def.kw && def.kw.device);
+    // 落点在新单位入场时定：材料先离场，空出的槽也可选；装置直接进装置区不选槽；
+    // 真人必须传 slot，非交互取第一个空槽
+    const slot = isDev ? this.upgradeSlotIdx(pid, mats)[0] : this.pickUpgradeSlot(pid, mats, a.slot);
     this.payAp(p, this.cfg.upgradeCost + extra);
 
-    const slot = p.field.findIndex((u) => u && u.uid === mats[0].uid);
-    if (slot < 0) fail('材料位置异常');
     const matNames = mats.map((u) => u.name).join(' + ');
     const inherited = [];
     // 标记升变目标牌：材料效果结算期间它不算可弃手牌，避免随机弃牌选到目标牌本身
@@ -220,7 +222,6 @@ module.exports = {
     p.hand.splice(i, 1);
     const unit = this.placeUnit(pid, card, card.cid);
     unit.equip = inherited;
-    const isDev = !!(def.kw && def.kw.device);
     const log = isDev
       ? `${p.name} 以 ${matNames} 升变出装置 ${def.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`
       : `${p.name} 以 ${matNames} 升变出 ${def.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`;
@@ -246,8 +247,11 @@ module.exports = {
     const tdef = CARDS[card.cid];
     if (!tdef || tdef.type !== 'unit') fail('特殊升变目标必须是单位牌');
     if (tdef.level !== su.level) fail(`特殊升变需要选择 ${su.level} 级单位`);
-    const slot = p.field.findIndex((x) => x && x.uid === u.uid);
-    if (slot < 0) fail('升变单位位置异常');
+    const srcSlot = p.field.findIndex((x) => x && x.uid === u.uid);
+    if (srcSlot < 0) fail('升变单位位置异常');
+    const isDev = !!(tdef.kw && tdef.kw.device);
+    // 装置直接进装置区不选槽；普通单位由玩家选落点（原单位先离场，原槽也可选）
+    const slot = isDev ? srcSlot : this.pickUpgradeSlot(pid, [u], a.slot);
 
     this.payAp(p, (Number(su.cost) || 0) + Math.max(0, u.pressure || 0));
 
@@ -256,7 +260,7 @@ module.exports = {
     const prevUpgrading = this._upgradingCard;
     this._upgradingCard = card;
     try {
-      p.field[slot] = null;
+      p.field[srcSlot] = null;
       u.dead = true;
       // 带「升变时，继承装备」描述的牌把装备交给新单位；其余逐件退回装备主人弃牌区
       if (def.inheritEquipOnUpgrade) (u.equip || []).forEach((e) => inherited.push(e));
@@ -270,7 +274,6 @@ module.exports = {
     p.hand.splice(hi, 1);
     const unit = this.placeUnit(pid, card, card.cid);
     unit.equip = inherited;
-    const isDev = !!(tdef.kw && tdef.kw.device);
     const log = isDev
       ? `${p.name} 以 ${matName} 特殊升变出装置 ${tdef.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`
       : `${p.name} 以 ${matName} 特殊升变出 ${tdef.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`;

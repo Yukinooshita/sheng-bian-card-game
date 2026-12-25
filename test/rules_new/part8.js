@@ -12,7 +12,7 @@ module.exports = function run(t) {
   function putHp(g, pid, cid, slot, hp) { const u = put(g, pid, cid, slot); u.baseHp = hp; u.hpMod = 0; g.recalcAll(); return u; }
   function upgradeHiro(g) {
     const mat = put(g, 'P1', 'u_boc_4', 0);
-    return g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_5'), materials: [mat.uid] });
+    return g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_5'), slot: 0, materials: [mat.uid] });
   }
   function forceInts(g, seq) {
     const orig = g.rng.int.bind(g.rng), q = seq.slice();
@@ -208,7 +208,7 @@ module.exports = function run(t) {
     g.endTurn('P1'); g.endTurn('P2');
     g.me('P1').ap = 5;
     const mat2 = put(g, 'P1', 'u_yan_1', 1);
-    const r2 = g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_3'), materials: [mat2.uid] });
+    const r2 = g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_3'), slot: 1, materials: [mat2.uid] });
     const u2 = g.me('P1').field[1];
     ok(r2.ok && u2 && u2.cardId === 'u_boc_3' && u2.flashSelfStunUsed !== true, '新部署的实例应重置自晕标记：' + (r2.error || ''));
     const a2 = g.action('P1', { type: 'attack', uid: u2.uid, target: { kind: 'unit', uid: def.uid } });

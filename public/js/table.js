@@ -29,6 +29,10 @@
   const renderOverlay = function () { return SB.renderOverlay.apply(this, arguments); };
   const renderDevices = function () { return SB.renderDevices.apply(this, arguments); };
   const commandCost = function () { return SB.commandCost.apply(this, arguments); };
+  const upgradeDestSlots = function () { return SB.upgradeDestSlots.apply(this, arguments); };
+  const doUpgrade = function () { return SB.doUpgrade.apply(this, arguments); };
+  const trySpecialUpgradeSlot = function () { return SB.trySpecialUpgradeSlot.apply(this, arguments); };
+  const sendSlotPick = function () { return SB.sendSlotPick.apply(this, arguments); };
 
   /* ---------------- 牌桌渲染 ---------------- */
 
@@ -48,6 +52,7 @@
     if (!v.yourTurn && v.phase === 'play') { if (S.sel || S.cmd) clearSel(); }
     if (S.sel && S.sel.type === 'equipUnit' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
     if (S.sel && S.sel.type === 'specialUpgrade' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
+    if (S.sel && S.sel.type === 'specialUpgradeSlot' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
     const prev = S.prev;
 
     $('myName').textContent = v.me.name;
@@ -225,6 +230,10 @@
     const equipKw = equipSrc ? (def(equipSrc.cardId).kw || {}) : {};
     const equipMin = equipKw.equipMinLevel || 2;
     const equipAnySide = !!(equipSrc && equipKw.equipAnySide);
+    const upSlots = upgradeDestSlots();
+    const specialSlot = S.sel && S.sel.type === 'specialUpgradeSlot' ? S.sel.uid : null;
+    const pend0 = pendingList()[0];
+    const slotPickMode = !!(pend0 && pend0.kind === 'slotPick');
 
     for (let slot = 0; slot < v.slots; slot++) {
       const u = data[slot];
@@ -232,9 +241,20 @@
       if (!u) {
         box.classList.add('empty');
         box.textContent = '+';
-        if (isMe && handDeployMode()) {
-          box.classList.add('drop');
-          box.onclick = () => tryDeploy(slot);
+        if (isMe) {
+          if (handDeployMode()) {
+            box.classList.add('drop');
+            box.onclick = () => tryDeploy(slot);
+          } else if (upSlots.indexOf(slot) >= 0) {
+            box.classList.add('drop');
+            box.onclick = () => doUpgrade(slot);
+          } else if (specialSlot) {
+            box.classList.add('drop');
+            box.onclick = () => trySpecialUpgradeSlot(slot);
+          } else if (slotPickMode) {
+            box.classList.add('drop');
+            box.onclick = () => sendSlotPick(slot);
+          }
         }
         wrap.appendChild(box);
         continue;
@@ -305,6 +325,15 @@
         } else if (attachMode) {
           card.classList.add('targetable');
           card.onclick = (ev) => { ev.stopPropagation(); onMyUnit(u.uid); };
+        } else if (specialSlot) {
+          // 特殊升变选落点：原单位腾出的槽也可选
+          if (u.uid === specialSlot) {
+            card.classList.add('selected');
+            card.onclick = (ev) => { ev.stopPropagation(); trySpecialUpgradeSlot(slot); };
+          } else {
+            card.classList.add('dim');
+            card.onclick = (ev) => { ev.stopPropagation(); toast('请点原单位所在的槽或一个空部署槽', true); };
+          }
         } else if (matMode) {
           if (S.mats.indexOf(u.uid) >= 0) card.classList.add('selected');
           else card.classList.add('targetable');

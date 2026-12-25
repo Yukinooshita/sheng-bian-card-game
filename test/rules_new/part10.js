@@ -16,7 +16,7 @@ module.exports = function run(t) {
     put(g, 'P2', 'u_yan_1', 0);
     put(g, 'P2', 'u_yan_1', 1);
     const mat = put(g, 'P1', 'u_boc_4', 0);
-    const r = g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_5'), materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_5'), slot: 0, materials: [mat.uid] });
     ok(r.ok, '升变为虹夏应成功：' + (r.error || ''));
     ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'suppress', '部署时压制效果应挂起待选');
     const ctx = (g.me('P1').deploySuspend || [])[0];
@@ -111,7 +111,7 @@ module.exports = function run(t) {
     put(g, 'P1', 'x_keion_1', 1); // 小佐和：己方单位部署后 +10/+10
     const e = put(g, 'P2', 'u_yan_1', 0); // 5 血，低于虹夏 45 血会追问第二次
     const mat = put(g, 'P1', 'u_boc_4', 0);
-    const r = g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_5'), materials: [mat.uid] });
+    const r = g.action('P1', { type: 'upgrade', hand: giveHand(g, 'P1', 'u_boc_5'), slot: 0, materials: [mat.uid] });
     ok(r.ok && g.me('P1').pending.length === 1, '虹夏部署时挂起压制待选：' + (r.error || ''));
     const first = g.action('P1', { type: 'suppressPick', uid: e.uid });
     ok(first.ok && g.me('P1').pending.length === 1, '选到 5 血敌方单位后应追问第二次：' + (first.error || ''));
@@ -150,6 +150,11 @@ module.exports = function run(t) {
         const idxs = [];
         for (let i = 0; i < me.hand.length && idxs.length < need; i++) idxs.push(i);
         return game.action(pid, { type: 'discardPick', cards: idxs });
+      }
+      if (item.kind === 'slotPick') {
+        const slot = (item.slots || []).find((s) => !me.field[s]);
+        if (slot == null) return null;
+        return game.action(pid, { type: 'slotPick', slot });
       }
       return null;
     }
@@ -191,7 +196,14 @@ module.exports = function run(t) {
           if (!def || def.type !== 'unit' || def.level < 2) continue;
           for (let k = 0; k < us.length && !acted; k++) {
             if (!g.matchRecipe(def.level, [us[k]])) continue;
-            const r = g.action(pid, { type: 'upgrade', hand: i, materials: [us[k].uid] });
+            // 材料先离场：可选落点 = 现有空槽 + 材料槽，取第一个（真人升变必须传 slot）
+            const mats = new Set([us[k].uid]);
+            let dest = -1;
+            for (let s = 0; s < me.field.length; s++) {
+              if (!me.field[s] || mats.has(me.field[s].uid)) { dest = s; break; }
+            }
+            if (dest < 0) continue;
+            const r = g.action(pid, { type: 'upgrade', hand: i, slot: dest, materials: [us[k].uid] });
             if (r.ok) acted = true;
           }
         }
@@ -240,18 +252,24 @@ module.exports = function run(t) {
     ok(g.action('P1', { type: 'endTurn' }).ok && g.action('P2', { type: 'endTurn' }).ok,
       'P1、P2 依次结束回合应成功');
     ok(g.active === 'P1' && g.turn === 3, '应进入 P1 第 3 回合，实际 active=' + g.active + ' turn=' + g.turn);
-    ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'suppress',
-      '虹夏返回时的部署时压制应挂起待选');
+    ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'slotPick',
+      '除外返回时场上空出两个槽：真人有 ≥2 空槽先挂起 slotPick 选落点');
     ok(!g.me('P1').field.some((u) => u && u.cardId === 'u_boc_5') && g.me('P1').field[2] === null,
-      '待选完成前虹夏与同批返回单位都不入场');
-    ok(g.me('P1').deck.length === 20, '待选完成前不得提前抽回合开始牌，实际牌库 ' + g.me('P1').deck.length);
-    ok(stay.dur === 3, '待选完成前不得提前结算耐久，实际留场单位耐久 ' + stay.dur);
+      '选槽完成前虹夏与同批返回单位都不入场');
+    ok(g.me('P1').deck.length === 20, '选槽完成前不得提前抽回合开始牌，实际牌库 ' + g.me('P1').deck.length);
+    ok(stay.dur === 3, '选槽完成前不得提前结算耐久，实际留场单位耐久 ' + stay.dur);
     const fired = [];
     const origFire = g.fire.bind(g);
     g.fire = function fire(u, ev, ctx) {
       if (ev === 'onTurnStart') fired.push(u && u.uid);
       return origFire(u, ev, ctx);
     };
+    const pickSlot = g.action('P1', { type: 'slotPick', slot: 0 });
+    ok(pickSlot.ok && g.me('P1').field[0] === null && g.me('P1').pending.length === 1
+      && g.me('P1').pending[0].kind === 'suppress',
+    '选槽后虹夏开始入场并挂起部署时压制待选：' + (pickSlot.error || ''));
+    ok(g.me('P1').field[2] === null && g.me('P1').deck.length === 20,
+      '虹夏的部署时待选没做完前，同批返回单位与回合开始余下步骤继续等待');
     const first = g.action('P1', { type: 'suppressPick', uid: foe.uid });
     ok(first.ok && g.me('P1').pending.length === 1,
       '选到 5 血敌方单位后应追问第二次压制：' + (first.error || ''));

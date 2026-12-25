@@ -179,5 +179,93 @@ module.exports = {
   // 己方场上这个等级是不是“唯一最高”（没有任何同级或更高的自己人）
   isUniqueTopLevel(pid, level) {
     return this.me(pid).field.filter(Boolean).every((u) => u.level < level);
+  },
+
+
+  /* ---------------- 部署位置选择 ---------------- */
+
+  // 当前的空部署槽下标（按槽序）
+  emptySlotIdx(pid) {
+    const p = this.me(pid);
+    const out = [];
+    p.field.forEach((u, i) => { if (!u) out.push(i); });
+    return out;
+  },
+
+
+  // 升变后可选的落点：现有空槽 + 材料离场后腾出的槽（按槽序）
+  upgradeSlotIdx(pid, mats) {
+    const p = this.me(pid);
+    const freed = new Set();
+    mats.forEach((u) => {
+      const idx = p.field.findIndex((x) => x && x.uid === u.uid);
+      if (idx >= 0) freed.add(idx);
+    });
+    const out = [];
+    for (let i = 0; i < p.field.length; i++) {
+      if (!p.field[i] || freed.has(i)) out.push(i);
+    }
+    return out;
+  },
+
+
+  /* 升变落槽校验：传了 slot 必须在可选范围内（含材料腾出的槽）；
+   * 未传时非交互取第一个空槽，真人必须自己选。 */
+  pickUpgradeSlot(pid, mats, raw) {
+    const p = this.me(pid);
+    const slots = this.upgradeSlotIdx(pid, mats);
+    if (raw == null || raw === '') {
+      if (this.isHuman(pid)) fail('请选择升变后的部署位置');
+      return slots[0];
+    }
+    const slot = Number(raw);
+    if (!Number.isInteger(slot) || slot < 0 || slot > p.field.length) fail('部署位置不合法');
+    if (slot < p.field.length && slots.indexOf(slot) < 0) fail('这个部署槽不可用');
+    return slot;
+  },
+
+
+  /* 效果入场（衍生物 / 免费部署 / 除外返回）先定落点：
+   * 无空槽 → { none: true }（调用方跳过放置）；
+   * 真人且有 ≥2 个空槽 → 挂 pending slotPick，选后由 applySlotPick 继续入场，返回 { pending: true }；
+   * 其余（仅 1 个空槽 / 机器人 / 非交互）→ 自动第一个空槽，返回 { slot }。 */
+  requestEffectSlot(pid, reason, info) {
+    const free = this.emptySlotIdx(pid);
+    if (!free.length) return { none: true };
+    if (free.length >= 2 && this.isHuman(pid)) {
+      this.pushPending(pid, { kind: 'slotPick', slots: free, reason: reason || '选择单位部署位置', info });
+      return { pending: true };
+    }
+    return { slot: free[0] };
+  },
+
+
+  // 选槽完成后继续入场：按 info.type 区分衍生物 / 手牌免费部署 / 除外返回
+  applySlotPick(pid, info, slot) {
+    const p = this.me(pid);
+    if (!info || !(slot >= 0)) return;
+    if (info.type === 'token') {
+      const d = CARDS[info.cid];
+      if (!d) return;
+      const u = this.makeUnit(info.cid, pid);
+      this.beginDeploy(pid, u, { slot, device: false, ascend: false, log: `${p.name} 部署 ${d.name} 到第 ${slot + 1} 槽。` });
+      return;
+    }
+    if (info.type === 'freeDeploy') {
+      const card = info.card || {};
+      const def = CARDS[card.cid];
+      if (!def) return;
+      const u = this.placeUnit(pid, card, card.cid);
+      this.beginDeploy(pid, u, { slot, device: false, ascend: false, log: `${p.name} 免费部署 ${def.name} 到第 ${slot + 1} 槽。` });
+      return;
+    }
+    if (info.type === 'return') {
+      const unit = this.makeUnit(info.cid, pid);
+      // 除外返回保留格挡标记；等级 ≥ Ⅳ 返回时眩晕
+      if (info.block) unit.blockGranted = true;
+      if (info.stun) this.addStun(unit, 1, otherOf(pid));
+      const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽${info.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`;
+      this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log });
+    }
   }
 };
