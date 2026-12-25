@@ -137,7 +137,7 @@ async function run(ctx) {
   await evalJs(`document.getElementById('lobby').scrollTop = 0`);
   await sleep(200);
 
-  // 3. 卡组单选条：27 个 .deck-item，初始无展开卡片；每行只有卡组名；单列排布
+  // 3. 卡组单选条：24 个 .deck-item，初始无展开卡片；每行只有卡组名；单列排布
   const decks = JSON.parse(await evalJs(`(function(){
     const S=window.__sbDebug.S;
     const nameOf={}; S.decks.forEach((d)=>{ nameOf[d.id]=d.name; });
@@ -159,7 +159,7 @@ async function run(ctx) {
     });
   })()`));
   console.log('卡组单选条', decks);
-  if (decks.n !== 27) throw new Error('卡组单选条应有 27 个 .deck-item，实际 ' + decks.n);
+  if (decks.n !== 24) throw new Error('卡组单选条应有 24 个 .deck-item，实际 ' + decks.n);
   if (decks.cards !== 0 || decks.open !== 0) throw new Error('初始不应展开任何卡组卡表：' + JSON.stringify(decks));
   if (!decks.barTextOnlyName) throw new Error('每行可见文字应只有卡组名');
   if (!decks.hasRadioCaret) throw new Error('每行应有左侧圆环与右侧展开箭头');

@@ -9,6 +9,7 @@
  */
 const { Game } = require('../engine/engine');
 const DB = require('../engine/cards');
+require('./legacy_cards').inject();
 
 let pass = 0;
 const ok = (cond, msg) => {

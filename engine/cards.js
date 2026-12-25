@@ -117,174 +117,6 @@ const KW_DESC = {
 };
 
 const cards = {
-  /* ================= 炎 · 速攻 ================= */
-
-  u_yan_1: {
-    id: 'u_yan_1', name: '焰苗', type: 'unit', level: 1,
-    atk: 5, hp: 5, dur: 3, kw: { swift: true },
-    text: '迅速：部署当回合可以攻击敌方单位（不能攻击玩家）。'
-  },
-  u_yan_2: {
-    id: 'u_yan_2', name: '火舌兵', type: 'unit', level: 1,
-    atk: 10, hp: 5, dur: 3, kw: { impact: true },
-    effects: { onAttack: [{ op: 'damage', value: 5, target: 'attackTarget' }] },
-    text: '冲击：第一次攻击时，对目标额外造成 5 伤害。'
-  },
-  u_yan_3: {
-    id: 'u_yan_3', name: '灰烬壁垒', type: 'unit', level: 1,
-    atk: 0, hp: 10, dur: 3, kw: { defense: 5 },
-    text: '防御 5。'
-  },
-  u_yan_4: {
-    id: 'u_yan_4', name: '燃火术士', type: 'unit', level: 2,
-    atk: 10, hp: 5, dur: 3,
-    effects: { onDeploy: [{ op: 'damagePlayer', value: 1, target: 'enemyPlayer' }] },
-    text: '部署时：敌方玩家失去 1 点生命。'
-  },
-  u_yan_5: {
-    id: 'u_yan_5', name: '烈焰先锋', type: 'unit', level: 3,
-    atk: 15, hp: 10, dur: 3, kw: { cleave: true },
-    text: '群攻：攻击时对敌方每个单位造成等同攻击力的伤害。'
-  },
-  u_yan_6: {
-    id: 'u_yan_6', name: '熔岩巨兽', type: 'unit', level: 4,
-    atk: 20, hp: 25, dur: 3, kw: { impact: true },
-    effects: { onAttack: [{ op: 'damage', value: 10, target: 'attackTarget' }] },
-    text: '冲击：第一次攻击时，对目标额外造成 10 伤害。'
-  },
-  u_yan_7: {
-    id: 'u_yan_7', name: '炎狱之主', type: 'unit', level: 5,
-    atk: 30, hp: 40, dur: 3,
-    effects: { onDeath: [{ op: 'damage', value: 10, target: 'allEnemyUnits' }] },
-    text: '亡计：在阵亡区时可发动 —— 对敌方全体造成 10 伤害，然后除外。'
-  },
-
-  /* ================= 森 · 防守 ================= */
-
-  u_sen_1: {
-    id: 'u_sen_1', name: '幼苗', type: 'unit', level: 1,
-    atk: 5, hp: 5, dur: 3,
-    effects: { onDeploy: [{ op: 'healPlayer', value: 1 }] },
-    text: '部署时：己方玩家回复 1 点生命。'
-  },
-  u_sen_2: {
-    id: 'u_sen_2', name: '苔藓盾', type: 'unit', level: 1,
-    atk: 0, hp: 10, dur: 3, kw: { defense: 5 },
-    text: '防御 5。'
-  },
-  u_sen_3: {
-    id: 'u_sen_3', name: '铁木卫士', type: 'unit', level: 2,
-    atk: 5, hp: 20, dur: 3, kw: { defense: 5 },
-    text: '防御 5。'
-  },
-  u_sen_4: {
-    id: 'u_sen_4', name: '荆棘兽', type: 'unit', level: 3,
-    atk: 10, hp: 20, dur: 3, kw: { counter: 5 },
-    text: '反击 5：被攻击时，攻击者受到 5 伤害。'
-  },
-  u_sen_5: {
-    id: 'u_sen_5', name: '林间守望', type: 'unit', level: 4,
-    atk: 15, hp: 30, dur: 3, kw: { stealth: true },
-    text: '隐匿：己方场上还有别的非隐匿单位时，无法被攻击。'
-  },
-  u_sen_6: {
-    id: 'u_sen_6', name: '世界树', type: 'unit', level: 5,
-    atk: 25, hp: 50, dur: 3,
-    effects: { onTurnStart: [{ op: 'healFull', target: 'self' }] },
-    text: '回合开始时：修复自身。'
-  },
-
-  /* ================= 影 · 控制 ================= */
-
-  u_ying_1: {
-    id: 'u_ying_1', name: '影刺', type: 'unit', level: 1,
-    atk: 10, hp: 5, dur: 3, kw: { stealth: true },
-    text: '隐匿：己方场上还有别的非隐匿单位时，无法被攻击。'
-  },
-  u_ying_2: {
-    id: 'u_ying_2', name: '飞刃', type: 'unit', level: 1,
-    atk: 10, hp: 5, dur: 3, kw: { swift: true },
-    text: '迅速：部署当回合可以攻击敌方单位（不能攻击玩家）。'
-  },
-  u_ying_3: {
-    id: 'u_ying_3', name: '毒刃刺客', type: 'unit', level: 2,
-    atk: 10, hp: 10, dur: 3, kw: { pursuit: true },
-    effects: { onAttack: [{ op: 'damage', value: 5, target: 'attackTarget' }] },
-    text: '追击：攻击已受伤单位时，额外造成 5 伤害。'
-  },
-  u_ying_4: {
-    id: 'u_ying_4', name: '暗杀者', type: 'unit', level: 3,
-    atk: 20, hp: 10, dur: 3, kw: { impact: true },
-    effects: { onAttack: [{ op: 'damage', value: 10, target: 'attackTarget' }] },
-    text: '冲击：第一次攻击时，对目标额外造成 10 伤害。'
-  },
-  u_ying_5: {
-    id: 'u_ying_5', name: '虚空使徒', type: 'unit', level: 4,
-    atk: 20, hp: 25, dur: 3, kw: { ricochet: true },
-    text: '弹射：攻击时，对敌方每个单位造成 攻击力÷敌方单位数（向上取 5）。'
-  },
-  u_ying_6: {
-    id: 'u_ying_6', name: '影主', type: 'unit', level: 5,
-    atk: 35, hp: 35, dur: 3, kw: { cleave: true },
-    text: '群攻：攻击时对敌方每个单位造成等同攻击力的伤害。'
-  },
-
-  /* ================= 指令 ================= */
-
-  c_yan_1: {
-    id: 'c_yan_1', name: '烈焰弹', type: 'command', cost: 2, target: 'enemyUnit',
-    effects: [{ op: 'damage', value: 15, target: 'chosen' }],
-    text: '对一个敌方单位造成 15 伤害。'
-  },
-  c_yan_2: {
-    id: 'c_yan_2', name: '突袭令', type: 'command', cost: 1, target: 'allyUnit',
-    effects: [{ op: 'ready', target: 'chosen' }],
-    text: '解除一个己方单位的“已行动”，使其本回合可再次攻击。'
-  },
-  c_yan_3: {
-    id: 'c_yan_3', name: '燃尽', type: 'command', cost: 1,
-    effects: [
-      { op: 'damagePlayer', value: 2, target: 'enemyPlayer' },
-      { op: 'draw', value: 1 }
-    ],
-    text: '敌方玩家失去 2 点生命，你抽 1 张牌。'
-  },
-
-  c_sen_1: {
-    id: 'c_sen_1', name: '生长', type: 'command', cost: 2, target: 'allyUnit',
-    effects: [{ op: 'buff', atk: 5, hp: 10, level: 0, target: 'chosen' }],
-    text: '一个己方单位 +5 攻击、+10 血量。'
-  },
-  c_sen_2: {
-    id: 'c_sen_2', name: '荆棘之环', type: 'command', cost: 2,
-    effects: [{ op: 'damage', value: 5, target: 'allEnemyUnits' }],
-    text: '对敌方每个单位造成 5 伤害。'
-  },
-  c_sen_3: {
-    id: 'c_sen_3', name: '铁壁', type: 'command', cost: 1, target: 'allyUnit',
-    effects: [{ op: 'kw', key: 'defense', value: 5, target: 'chosen' }],
-    text: '一个己方单位获得“防御 5”。'
-  },
-
-  c_ying_1: {
-    id: 'c_ying_1', name: '暗算', type: 'command', cost: 2, target: 'enemyUnit',
-    effects: [{ op: 'damage', value: 10, woundedValue: 20, target: 'chosen' }],
-    text: '对一个敌方单位造成 10 伤害；若它已受伤，改为 20。'
-  },
-  c_ying_2: {
-    id: 'c_ying_2', name: '迷雾', type: 'command', cost: 1, target: 'allyUnit',
-    effects: [{ op: 'kw', key: 'stealth', value: true, target: 'chosen' }],
-    text: '一个己方单位获得“隐匿”。'
-  },
-  c_ying_3: {
-    id: 'c_ying_3', name: '掠夺', type: 'command', cost: 1,
-    effects: [
-      { op: 'draw', value: 2 },
-      { op: 'discardRandom', value: 1 }
-    ],
-    text: '抽 2 张牌，随机弃 1 张手牌。'
-  },
-
   /* ================= 魔法少女小圆 ================= */
 
   u_mad_1: {
@@ -614,42 +446,27 @@ const cards = {
 
 const decks = [
   {
-    id: 'yan', name: '炎 · 燎原', faction: '炎', desc: '低费单位铺场，靠迅速与群攻抢血。',
-    units: [['u_yan_1', 4], ['u_yan_2', 4], ['u_yan_3', 4], ['u_yan_4', 4], ['u_yan_5', 4], ['u_yan_6', 3], ['u_yan_7', 1]],
-    commands: ['c_yan_1', 'c_yan_2', 'c_yan_3']
-  },
-  {
-    id: 'sen', name: '森 · 长青', faction: '森', desc: '高血量与防御反击，用世界树拖垮对手。',
-    units: [['u_sen_1', 6], ['u_sen_2', 5], ['u_sen_3', 4], ['u_sen_4', 4], ['u_sen_5', 4], ['u_sen_6', 1]],
-    commands: ['c_sen_1', 'c_sen_2', 'c_sen_3']
-  },
-  {
-    id: 'ying', name: '影 · 无声', faction: '影', desc: '隐匿与爆发，靠单体高攻与弹射清场。',
-    units: [['u_ying_1', 6], ['u_ying_2', 6], ['u_ying_3', 4], ['u_ying_4', 4], ['u_ying_5', 3], ['u_ying_6', 1]],
-    commands: ['c_ying_1', 'c_ying_2', 'c_ying_3']
-  },
-  {
-    id: 'madoka', name: '魔法少女小圆 · 圆环', faction: '圆', desc: '阵亡改道与永久成长，靠鹿目圆与晓美焰把阵亡变成资源。',
+    id: 'madoka', name: '魔法少女小圆', faction: '圆', desc: '阵亡改道与永久成长，靠鹿目圆与晓美焰把阵亡变成资源。',
     units: [['u_mad_1', 12], ['u_mad_2', 3], ['u_mad_3', 3], ['u_mad_4', 3], ['u_mad_5', 2], ['u_mad_6', 1]],
     commands: ['c_mad_1', 'c_mad_2', 'c_mad_3']
   },
   {
-    id: 'onepiece', name: '海贼王 · 霸者', faction: '海', desc: '装备叠攻血、超新星直跃Ⅳ，四皇入场群晕。',
+    id: 'onepiece', name: '海贼王', faction: '海', desc: '装备叠攻血、超新星直跃Ⅳ，四皇入场群晕。',
     units: [['u_op_1', 12], ['u_op_2', 6], ['u_op_3', 3], ['u_op_4', 2], ['u_op_5', 1]],
     commands: ['c_op_1', 'c_op_2', 'c_op_3']
   },
   {
-    id: 'bocchi', name: '孤独摇滚 · 下北泽', faction: '音', desc: '唯一单位加成与压制，靠单核站场。',
+    id: 'bocchi', name: '孤独摇滚', faction: '音', desc: '唯一单位加成与压制，靠单核站场。',
     units: [['u_boc_1', 6], ['u_boc_2', 4], ['u_boc_3', 4], ['u_boc_4', 5], ['u_boc_5', 4], ['u_boc_6', 1]],
     commands: ['c_boc_1', 'c_boc_2', 'c_boc_3']
   },
   {
-    id: 'yuyuyu', name: '结城友奈 · 勇者部', faction: '勇', desc: '光环与大身材，靠东乡和友奈压制场面。',
+    id: 'yuyuyu', name: '结城友奈', faction: '勇', desc: '光环与大身材，靠东乡和友奈压制场面。',
     units: [['u_yuyu_1', 10], ['u_yuyu_2', 6], ['u_yuyu_3', 4], ['u_yuyu_4', 3], ['u_yuyu_5', 1]],
     commands: ['c_yuyu_1', 'c_yuyu_2', 'c_yuyu_3']
   },
   {
-    id: 'gakkou', name: '学院孤岛 · 学园生活部', faction: '学', desc: '相邻光环互相加成，靠站位滚出大场面。',
+    id: 'gakkou', name: '学院孤岛', faction: '学', desc: '相邻光环互相加成，靠站位滚出大场面。',
     units: [['u_gak_1', 10], ['u_gak_2', 6], ['u_gak_3', 4], ['u_gak_4', 3], ['u_gak_5', 1]],
     commands: ['c_gak_1', 'c_gak_2', 'c_gak_3']
   }

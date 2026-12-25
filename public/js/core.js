@@ -101,12 +101,6 @@
   }
 
   function def(cid) { return S.cards[cid] || { id: cid, name: cid, type: 'unit', level: 1, atk: 0, hp: 0, text: '' }; }
-  function factionOf(cid) {
-    if (String(cid).indexOf('_yan') >= 0) return 'yan';
-    if (String(cid).indexOf('_sen') >= 0) return 'sen';
-    if (String(cid).indexOf('_ying') >= 0) return 'ying';
-    return 'none';
-  }
 
   // 只把“给玩家看的”关键词摆出来；equipMinLevel / attachBonus 这种配置项不往卡面上写
   function playerKws(kw) {
@@ -128,7 +122,7 @@
   /* ---------------- 卡牌渲染 ---------------- */
 
   function buildCard(cardDef, unit, extra) {
-    const c = E('div', 'card f-' + factionOf(cardDef.id));
+    const c = E('div', 'card f-none');
     if (cardDef.type === 'command') c.classList.add('cmd');
     if (extra && extra.selected) c.classList.add('selected');
     if (extra && extra.open) c.classList.add('open');
@@ -175,6 +169,6 @@
   }
 
 
-  Object.assign(SB, { $, ROMAN, S, E, toastTimer, toast, def, factionOf, playerKws, kwChips, buildCard,
+  Object.assign(SB, { $, ROMAN, S, E, toastTimer, toast, def, playerKws, kwChips, buildCard,
     bootShow, bootProgress, bootFail, bootDone });
 })(window.SB = window.SB || {});

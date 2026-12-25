@@ -6,6 +6,7 @@
 const assert = require('assert');
 const { Game, DECKS } = require('../engine/engine');
 const CARDS = require('../engine/cards').cards;
+require('./legacy_cards').inject();
 
 let passed = 0;
 function ok(cond, msg) {

@@ -87,7 +87,7 @@ git push -f origin main
 ## 4. 让仓库像个正经项目（网页上点几下）
 
 - 仓库首页右上 **About** 齿轮：填 Description，例如
-  `零依赖的 1v1 联机卡牌原型：8 套卡组、服务端权威、支持观战，规则与卡池可自行修改`
+  `零依赖的 1v1 联机卡牌原型：5 套卡组、服务端权威、支持观战，规则与卡池可自行修改`
 - Topics 建议：`card-game` `nodejs` `websocket` `multiplayer` `fan-made`
 - **Settings → Actions → General**：确认 Workflow permissions 至少是 "Read and write"（CI 只读就够，保持默认也行）
 - 想放个"下载即玩"的包：Releases → Draft a new release → 把整个文件夹压成 zip 传上去（这样别人不用 clone 也能玩）

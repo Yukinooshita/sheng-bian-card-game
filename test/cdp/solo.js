@@ -61,7 +61,7 @@ async function run(ctx) {
 
   await eval3(`(function(){
     const s=document.querySelectorAll('.solo-select');
-    s[0].value='yan'; s[1].value='sen';
+    s[0].value='madoka'; s[1].value='onepiece';
     document.querySelector('#overlayCard .btn.primary').click();
   })()`);
   await sleep(900);

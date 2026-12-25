@@ -216,115 +216,115 @@ const cards = {
 
 const decks = [
   {
-    id: "starter", name: "初始 · 原型", faction: "初",
+    id: "starter", name: "初始", faction: "初",
     desc: "【实验】10/6/4/3/1 的白板配比，先熟悉升变的节奏。", wip: true,
     units: [["x_starter_1",10],["x_starter_2",6],["x_starter_3",4],["x_starter_4",3],["x_starter_5",1]],
     commands: ["x_starter_c1","x_starter_c2","x_starter_c3"]
   },
   {
-    id: "blackrock", name: "黑岩射手 · 战轮", faction: "黑",
+    id: "blackrock", name: "黑岩射手", faction: "黑",
     desc: "【实验】弃牌与遏制，靠 Ⅴ 锁住对手的抽牌。", wip: true,
     units: [["x_blackrock_1",10],["x_blackrock_2",6],["x_blackrock_3",5],["x_blackrock_4",2],["x_blackrock_5",1]],
     commands: ["x_blackrock_c1","x_blackrock_c2","x_blackrock_c3"]
   },
   {
-    id: "higurashi", name: "寒蝉鸣泣之时 · 雏见泽", faction: "蝉",
+    id: "higurashi", name: "寒蝉鸣泣之时", faction: "蝉",
     desc: "【实验】御灶神在双方手里来回传，弃牌就是伤害。", wip: true,
     units: [["x_higurashi_1",10],["x_higurashi_2",8],["x_higurashi_3",3],["x_higurashi_4",2],["x_higurashi_5",1]],
     commands: ["x_higurashi_c1","x_higurashi_c2","x_higurashi_c3"]
   },
   {
-    id: "kessoku", name: "少女乐队的呐喊 · 刺有刺无", faction: "刺",
+    id: "kessoku", name: "少女乐队的呐喊", faction: "刺",
     desc: "【实验】反击与冲击，防御值直接变成攻击力。", wip: true,
     units: [["x_kessoku_1",8],["x_kessoku_2",6],["x_kessoku_3",5],["x_kessoku_4",4],["x_kessoku_5",1]],
     commands: ["x_kessoku_c1","x_kessoku_c2","x_kessoku_c3"]
   },
   {
-    id: "keion", name: "轻音少女 · 放学后茶会", faction: "茶",
+    id: "keion", name: "轻音少女", faction: "茶",
     desc: "【实验】“唯一最高等级”的加成，靠 Ⅲ 以上堆出一波。", wip: true,
     units: [["x_keion_1",6],["x_keion_2",5],["x_keion_3",3],["x_keion_4",3],["x_keion_5",3],["x_keion_6",3],["x_keion_7",1]],
     commands: ["x_keion_c1","x_keion_c2","x_keion_c3"]
   },
   {
-    id: "another", name: "Another · 三年三班", faction: "A",
+    id: "another", name: "Another", faction: "A",
     desc: "【实验】墓地当资源用，隐匿与召回反复进出。", wip: true,
     units: [["x_another_1",8],["x_another_2",6],["x_another_3",3],["x_another_4",3],["x_another_5",1],["x_another_6",1],["x_another_7",1]],
     commands: ["x_another_c1","x_another_c2","x_another_c3"]
   },
   {
-    id: "anohana", name: "未闻花名 · 超和平Busters", faction: "花",
+    id: "anohana", name: "未闻花名", faction: "花",
     desc: "【实验】修复与亡计互相滚雪球。", wip: true,
     units: [["x_anohana_1",10],["x_anohana_2",6],["x_anohana_3",2],["x_anohana_4",2],["x_anohana_5",3],["x_anohana_6",1]],
     commands: ["x_anohana_c1","x_anohana_c2","x_anohana_c3"]
   },
   {
-    id: "haruhi", name: "凉宫春日的忧郁 · SOS团", faction: "SOS",
+    id: "haruhi", name: "凉宫春日的忧郁", faction: "SOS",
     desc: "【实验】异名单位互相召回，触发别人的部署效果。", wip: true,
     units: [["x_haruhi_1",10],["x_haruhi_2",4],["x_haruhi_3",4],["x_haruhi_4",3],["x_haruhi_5",2],["x_haruhi_6",1]],
     commands: ["x_haruhi_c1","x_haruhi_c2","x_haruhi_c3"]
   },
   {
-    id: "blackbullet", name: "漆黑的子弹 · 民警", faction: "弹",
+    id: "blackbullet", name: "漆黑的子弹", faction: "弹",
     desc: "【实验】凋亡与放逐，用自己人的阵亡换场面。", wip: true,
     units: [["x_blackbullet_1",10],["x_blackbullet_2",5],["x_blackbullet_3",3],["x_blackbullet_4",3],["x_blackbullet_5",2],["x_blackbullet_6",1]],
     commands: ["x_blackbullet_c1","x_blackbullet_c2","x_blackbullet_c3"]
   },
   {
-    id: "noesis", name: "NOeSIS · 人偶", faction: "人",
+    id: "noesis", name: "NOeSIS", faction: "人",
     desc: "【实验】人偶在手里和墓地里循环，越打越多。", wip: true,
     units: [["x_noesis_1",10],["x_noesis_2",5],["x_noesis_3",5],["x_noesis_4",3],["x_noesis_5",1]],
     commands: ["x_noesis_c1","x_noesis_c2","x_noesis_c3"]
   },
   {
-    id: "shoujoend", name: "少女终末旅行 · 终末", faction: "终",
+    id: "shoujoend", name: "少女终末旅行", faction: "终",
     desc: "【实验】亡计与行动点压制，双方一起慢慢耗尽。", wip: true,
     units: [["x_shoujoend_1",12],["x_shoujoend_2",6],["x_shoujoend_3",3],["x_shoujoend_4",1],["x_shoujoend_5",1],["x_shoujoend_6",1]],
     commands: ["x_shoujoend_c1","x_shoujoend_c2","x_shoujoend_c3"]
   },
   {
-    id: "yuruyuri", name: "摇曳百合 · 娱乐部", faction: "娱",
+    id: "yuruyuri", name: "摇曳百合", faction: "娱",
     desc: "【实验】把对手的单位弹回手牌，越弹越亏。", wip: true,
     units: [["x_yuruyuri_1",10],["x_yuruyuri_2",6],["x_yuruyuri_3",2],["x_yuruyuri_4",2],["x_yuruyuri_5",3],["x_yuruyuri_6",1]],
     commands: ["x_yuruyuri_c1","x_yuruyuri_c2","x_yuruyuri_c3"]
   },
   {
-    id: "charlotte", name: "夏洛特 · 星之海学园", faction: "夏",
+    id: "charlotte", name: "夏洛特", faction: "夏",
     desc: "【实验】弃牌触发，手牌数就是开关。", wip: true,
     units: [["x_charlotte_1",6],["x_charlotte_2",6],["x_charlotte_3",4],["x_charlotte_4",3],["x_charlotte_5",1]],
     commands: ["x_charlotte_c1","x_charlotte_c2","x_charlotte_c3"]
   },
   {
-    id: "chuunibyou", name: "中二病也要谈恋爱 · 中二", faction: "中",
+    id: "chuunibyou", name: "中二病也要谈恋爱", faction: "中",
     desc: "【实验】除外区当弹药，妄想牌反复回收。", wip: true,
     units: [["x_chuunibyou_1",8],["x_chuunibyou_2",2],["x_chuunibyou_3",2],["x_chuunibyou_4",3],["x_chuunibyou_5",3],["x_chuunibyou_6",3],["x_chuunibyou_7",1]],
     commands: ["x_chuunibyou_c1","x_chuunibyou_c2","x_chuunibyou_c3"]
   },
   {
-    id: "mayfly", name: "迷途之子 · MyGO", faction: "迷",
+    id: "mayfly", name: "迷途之子", faction: "迷",
     desc: "【实验】压制与遏制，追击补牌。", wip: true,
     units: [["x_mayfly_1",8],["x_mayfly_2",8],["x_mayfly_3",4],["x_mayfly_4",3],["x_mayfly_5",1]],
     commands: ["x_mayfly_c1","x_mayfly_c2","x_mayfly_c3"]
   },
   {
-    id: "gqux", name: "GQuX · 军警", faction: "G",
+    id: "gqux", name: "GQuX", faction: "G",
     desc: "【实验】装置与装备，浮游炮来回贴。", wip: true,
     units: [["x_gqux_1",16],["x_gqux_2",6],["x_gqux_3",4],["x_gqux_4",2],["x_gqux_5",1],["x_gqux_6",1]],
     commands: ["x_gqux_c1","x_gqux_c2","x_gqux_c3"]
   },
   {
-    id: "littlebusters", name: "Little Busters · 棒球部", faction: "LB",
+    id: "littlebusters", name: "Little Busters", faction: "LB",
     desc: "【实验】消逝与幻象，弃牌区洗回牌库再抽一大把。", wip: true,
     units: [["x_littlebusters_1",8],["x_littlebusters_2",3],["x_littlebusters_3",3],["x_littlebusters_4",3],["x_littlebusters_5",2],["x_littlebusters_6",2],["x_littlebusters_7",2],["x_littlebusters_8",1]],
     commands: ["x_littlebusters_c1","x_littlebusters_c2","x_littlebusters_c3"]
   },
   {
-    id: "revuestar", name: "少女歌剧 · Starlight", faction: "歌",
+    id: "revuestar", name: "少女歌剧", faction: "歌",
     desc: "【实验】冲击与异名，站位和回收决定爆发。", wip: true,
     units: [["x_revuestar_1",10],["x_revuestar_2",5],["x_revuestar_3",2],["x_revuestar_4",2],["x_revuestar_5",2],["x_revuestar_6",2],["x_revuestar_7",1],["x_revuestar_8",1]],
     commands: ["x_revuestar_c1","x_revuestar_c2","x_revuestar_c3"]
   },
   {
-    id: "blacksouls2", name: "BLACK SOULS 2 · 童话", faction: "BS",
+    id: "blacksouls2", name: "BLACK SOULS 2", faction: "BS",
     desc: "【实验】装置损失耐久就开火，靠怀表与星空打点。", wip: true,
     units: [["x_blacksouls2_1",10],["x_blacksouls2_2",5],["x_blacksouls2_3",3],["x_blacksouls2_4",3],["x_blacksouls2_5",2],["x_blacksouls2_6",1]],
     commands: ["x_blacksouls2_c1","x_blacksouls2_c2","x_blacksouls2_c3"]

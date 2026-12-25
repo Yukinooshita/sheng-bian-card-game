@@ -63,7 +63,7 @@ module.exports = function run(t) {
       '后藤应有 selfIfSole +50/+50 与 notSole 条件隐匿两条光环');
     const deck = DB.decks.find((d) => d.id === 'bocchi');
     const un = deck ? deck.units.map(([cid, n]) => cid + '×' + n).join(',') : '';
-    ok(deck && deck.name === '孤独摇滚 · 下北泽' && deck.desc === '唯一单位加成与压制，靠单核站场。' &&
+    ok(deck && deck.name === '孤独摇滚' && deck.desc === '唯一单位加成与压制，靠单核站场。' &&
       un === 'u_boc_1×6,u_boc_2×4,u_boc_3×4,u_boc_4×5,u_boc_5×4,u_boc_6×1' &&
       deck.commands.join(',') === 'c_boc_1,c_boc_2,c_boc_3',
       '孤独摇滚卡组构成/desc 应与原稿一致，实际 ' + un + ' / ' + (deck ? deck.commands.join(',') : '无'));

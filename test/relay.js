@@ -498,7 +498,7 @@ async function waitFor(fn, label, timeout = 5000) {
 
 async function boot(browser) {
   browser.sb.connect();
-  await waitFor(() => browser.H.boot.done && browser.sb.S.relay === true && browser.sb.S.decks.length === 27,
+  await waitFor(() => browser.H.boot.done && browser.sb.S.relay === true && browser.sb.S.decks.length === 24,
     browser.H.id + ' 启动联机中继');
 }
 
@@ -525,7 +525,7 @@ async function testOnline(broker) {
   await boot(B);
   await boot(C);
   assert(A.sb.S.cards && Object.keys(A.sb.S.cards).length > 100, 'hello 应下发卡池（浏览器加载的引擎）');
-  assert(A.sb.S.decks.length === 27, 'hello 应下发 27 套卡组');
+  assert(A.sb.S.decks.length === 24, 'hello 应下发 24 套卡组');
 
   // 建房（房主浏览器当裁判）
   A.sb.send({ t: 'create', name: '房主甲' });
@@ -558,10 +558,10 @@ async function testOnline(broker) {
   D.H.cleanup();
 
   // 选卡组、准备、开局
-  A.sb.send({ t: 'setDeck', deckId: 'yan' });
-  B.sb.send({ t: 'setDeck', deckId: 'sen' });
+  A.sb.send({ t: 'setDeck', deckId: 'madoka' });
+  B.sb.send({ t: 'setDeck', deckId: 'onepiece' });
   await waitFor(() => A.sb.S.lobby && A.sb.S.lobby.players.every((p) => p.deckId), '双方选好卡组');
-  assert(A.sb.S.lobby.players[0].deckId === 'yan' && A.sb.S.lobby.players[1].deckId === 'sen', '卡组同步正确');
+  assert(A.sb.S.lobby.players[0].deckId === 'madoka' && A.sb.S.lobby.players[1].deckId === 'onepiece', '卡组同步正确');
   A.sb.send({ t: 'ready', ready: true });
   B.sb.send({ t: 'ready', ready: true });
   await waitFor(() => latestState(A) && latestState(B) && latestState(C), '双方准备后自动开局');
@@ -722,7 +722,7 @@ async function testOnline(broker) {
 async function testSolo(broker) {
   const E = makeBrowser(broker, { name: 'E单机' });
   await boot(E);
-  E.sb.send({ t: 'createSolo', name: '试牌人', deckA: 'yan', deckB: 'sen' });
+  E.sb.send({ t: 'createSolo', name: '试牌人', deckA: 'madoka', deckB: 'onepiece' });
   await waitFor(() => joinedOf(E), '单机 joined');
   assert(joinedOf(E).solo === true && joinedOf(E).you === 'P1', '单机身份 P1 solo');
   await waitFor(() => latestState(E), '单机开局状态');
@@ -736,7 +736,7 @@ async function testSolo(broker) {
   // 刷新恢复单机
   E.sb.send({ t: 'leave' });
   assert(!E.session.getItem('sb_local_game'), '单机离开后清理存档');
-  E.sb.send({ t: 'createSolo', name: '试牌人', deckA: 'yan', deckB: 'sen' });
+  E.sb.send({ t: 'createSolo', name: '试牌人', deckA: 'madoka', deckB: 'onepiece' });
   await waitFor(() => latestState(E).view.phase === 'mulligan', '单机重开');
   const savedPhase = latestState(E).view.phase;
   E.H.cleanup();

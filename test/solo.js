@@ -102,12 +102,12 @@ async function main() {
     await a.connect();
     a.send({ t: 'hello', token: '' });
     const hello = await a.wait((m) => m.t === 'hello', 'hello');
-    assert(hello.decks.length >= 20, '应下发 27 套卡组，实际 ' + hello.decks.length);
+    assert(hello.decks.length === 24, '应下发 24 套卡组，实际 ' + hello.decks.length);
     assert(!hello.decks.some((d) => d.wip), '19 套扩展卡组应全部转正');
     const token = hello.token;
 
-    // 单机开局：甲用炎，乙用森
-    a.send({ t: 'createSolo', name: '试卡人', deckA: 'yan', deckB: 'sen' });
+    // 单机开局：甲用小圆，乙用海贼王
+    a.send({ t: 'createSolo', name: '试卡人', deckA: 'madoka', deckB: 'onepiece' });
     const joined = await a.wait((m) => m.t === 'joined', 'joined');
     assert(joined.solo === true, '单机应标记 solo');
     assert(joined.you === 'P1', '单机由 P1 的掌控，实际 ' + joined.you);
@@ -181,7 +181,7 @@ async function main() {
     // 再来一局：同一连接直接重开，两边卡组不变
     a.send({ t: 'rematch' });
     const r1 = await a.wait((m) => m.t === 'state' && m.view.phase === 'mulligan', '单机重开');
-    assert(r1.view.me.deckId === 'yan' || r1.view.me.deckId === 'sen', '重开后卡组仍在');
+    assert(r1.view.me.deckId === 'madoka' || r1.view.me.deckId === 'onepiece', '重开后卡组仍在');
     assert(r1.view.me.life === 10, '重开后生命重置为 10');
 
     // 断线重连：回到单机，视角仍是当前行动方

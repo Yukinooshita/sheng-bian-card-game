@@ -11,7 +11,7 @@ async function run(ctx) {
     const saved = { view: S.view, sel: S.sel, cmd: S.cmd, mats: S.mats, handView: S.handView, handPeek: S.handPeek };
     const oldPos = localStorage.getItem('sb_float_pos');
     localStorage.removeItem('sb_float_pos');
-    const unitCid = Object.keys(S.cards).find((id) => S.cards[id].type === 'unit' && S.cards[id].text) || 'u_yan_1';
+    const unitCid = Object.keys(S.cards).find((id) => S.cards[id].type === 'unit' && S.cards[id].text) || 'u_mad_1';
     const devCid = Object.keys(S.cards).find((id) => S.cards[id].kw && S.cards[id].kw.device) || unitCid;
     const mk = (uid, cardId, owner, ex) => Object.assign({
       uid: uid, cardId: cardId, name: (S.cards[cardId] || {}).name || cardId, owner: owner,

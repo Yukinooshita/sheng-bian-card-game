@@ -147,8 +147,8 @@ async function main() {
 
     await a.wait((m) => m.t === 'lobby' && m.players.filter((p) => p.name).length === 2, '两人在大厅');
 
-    a.send({ t: 'setDeck', deckId: 'yan' });
-    b.send({ t: 'setDeck', deckId: 'sen' });
+    a.send({ t: 'setDeck', deckId: 'madoka' });
+    b.send({ t: 'setDeck', deckId: 'onepiece' });
     await a.wait((m) => m.t === 'lobby' && m.players.every((p) => p.deckId), '两人选好卡组');
 
     a.send({ t: 'ready', ready: true });

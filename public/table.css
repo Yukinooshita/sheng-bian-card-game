@@ -202,9 +202,6 @@
   background: linear-gradient(160deg, color-mix(in srgb, var(--f) 22%, transparent), transparent 55%);
   pointer-events: none;
 }
-.card.f-yan { --f: var(--yan); }
-.card.f-sen { --f: var(--sen); }
-.card.f-ying { --f: var(--ying); }
 .card.f-none { --f: #7b8794; }
 
 .card:hover { transform: translateY(-6px); box-shadow: 0 12px 26px rgba(0, 0, 0, .5); z-index: 3; }

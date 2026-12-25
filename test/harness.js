@@ -5,6 +5,7 @@
  */
 const { Game } = require('../engine/engine');
 const DB = require('../engine/cards');
+require('./legacy_cards').inject();
 
 function createHarness(opts) {
   const deckSize = (opts && opts.deckSize) || 30;

@@ -13,11 +13,11 @@ async function run(ctx) {
     throw new Error('等待页面元素超时：' + label);
   };
 
-  // 0.5 大厅“卡组一览”：不进房间也能翻 27 套
+  // 0.5 大厅“卡组一览”：不进房间也能翻 24 套
   await evalJs(`document.getElementById('catalogBtn').click()`);
   await sleep(350);
   const catRows = await evalJs(`document.querySelectorAll('.cat-row').length`);
-  if (catRows !== 27) throw new Error('卡组一览应有 27 套，实际 ' + catRows);
+  if (catRows !== 24) throw new Error('卡组一览应有 24 套，实际 ' + catRows);
   await shot('shot_catalog.png');
   await evalJs(`document.querySelector('#overlayCard .row .btn').click()`);
   await sleep(200);
@@ -29,7 +29,7 @@ async function run(ctx) {
   if (!code || code.length !== 4) throw new Error('房间码没出来：' + code);
   console.log('房间码', code);
 
-  // 1.5 卡组列表：27 套，全部转正后不再有“实验”标签
+  // 1.5 卡组列表：24 套，全部转正后不再有“实验”标签
   await sleep(500);
   const deckListInfo = JSON.parse(await evalJs(`(function(){
     const sep=document.querySelector('.deck-sep');
@@ -37,7 +37,7 @@ async function run(ctx) {
     return JSON.stringify({decks:document.querySelectorAll('.deck-item').length, sep: sep?sep.textContent:'', tags:tags});
   })()`));
   console.log('卡组列表', deckListInfo);
-  if (deckListInfo.decks !== 27) throw new Error('卡组数量应为 27，实际 ' + deckListInfo.decks);
+  if (deckListInfo.decks !== 24) throw new Error('卡组数量应为 24，实际 ' + deckListInfo.decks);
   if (deckListInfo.tags !== 0) throw new Error('全部转正后不应再有实验标签，实际 ' + deckListInfo.tags);
   // 搜索：搜“轻音”应只剩 1 套
   const searchHit = JSON.parse(await evalJs(`(function(){

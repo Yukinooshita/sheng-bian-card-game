@@ -8,6 +8,7 @@ const { Game } = require('../engine/engine');
 const DB = require('../engine/cards');
 
 const CARDS = DB.cards;
+require('./legacy_cards').inject(['u_yan_1']);
 let checked = 0;
 const errors = [];
 // 记录每张指令被扫描的次数，末尾核对指定指令确实覆盖到（见文件尾的孤独摇滚三条）

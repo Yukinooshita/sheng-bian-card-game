@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 实验卡组机制断言（四批，覆盖 27 套卡组）
+ * 实验卡组机制断言（四批，覆盖 24 套卡组）
  * 用法： node test/mechanics.js
  */
 const { createHarness } = require('./harness');

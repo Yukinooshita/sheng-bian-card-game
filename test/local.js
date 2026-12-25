@@ -100,7 +100,7 @@ async function testLoader() {
   const progress = [];
   const mod = await global.SB.loadEngine((p) => progress.push(p));
   assert(typeof mod.engine.Game === 'function', '加载器应拿到 Game 构造函数');
-  assert(mod.engine.DECKS.length === 27, '应加载 27 套卡组，实际 ' + mod.engine.DECKS.length);
+  assert(mod.engine.DECKS.length === 24, '应加载 24 套卡组，实际 ' + mod.engine.DECKS.length);
   assert(mod.cards.KW_DESC && Object.keys(mod.cards.KW_DESC).length > 0, '应拿到关键词释义 KW_DESC');
   assert(mod.config.actionPointsPerTurn === 3, '应加载 config');
   assert(global.SB.engineUrls().length >= 50, '应记录全部已加载的引擎文件地址');
@@ -186,12 +186,12 @@ async function testLocal(mod) {
   const hello = msgs.find((m) => m.t === 'hello');
   assert(hello && Object.keys(hello.cards).length > 100, '本地 hello 应下发卡池');
   assert(hello.kwDesc && Object.keys(hello.kwDesc).length > 0, '本地 hello 应下发关键词释义');
-  assert(hello.decks.length === 27, '本地 hello 应下发 27 套卡组');
+  assert(hello.decks.length === 24, '本地 hello 应下发 24 套卡组');
   assert(sb.S.local === true, '连接后应标记本地模式');
   assert(sb.S.token && sb.S.token.length >= 8, '应生成 token');
 
   msgs.length = 0;
-  sb.localSend({ t: 'createSolo', name: '测试员', deckA: 'yan', deckB: 'sen' });
+  sb.localSend({ t: 'createSolo', name: '测试员', deckA: 'madoka', deckB: 'onepiece' });
   const joined = msgs.find((m) => m.t === 'joined');
   assert(joined && joined.solo === true && joined.you === 'P1', '单机应返回 joined(P1, solo)');
   assert(joined.code && joined.code.length === 4, '单机也应有 4 位房间码');

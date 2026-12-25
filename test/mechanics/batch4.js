@@ -9,7 +9,7 @@ module.exports = function run(t) {
   console.log('— 全部卡组转正 —');
   {
     const wip = DB.decks.filter((d) => d.wip);
-    ok(wip.length === 0, '27 套卡组都不应再标“实验”，实际还剩 ' + wip.map((d) => d.id).join(','));
+    ok(wip.length === 0, '24 套卡组都不应再标“实验”，实际还剩 ' + wip.map((d) => d.id).join(','));
   }
 
   console.log('— 初始卡组：限制解除 —');

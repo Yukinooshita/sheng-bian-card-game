@@ -13,7 +13,7 @@ async function run(ctx) {
     const d = window.__sbDebug, S = d.S;
     if (!S || !S.view) return JSON.stringify({ skip: true });
     const saved = { view: S.view, sel: S.sel, cmd: S.cmd, mats: S.mats, handView: S.handView, handPeek: S.handPeek };
-    const probeUnit = (uid, owner) => ({ uid:uid, cardId:'u_yan_1', name:'焰苗', owner:owner,
+    const probeUnit = (uid, owner) => ({ uid:uid, cardId:'u_mad_1', name:'丘比', owner:owner,
       level:1, atk:5, hp:20, hpMax:20, dur:3, kw:{}, tapped:false, sick:false, stunned:false,
       suppress:0, pressure:0, attacksLeft:1, maxAttacks:1, equipCount:0, info:null });
     const fake = JSON.parse(JSON.stringify(S.view));
@@ -178,7 +178,7 @@ async function run(ctx) {
   const leaveFloat = JSON.parse(await eval3(`(function(){
     const d = window.__sbDebug, S = d.S;
     if (!S || !S.view) return JSON.stringify({ skip: true });
-    const unitCid = Object.keys(S.cards).find((id) => S.cards[id].type === 'unit') || 'u_yan_1';
+    const unitCid = Object.keys(S.cards).find((id) => S.cards[id].type === 'unit') || 'u_mad_1';
     const fake = JSON.parse(JSON.stringify(S.view));
     fake.phase = 'play'; fake.yourTurn = true; fake.me.ap = 3; fake.me.pending = []; fake.me.hand = [];
     fake.me.field = [{ uid:'probe_leave', cardId:unitCid, name:'留', owner:'P1',

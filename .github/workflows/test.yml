@@ -42,7 +42,7 @@ jobs:
       - name: 全部指令卡冒烟
         run: node test/commands_smoke.js
 
-      - name: 机器人自动对局（40 局，27 套卡组轮转）
+      - name: 机器人自动对局（40 局，24 套卡组轮转）
         run: node test/sim.js 40
 
       - name: 联机端到端 + 观战
