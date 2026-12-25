@@ -59,7 +59,11 @@ module.exports = {
           default: return { ok: false, error: '未知操作' };
         }
       }
-      if (result && result.ok) this.drainThen();
+      if (result && result.ok) {
+        this.drainThen();
+        // 入场事务被待选打断后，待选完成的这一步继续把没入场的单位送入场
+        this.resumeDeploys();
+      }
     } catch (err) {
       // 任何意外都整局回滚，避免“扣了行动点但效果没发生”
       this.restore(snap);

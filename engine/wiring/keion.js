@@ -46,7 +46,7 @@ module.exports = {
   x_keion_7: {
     kw: { endTurnAfterDeploy: true },
     effects: {
-      onDeploy: [{ op: 'scaledBuff', minLevel: 3, value: 10, target: 'allAllies' }],
+      onAfterDeploy: [{ op: 'scaledBuff', minLevel: 3, value: 10, target: 'allAllies' }],
       onTurnEnd: [{ op: 'healFull', target: 'allAllies', cond: { levelAtLeastCount: { level: 3, count: 3 } } }]
     },
     aura: [{ scope: 'allAlly', commandImmune: true, cond: { levelAtLeastCount: { level: 3, count: 3 } } }]

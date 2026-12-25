@@ -162,6 +162,7 @@ module.exports = {
 
 
   // 部署/升变之后的公共收尾：己方其它单位的“己方单位部署后”效果 + 结束回合类
+  //（入场事务 beginDeploy / enterDeployed 与续跑 resumeDeploys 在 engine/game/deploy.js）
   afterDeploy(pid, unit, def) {
     const p = this.me(pid);
     p.field.forEach((u) => {

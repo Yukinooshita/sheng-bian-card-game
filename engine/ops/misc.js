@@ -287,27 +287,18 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 直接生成 1 张单位/装置并放上场（怀表、星空、红之惨剧）
+    // 直接生成 1 张单位/装置并放上场（怀表、星空、红之惨剧）；同样走入场事务
     case 'deployToken': {
       const d = CARDS[e.cid];
       if (!d) { this.log('未知的衍生物：' + e.cid); break; }
       const p = this.me(pid);
       const u = this.makeUnit(e.cid, pid);
       if (d.kw && d.kw.device) {
-        p.devices.push(u);
-        this.recalcAll();
-        this.log(`${p.name} 部署装置 ${d.name}（不占部署槽）。`);
-        this.fire(u, 'onDeploy', {});
-        this.afterDeviceDeploy(pid, u);
-        this.afterDeploy(pid, u, d);
+        this.beginDeploy(pid, u, { device: true, ascend: false, log: `${p.name} 部署装置 ${d.name}（不占部署槽）。` });
       } else {
         const slot = p.field.findIndex((x) => !x);
         if (slot < 0) { this.log('没有空部署槽，衍生物无法部署。'); break; }
-        p.field[slot] = u;
-        this.recalcAll();
-        this.log(`${p.name} 部署 ${d.name} 到第 ${slot + 1} 槽。`);
-        this.fire(u, 'onDeploy', {});
-        this.afterDeploy(pid, u, d);
+        this.beginDeploy(pid, u, { slot, device: false, ascend: false, log: `${p.name} 部署 ${d.name} 到第 ${slot + 1} 槽。` });
       }
       break;
     }

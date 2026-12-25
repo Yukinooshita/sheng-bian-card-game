@@ -30,7 +30,7 @@ function kwText(kw, aura) {
 
 function effectText(def) {
   const out = [];
-  const map = { onDeploy: '部署时', onAttack: '攻击时', onTurnStart: '回合开始', onDeath: '亡计' };
+  const map = { onDeploy: '部署时', onAfterDeploy: '部署后', onAttack: '攻击时', onTurnStart: '回合开始', onDeath: '亡计' };
   Object.keys(def.effects || {}).forEach((hook) => {
     (def.effects[hook] || []).forEach((e) => {
       out.push(map[hook] + '：' + JSON.stringify(e));

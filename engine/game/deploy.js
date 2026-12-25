@@ -13,6 +13,93 @@ const { otherOf, fail, shuffle, r5 } = require('../shared');
 
 module.exports = {
 
+  /* ---------------- 入场事务 ----------------
+   * 所有入场路径（部署 / 升变 / 特殊升变 / 衍生物 / 免费部署 / 除外返回）统一走这里：
+   * 先结算卡面「部署时/部署前/战吼」效果及连锁（期间该单位不在场，不计入己方场上/光环/条件/计数/目标），
+   * 效果链需要玩家待选时，把未入场单位与落点存进 p.deploySuspend，待选完成后再续跑；
+   * 链完才入场并重算，最后触发「部署后」(onAfterDeploy) 与己方单位部署后。
+   */
+  beginDeploy(pid, unit, place) {
+    const p = this.me(pid);
+    const before = {};
+    ['P1', 'P2'].forEach((q) => { before[q] = (this.me(q).pending || []).length; });
+    // 升变时的触发仍与原先一致：先升变时，再部署时
+    if (place && place.ascend) this.fire(unit, 'onAscend', {});
+    this.fire(unit, 'onDeploy', {});
+    // 本次效果链里新挂起的待选都记在入场事务名下，等它们全部完成才续跑
+    let interrupted = false;
+    ['P1', 'P2'].forEach((q) => {
+      const list = this.me(q).pending || [];
+      for (let i = before[q]; i < list.length; i++) {
+        if (!list[i]) continue;
+        list[i].deployResume = true;
+        interrupted = true;
+      }
+    });
+    if (!interrupted && (p.pending || []).length) interrupted = true;
+    if (interrupted) {
+      p.deploySuspend = p.deploySuspend || [];
+      // 延迟上下文必须是纯 JSON（快照/回放/回滚都会序列化 players）
+      p.deploySuspend.push({ unit, place: JSON.parse(JSON.stringify(place || {})) });
+      return { ok: true };
+    }
+    this.enterDeployed(pid, unit, place);
+    return { ok: true };
+  },
+
+
+  // 入场：落位 / 重算 / 「部署后」 / 装置部署后通知 / 己方单位部署后
+  enterDeployed(pid, unit, place) {
+    const p = this.me(pid);
+    const pl = place || {};
+    const def = CARDS[unit.cardId] || {};
+    const isDev = !!pl.device;
+    if (isDev) {
+      p.devices.push(unit);
+    } else {
+      let slot = Number(pl.slot);
+      // 落点被占用（例如等待待选期间槽位被改写）时顺延到第一个空槽，避免覆盖其它单位
+      if (!(slot >= 0) || (slot < p.field.length && p.field[slot])) {
+        const free = p.field.findIndex((x) => !x);
+        slot = free >= 0 ? free : p.field.length;
+      }
+      if (slot >= p.field.length) p.field.push(null);
+      p.field[slot] = unit;
+    }
+    this.recalcAll();
+    this.log(pl.log || `${p.name} 部署 ${def.name || unit.name}${isDev ? '（不占部署槽）' : '到第 ' + (Number(pl.slot) + 1) + ' 槽'}。`);
+    this.fire(unit, 'onAfterDeploy', {});
+    if (isDev) this.afterDeviceDeploy(pid, unit);
+    this.afterDeploy(pid, unit, def);
+  },
+
+
+  // 入场事务是否还在等选择：该玩家自己的待选，或本次入场链挂起的待选（含对面的弃牌选择）没做完
+  deployBlocked(pid) {
+    if ((this.me(pid).pending || []).length) return true;
+    return ['P1', 'P2'].some((q) => (this.me(q).pending || []).some((x) => x && x.deployResume));
+  },
+
+
+  // 待选完成后续跑入场事务：链完的继续入场，顺序保持不变
+  resumeDeploys() {
+    ['P1', 'P2'].forEach((pid) => {
+      const p = this.me(pid);
+      let guard = 0;
+      while ((p.deploySuspend || []).length && guard++ < 16) {
+        if (this.deployBlocked(pid)) break;
+        const ctx = p.deploySuspend.shift();
+        this.enterDeployed(pid, ctx.unit, ctx.place);
+      }
+      if (p.deploySuspend && !p.deploySuspend.length) delete p.deploySuspend;
+      // 回合开始的除外返回被待选打断：入场事务收尾后继续该回合余下的回合开始步骤（剩余返回/抽牌/耐久/回合开始时）
+      if (!(p.deploySuspend || []).length && !this.deployBlocked(pid) && p.turnStartResume) {
+        this.resumeTurnStart(pid);
+      }
+    });
+  },
+
+
   doDeploy(pid, a) {
     const p = this.me(pid);
     const i = Number(a.hand);
@@ -49,22 +136,11 @@ module.exports = {
     this.payAp(p, cost);
     p.hand.splice(i, 1);
     const unit = this.placeUnit(pid, card, card.cid);
-    if (isDev) {
-      p.devices.push(unit);
-      this.log(`${p.name} 部署装置 ${def.name}（不占部署槽）。`);
-      this.recalcAll();
-      this.fire(unit, 'onDeploy', {});
-      this.afterDeviceDeploy(pid, unit);
-      this.afterDeploy(pid, unit, def);
-      return { ok: true };
-    }
-    if (slot >= p.field.length) p.field.push(null);
-    p.field[slot] = unit;
-    this.log(`${p.name} 部署 ${def.name} 到第 ${slot + 1} 槽${free ? '（不占部署槽）' : ''}。`);
-    this.recalcAll();
-    this.fire(unit, 'onDeploy', {});
-    this.afterDeploy(pid, unit, def);
-    return { ok: true };
+    const log = isDev
+      ? `${p.name} 部署装置 ${def.name}（不占部署槽）。`
+      : `${p.name} 部署 ${def.name} 到第 ${slot + 1} 槽${free ? '（不占部署槽）' : ''}。`;
+    // 统一走入场事务：先「部署时/部署前」，再入场重算，最后「部署后」与己方单位部署后
+    return this.beginDeploy(pid, unit, { slot, device: isDev, ascend: false, log });
   },
 
 
@@ -144,23 +220,12 @@ module.exports = {
     p.hand.splice(i, 1);
     const unit = this.placeUnit(pid, card, card.cid);
     unit.equip = inherited;
-    if (def.kw && def.kw.device) {
-      p.devices.push(unit);
-      this.recalcAll();
-      this.log(`${p.name} 以 ${matNames} 升变出装置 ${def.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
-      this.fire(unit, 'onAscend', {});
-      this.fire(unit, 'onDeploy', {});
-      this.afterDeviceDeploy(pid, unit);
-      this.afterDeploy(pid, unit, def);
-      return { ok: true };
-    }
-    p.field[slot] = unit;
-    this.recalcAll();
-    this.log(`${p.name} 以 ${matNames} 升变出 ${def.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
-    this.fire(unit, 'onAscend', {});
-    this.fire(unit, 'onDeploy', {});
-    this.afterDeploy(pid, unit, def);
-    return { ok: true };
+    const isDev = !!(def.kw && def.kw.device);
+    const log = isDev
+      ? `${p.name} 以 ${matNames} 升变出装置 ${def.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`
+      : `${p.name} 以 ${matNames} 升变出 ${def.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`;
+    // 统一走入场事务：先升变时/部署时，再入场重算，最后「部署后」与己方单位部署后
+    return this.beginDeploy(pid, unit, { slot, device: isDev, ascend: true, log });
   },
 
 
@@ -205,23 +270,11 @@ module.exports = {
     p.hand.splice(hi, 1);
     const unit = this.placeUnit(pid, card, card.cid);
     unit.equip = inherited;
-    if (tdef.kw && tdef.kw.device) {
-      p.devices.push(unit);
-      this.recalcAll();
-      this.log(`${p.name} 以 ${matName} 特殊升变出装置 ${tdef.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
-      this.fire(unit, 'onAscend', {});
-      this.fire(unit, 'onDeploy', {});
-      this.afterDeviceDeploy(pid, unit);
-      this.afterDeploy(pid, unit, tdef);
-      return { ok: true };
-    }
-    p.field[slot] = unit;
-    this.recalcAll();
-    this.log(`${p.name} 以 ${matName} 特殊升变出 ${tdef.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`);
-    this.fire(unit, 'onAscend', {});
-    this.fire(unit, 'onDeploy', {});
-    this.afterDeploy(pid, unit, tdef);
-    return { ok: true };
+    const isDev = !!(tdef.kw && tdef.kw.device);
+    const log = isDev
+      ? `${p.name} 以 ${matName} 特殊升变出装置 ${tdef.name}（不占部署槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`
+      : `${p.name} 以 ${matName} 特殊升变出 ${tdef.name}（第 ${slot + 1} 槽）${inherited.length ? '，继承装备 ' + inherited.length + ' 件' : ''}。`;
+    return this.beginDeploy(pid, unit, { slot, device: isDev, ascend: true, log });
   },
 
 

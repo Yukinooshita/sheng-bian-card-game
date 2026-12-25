@@ -55,7 +55,7 @@ module.exports = function run(t) {
 
     const mid = put(g, 'P1', 'x_haruhi_2', 1);
     put(g, 'P1', 'u_yan_1', 0);
-    g.fire(mid, 'onDeploy', {});
+    g.fire(mid, 'onAfterDeploy', {});
     ok(g.me('P1').field[0].atk === 20, '相邻单位应 +15（5→20）');
 
     const g2 = fresh();

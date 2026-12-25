@@ -252,12 +252,13 @@ module.exports = function run(t) {
     const r = upgradeHiro(g), pick = g.action('P1', { type: 'suppressPick', uid: dev.uid });
     ok(r.ok && pick.ok && g.me('P2').devices[0].suppress === 1 && g.me('P1').pending.length === 0,
       '可选择敌方装置压制 1 层（60 血不低于虹夏，不追问）：' + ((pick && pick.error) || '')); }
-  { // 隐匿排除：己方有虹夏这个非隐匿单位时，己方隐匿单位不可选
+  { // 部署中的虹夏不在场：己方没有其它非隐匿单位时，己方隐匿单位仍然可选
     const g = fresh({ interactive: true }); const st = put(g, 'P1', 'u_ying_1', 1);
-    const r = upgradeHiro(g), bad = g.action('P1', { type: 'suppressPick', uid: st.uid });
-    ok(r.ok && !bad.ok, '己方有非隐匿单位（虹夏）时，己方隐匿单位不可选');
-    const skip = g.action('P1', { type: 'suppressPick', skip: true });
-    ok(skip.ok && g.me('P1').pending.length === 0, '第一次可跳过并清空待选'); }
+    const r = upgradeHiro(g);
+    ok(r.ok && g.me('P1').pending.length === 1, '部署中的虹夏不算己方非隐匿在场单位，己方隐匿单位仍是候选');
+    const pick = g.action('P1', { type: 'suppressPick', uid: st.uid });
+    ok(pick.ok && g.me('P1').field[1].suppress === 1 && g.me('P1').pending.length === 1, '可选己方隐匿单位压制 1 层并因 5 血更低挂起第二次：' + (pick.error || ''));
+    ok(g.action('P1', { type: 'suppressPick', skip: true }).ok && g.me('P1').pending.length === 0, '第二次可跳过并清空待选'); }
   { // 敌方隐匿：有非隐匿友军时不可选；改选非隐匿；可跳过
     const g = fresh({ interactive: true }); const st = put(g, 'P2', 'u_ying_1', 0), mate = put(g, 'P2', 'u_yan_1', 1);
     const r = upgradeHiro(g), bad = g.action('P1', { type: 'suppressPick', uid: st.uid });
@@ -272,25 +273,24 @@ module.exports = function run(t) {
     const had = g.me('P1').pending.length === 1;
     const skip = g.action('P1', { type: 'suppressPick', skip: true });
     ok(had && skip.ok && g.me('P1').pending.length === 0, '隐匿 5 血低于虹夏应挂起第二次且可跳过'); }
-  { const g = fresh({ interactive: true }); const un = put(g, 'P2', 'u_yuyu_1', 0);
+  { const g = fresh({ interactive: true }); put(g, 'P2', 'u_yuyu_1', 0);
     const r = upgradeHiro(g);
-    ok(r.ok && g.me('P1').pending.length === 1, '敌方只有不可压制单位时己方虹夏仍是合法目标，应挂起选择');
-    const bad = g.action('P1', { type: 'suppressPick', uid: un.uid });
-    ok(!bad.ok && g.me('P1').pending.length === 1 && g.me('P2').field[0].suppress === 0, '不可压制单位不可选且不消耗待选');
-    const skip = g.action('P1', { type: 'suppressPick', skip: true });
-    ok(skip.ok && g.me('P1').pending.length === 0, '可跳过清空待选'); }
-  { // 非交互随机：同一池含双方单位与装置，可选中己方装置（列表顺序 P1 在场 → P1 装置 → P2 在场）
+    ok(r.ok && g.me('P1').pending.length === 0, '敌方只有不可压制单位时没有可压制的目标（部署中的虹夏不在候选里），不挂起选择');
+    const mine = g.me('P1').field.filter(Boolean);
+    ok(mine.some((u) => u.cardId === 'u_boc_5') && mine.every((u) => u.suppress === 0) && g.me('P2').field[0].suppress === 0,
+      '虹夏正常入场且双方都没有单位被压制');
+    ok(!g.action('P1', { type: 'suppressPick', skip: true }).ok, '没有待选时不能做压制选择'); }
+  { // 非交互随机：同一池含双方单位与装置（部署中的虹夏不在池里；池顺序 P1 装置 → P2 在场）
     const g = fresh(); putDevice(g, 'P1', 'x_gqux_12'); put(g, 'P2', 'u_yan_1', 0);
-    const restore = forceInts(g, [1]), r = upgradeHiro(g);
-    restore();
+    const restore = forceInts(g, [0]), r = upgradeHiro(g); restore();
     ok(r.ok && g.me('P1').pending.length === 0 && g.me('P1').devices[0].suppress === 1 &&
       g.me('P1').field[0].suppress === 0 && g.me('P2').field[0].suppress === 0,
       '非交互可从同一池随机选到己方装置（1 层）且不挂 pending'); }
-  { // 非交互随机：可选中己方虹夏自身（45 血不低于自身，只压 1 层不追问）
+  { // 部署时机：部署中的虹夏不在压制候选池里，非交互只会选到在场的敌方单位
     const g = fresh(); put(g, 'P2', 'u_yan_1', 0);
-    const restore = forceInts(g, [0]), r = upgradeHiro(g);
-    restore();
-    ok(r.ok && g.me('P1').field[0].suppress === 1 && g.me('P2').field[0].suppress === 0, '非交互可随机选到己方虹夏自身并压制 1 层'); }
+    const restore = forceInts(g, [0]), r = upgradeHiro(g); restore();
+    ok(r.ok && g.me('P2').field[0].suppress === 2, '非交互只会选到在场的敌方单位（5 血更低，叠 2 层），实际 ' + g.me('P2').field[0].suppress);
+    ok(g.me('P1').field.filter(Boolean).every((u) => u.suppress === 0), '虹夏入场后自身不会被自己的部署时效果选中压制'); }
   // 目标池按通用隐匿判定排除、以及完全压制按装置取全局最高等级的覆盖，属于「装置算在场单位 / 隐匿口径」的通用判定，放在 part7 的断言 12、3 补充里。
 
   console.log('— 断言 10：后藤一里（唯一 +50/+50 与条件隐匿） —');

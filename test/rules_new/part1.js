@@ -303,13 +303,10 @@ module.exports = function run(t) {
     const i = giveHand(g, 'P1', 'u_boc_5');
     const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
     ok(r.ok, '敌方空场时虹夏也能正常部署：' + (r.error || ''));
-    // 新规则：目标池含己方场上单位与装置，虹夏自身也是合法候选，所以敌方空场仍会挂起选择
-    ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'suppress',
-      '敌方空场时己方虹夏自身是合法目标，应挂起选择');
-    const self = g.me('P1').field[0];
-    const pick = g.action('P1', { type: 'suppressPick', uid: self.uid });
-    ok(pick.ok && self.suppress === 1, '可选择虹夏自身并压制 1 层：' + (pick.error || ''));
-    ok(g.me('P1').pending.length === 0, '自身 45 血不低于虹夏 45 血，不再挂起第二次选择');
+    // 部署时机：部署时虹夏尚未入场，不是压制候选；双方场上都没有可压制的单位，不挂起选择
+    ok(g.me('P1').pending.length === 0, '敌方空场且己方没有其它在场单位时没有可压制的目标，不挂起选择');
+    const now = g.me('P1').field.filter(Boolean).find((u) => u.cardId === 'u_boc_5');
+    ok(now && now.suppress === 0, '虹夏入场后不会成为自己部署时效果的压制目标');
   }
   {
     const g = fresh({ interactive: true });
@@ -319,14 +316,12 @@ module.exports = function run(t) {
     const i = giveHand(g, 'P1', 'u_boc_5');
     const r = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid] });
     ok(r.ok, '敌方只有不可压制单位时虹夏也能正常部署：' + (r.error || ''));
-    ok(g.me('P1').pending.length === 1, '敌方不可压制不可选，但己方虹夏自身是合法目标，应挂起选择');
-    const bad = g.action('P1', { type: 'suppressPick', uid: unUid });
-    ok(!bad.ok, '不可压制的敌方单位仍不能被选中');
-    const skip = g.action('P1', { type: 'suppressPick', skip: true });
-    ok(skip.ok, '可以跳过压制选择：' + (skip.error || ''));
-    ok(g.me('P1').pending.length === 0 &&
-      g.foe('P1').field.filter(Boolean).find((u) => u.uid === unUid).suppress === 0,
-      '跳过后待选清空且敌方不可压制单位未被压制');
+    // 敌方不可压制单位不可选，部署中的虹夏自己又不在候选里 → 没有可压制目标，不挂起待选
+    ok(g.me('P1').pending.length === 0, '敌方不可压制且虹夏尚未入场时没有可压制目标，不挂起选择');
+    ok(g.foe('P1').field.filter(Boolean).find((u) => u.uid === unUid).suppress === 0, '不可压制的敌方单位未被压制');
+    ok(g.me('P1').field.filter(Boolean).some((u) => u.cardId === 'u_boc_5'), '虹夏仍正常入场');
+    const nope = g.action('P1', { type: 'suppressPick', skip: true });
+    ok(!nope.ok, '没有待选时不能做压制选择');
   }
   {
     const g = fresh();

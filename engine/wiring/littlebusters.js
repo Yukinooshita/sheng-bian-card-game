@@ -45,23 +45,23 @@ module.exports = {
       onOwnExile: [{ op: 'buff', atk: 10, hp: 10, target: 'self' }]
     }
   },
-  // 女主：具有装备时己方全体 +20/+20；部署洗弃牌区回牌库抽 4，获得幻象
+  // 女主：具有装备时己方全体 +20/+20；部署后洗弃牌区回牌库抽 4，获得幻象
   x_littlebusters_7: {
     aura: [{ scope: 'allAlly', atk: 20, hp: 20, cond: { hasEquip: true } }],
-    effects: { onDeploy: [{ op: 'shuffleDiscardDraw', value: 4, phantasm: true }] }
+    effects: { onAfterDeploy: [{ op: 'shuffleDiscardDraw', value: 4, phantasm: true }] }
   },
-  // 沙耶：己方每阵亡/除外加 2 张消逝；部署洗回抽 8，获得幻象
+  // 沙耶：己方每阵亡/除外加 2 张消逝；部署后洗回抽 8，获得幻象
   x_littlebusters_8: {
     effects: {
       onAllyDeath: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 2 }],
       onOwnExile: [{ op: 'addCard', cid: 'x_littlebusters_ct1', to: 'discard', value: 2 }],
-      onDeploy: [{ op: 'shuffleDiscardDraw', value: 8, phantasm: true }]
+      onAfterDeploy: [{ op: 'shuffleDiscardDraw', value: 8, phantasm: true }]
     }
   },
-  // 蓝毛2：部署洗回抽 4 获得幻象；除外时加 1 张蓝毛1
+  // 蓝毛2：部署后洗回抽 4 获得幻象；除外时加 1 张蓝毛1
   x_littlebusters_9: {
     effects: {
-      onDeploy: [{ op: 'shuffleDiscardDraw', value: 4, phantasm: true }],
+      onAfterDeploy: [{ op: 'shuffleDiscardDraw', value: 4, phantasm: true }],
       onExile: [{ op: 'addCard', cid: 'x_littlebusters_5', to: 'discard', value: 1 }]
     }
   },

@@ -7,9 +7,9 @@
  */
 module.exports = {
 
-  // 鲁帕：部署后，己方场上所有单位 +10 防御
+  // 鲁帕：部署后，己方场上所有单位 +10 防御（入场后可计入自身）
   x_kessoku_1: {
-    effects: { onDeploy: [{ op: 'kwAdd', key: 'defense', value: 10, target: 'allAllies' }] }
+    effects: { onAfterDeploy: [{ op: 'kwAdd', key: 'defense', value: 10, target: 'allAllies' }] }
   },
   // 小智：反击 10；己方冲击伤害 +10；部署时抽 1 张
   x_kessoku_2: {

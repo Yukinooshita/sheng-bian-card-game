@@ -20,7 +20,7 @@ module.exports = function run(t) {
     const g = fresh();
     const rupa = put(g, 'P1', 'x_kessoku_1', 0);
     const mate = put(g, 'P1', 'x_kessoku_2', 1);
-    g.fire(rupa, 'onDeploy', {});
+    g.fire(rupa, 'onAfterDeploy', {});
     ok(mate.kw.defense === 10, '友军应获得 10 防御，实际 ' + mate.kw.defense);
     ok(rupa.kw.defense === 10, '自己也在“己方全体”里，应同样 +10');
   }

@@ -34,7 +34,7 @@ module.exports = {
   // 高松灯：部署后，若是唯一单位 +2 行动点；否则己方全体 +20/+20 并修复
   x_mayfly_5: {
     effects: {
-      onDeploy: [
+      onAfterDeploy: [
         { op: 'gainAp', value: 2, cond: { sole: true } },
         { op: 'buff', atk: 20, hp: 20, target: 'allAllies', cond: { notSole: true } },
         { op: 'healFull', target: 'allAllies', cond: { notSole: true } }

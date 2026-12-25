@@ -67,37 +67,71 @@ module.exports = {
       this.log(`${p.name} 因大雪失去 1 点行动点。`);
     }
 
-    // 被“除外”的单位到点返回
+    // 被“除外”的单位到点返回：从场外回到场上同样算入场，走统一入场事务
+    //（先「部署时/部署前」，再入场重算，最后「部署后」与己方单位部署后）
     const due = (this.returns || []).filter((r) => r.owner === pid && this.turn >= r.turn);
     this.returns = (this.returns || []).filter((r) => !(r.owner === pid && this.turn >= r.turn));
-    const returned = [];
-    due.forEach((r) => {
+    if (this._advanceReturnDeploys(pid, due, extraDraw) !== 'continue') return;
+    this._finishTurnStart(pid, extraDraw);
+  },
+
+
+  /* 到点返回的单位依次入场。被入场待选打断时把「同批剩余返回单位 + 回合开始余下步骤所需上下文」
+   * 存进 p.turnStartResume（纯 JSON，随玩家状态进快照/回滚），待选完成后由 resumeDeploys → resumeTurnStart 续跑。
+   * 返回 'suspended'（待选挂起）/ 'ended'（部署后结束回合，已切给对方）/ 'continue'（可继续回合开始余下步骤）。 */
+  _advanceReturnDeploys(pid, due, extraDraw) {
+    const p = this.me(pid);
+    for (let di = 0; di < due.length; di++) {
+      const r = due[di];
       const slot = p.field.findIndex((u) => !u);
       if (slot < 0) {
         this.toDiscard(pid, r.cid, '除外后没有空槽可回', r.block);
-        return;
+        continue;
       }
       const unit = this.makeUnit(r.cid, pid);
       // 除外返回保留格挡标记（离场后恢复可用）
       if (r.block) unit.blockGranted = true;
       if (r.stun) this.addStun(unit, 1, otherOf(pid));
-      p.field[slot] = unit;
-      returned.push(unit);
-      this.log(`${unit.name} 结束除外，回到第 ${slot + 1} 槽${r.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`);
-    });
-    // 从场外回到场上同样算部署：先重算，再按 doDeploy/doUpgrade 的顺序触发部署时与部署后
-    if (returned.length) {
-      this.recalcAll();
-      for (const unit of returned) {
-        this.fire(unit, 'onDeploy', {});
-        this.afterDeploy(pid, unit, CARDS[unit.cardId]);
-        // afterDeploy 可能触发“部署后结束回合”（平泽唯）：回合已切给对方时本次 beginTurn 立即收尾，
-        // 不再继续抽牌/耐久/回合开始效果，避免在对方回合里重复结算
-        if (this.active !== pid) return;
+      const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽${r.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`;
+      this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log });
+      if ((p.deploySuspend || []).length) {
+        // 入场链被待选打断：本次返回由 deploySuspend 记住，同批其余返回单位与回合开始余下步骤暂存在
+        // p.turnStartResume，待选完成后接着做（不能丢，也不能拖到下一个己方回合）
+        p.turnStartResume = { pid, turn: this.turn, extraDraw: extraDraw || 0, due: due.slice(di + 1) };
+        return 'suspended';
       }
+      // afterDeploy 可能触发“部署后结束回合”（平泽唯）：回合已切给对方时本次 beginTurn 立即收尾，
+      // 不再继续抽牌/耐久/回合开始效果，避免在对方回合里重复结算
+      if (this.active !== pid) return 'ended';
     }
+    return 'continue';
+  },
 
-    // 回合开始顺序（2026-12-18 确认）：抽牌 -> 耐久 -1 -> 回合开始时效果
+
+  // 回合开始流程被入场待选打断后，续跑同批剩余返回单位与回合开始余下步骤
+  resumeTurnStart(pid) {
+    const p = this.me(pid);
+    const ctx = p.turnStartResume;
+    if (!ctx) return;
+    delete p.turnStartResume;
+    if (ctx.turn !== this.turn || this.active !== pid) {
+      // 回合已推进（例如挂起期间结束了回合）：剩余到点返回的单位放回返回队列，等下一个己方回合
+      if (ctx.due && ctx.due.length) this.returns = (this.returns || []).concat(ctx.due);
+      return;
+    }
+    this._inTurnStart = true;
+    try {
+      if (this._advanceReturnDeploys(pid, ctx.due || [], ctx.extraDraw || 0) !== 'continue') return;
+      this._finishTurnStart(pid, ctx.extraDraw || 0);
+    } finally {
+      this._inTurnStart = false;
+    }
+  },
+
+
+  // 回合开始顺序（2026-12-18 确认）：抽牌 -> 耐久 -1 -> 回合开始时效果
+  _finishTurnStart(pid, extraDraw) {
+    const p = this.me(pid);
     if (this.turn >= this.cfg.drawStartFromTurn) {
       this.draw(pid, this.cfg.drawPerTurn + extraDraw, '回合开始');
     }

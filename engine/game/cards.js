@@ -210,6 +210,8 @@ module.exports = {
 
   pushPending(pid, item) {
     const p = this.me(pid);
+    // 入场事务被待选打断期间新挂起的待选，都算作该事务续跑前必须完成的选择
+    if (['P1', 'P2'].some((q) => (this.me(q).deploySuspend || []).length)) item.deployResume = true;
     p.pending = p.pending || [];
     p.pending.push(item);
     this.log(`${p.name} 需要选择：${item.reason || (item.kind === 'discard' ? '弃牌' : '承受伤害的单位')}。`);

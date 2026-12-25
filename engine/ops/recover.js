@@ -31,7 +31,7 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
-    // 从手牌免费部署 1 张 ≤Ⅰ 的单位（原肠生物）
+    // 从手牌免费部署 1 张 ≤Ⅰ 的单位（原肠生物）；同样走入场事务
     case 'deployFromHandFree': {
       const p = this.me(pid);
       const idx = p.hand.findIndex((h) => CARDS[h.cid] && CARDS[h.cid].type === 'unit' && CARDS[h.cid].level <= (e.levelMax || 1));
@@ -41,11 +41,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const card = p.hand.splice(idx, 1)[0];
       const def = CARDS[card.cid];
       const u = this.placeUnit(pid, card, card.cid);
-      p.field[slot] = u;
-      this.log(`${p.name} 免费部署 ${def.name} 到第 ${slot + 1} 槽。`);
-      this.recalcAll();
-      this.fire(u, 'onDeploy', {});
-      this.afterDeploy(pid, u, def);
+      this.beginDeploy(pid, u, { slot, device: false, ascend: false, log: `${p.name} 免费部署 ${def.name} 到第 ${slot + 1} 槽。` });
       break;
     }
     // 按名字召回（从阵亡区或弃牌区拿指定卡）
@@ -105,13 +101,19 @@ module.exports = function (pid, source, e, ctx, t) {
       break;
     }
     // 立即触发 1 张己方其它单位的部署效果（凉宫春日 / SOS团）
+    // 「部署时」与「部署后」都算部署效果，两个钩子都触发
     case 'triggerRandomAllyDeploy': {
-      const pool = me.field.filter((u) => u && u !== source && CARDS[u.cardId] && CARDS[u.cardId].effects && CARDS[u.cardId].effects.onDeploy);
+      const hasDeploy = (u) => {
+        const ef = CARDS[u.cardId] && CARDS[u.cardId].effects;
+        return !!(ef && ((ef.onDeploy && ef.onDeploy.length) || (ef.onAfterDeploy && ef.onAfterDeploy.length)));
+      };
+      const pool = me.field.filter((u) => u && u !== source && hasDeploy(u));
       const list = pool.length ? pool : me.field.filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以触发效果的己方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
       this.log(`立即触发 ${pick.name} 的部署效果。`);
       this.fire(pick, 'onDeploy', {});
+      this.fire(pick, 'onAfterDeploy', {});
       if (e.attack) this.forceAttack(pick);
       break;
     }

@@ -422,7 +422,7 @@ module.exports = function run(t) {
     g.me('P1').field.push(null);
     g.me('P1').field[2] = wei;
     g.recalcAll();
-    g.fire(wei, 'onDeploy', {});
+    g.fire(wei, 'onAfterDeploy', {});
     g.afterDeploy('P1', wei, DB.cards.x_keion_7);
     ok(wei.atkMod === 30, '己方 3 张 ≥Ⅲ（含自己）应 +30/+30，实际 ' + wei.atkMod);
     ok(g.active === 'P2', '唯部署后应结束回合');

@@ -14,7 +14,9 @@
  *   dur       耐久（不写则用 config 里的默认 3）
  *   kw        静态关键词，例如 { defense: 5, swift: true, inherent: true }
  *             equipAnySide：装备型单位可装备给双方场上单位与装置（排除自己）
- *   effects   触发效果 { onDeploy:[], onAscend:[], onAttack:[], onTurnStart:[], onDeath:[], onActivate:[] }
+ *   effects   触发效果 { onDeploy:[], onAfterDeploy:[], onAscend:[], onAttack:[], onTurnStart:[], onDeath:[], onActivate:[] }
+ *             onDeploy = 「部署时/部署前/战吼」：入场前结算，单位尚未在场；
+ *             onAfterDeploy = 「部署后」：入场并重算之后结算，可计入自身
  *   inherentCost 固有发动消耗的行动点（不写默认 0）
  *   activateReq  固有发动前提：otherAlly / handDevice / handCard / discardCard
  *   specialUpgrade 特殊升变配方 { level, cost }：只能通过 specialUpgrade 动作把自身升变为手牌中指定等级单位
@@ -545,7 +547,7 @@ const cards = {
   u_gak_1: {
     id: 'u_gak_1', name: '太郎丸', type: 'unit', level: 1,
     atk: 15, hp: 15, dur: 3,
-    effects: { onDeploy: [{ op: 'draw', value: 1, cond: { minTotalUnits: 4 } }] },
+    effects: { onAfterDeploy: [{ op: 'draw', value: 1, cond: { minTotalUnits: 4 } }] },
     text: '部署后：若场上单位总数 ≥ 4，抽 1 张牌。'
   },
   u_gak_2: {

@@ -16,8 +16,8 @@ module.exports = {
       ]
     }
   },
-  // 朝比奈实久瑠：部署时相邻 +15/+15
-  x_haruhi_2: { effects: { onDeploy: [{ op: 'buff', atk: 15, hp: 15, target: 'sourceAdjacent' }] } },
+  // 朝比奈实久瑠：部署时相邻 +15/+15（入场前没有落点，改到入场后触发）
+  x_haruhi_2: { effects: { onAfterDeploy: [{ op: 'buff', atk: 15, hp: 15, target: 'sourceAdjacent' }] } },
   // 刀锋女王：击杀抽 2
   x_haruhi_3: { effects: { onKill: [{ op: 'draw', value: 2 }] } },
   // 阿虚：固有（每回合手动 1 次，0 费）消灭 1 张己方单位，召回实玖瑠/刀锋女王，抽 1

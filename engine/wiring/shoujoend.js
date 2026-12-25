@@ -32,14 +32,14 @@ module.exports = {
   // 千都：部署后敌方全体耐久 -1；亡计按本回合失去的行动点让敌方弃 2
   x_shoujoend_4: {
     effects: {
-      onDeploy: [{ op: 'durMinus', value: 1, target: 'allEnemyUnits' }],
+      onAfterDeploy: [{ op: 'durMinus', value: 1, target: 'allEnemyUnits' }],
       onDeath: [{ op: 'apSpentPunish', mode: 'discard', value: 2 }]
     }
   },
   // 尤莉：部署后耐久 ≤2 的单位进弃牌区；亡计按失去的行动点削耐久
   x_shoujoend_5: {
     effects: {
-      onDeploy: [{ op: 'destroyLowDur', value: 2 }],
+      onAfterDeploy: [{ op: 'destroyLowDur', value: 2 }],
       onDeath: [{ op: 'apSpentPunish', mode: 'dur' }]
     }
   },
