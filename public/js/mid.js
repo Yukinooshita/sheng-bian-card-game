@@ -165,6 +165,8 @@
             ? ('效果让一个单位入场（' + (pend.reason || '效果') + '）：点下方按钮或空部署槽选择位置。')
             : pend.kind === 'addOneOfPick'
             ? ('选择 1 张加入手牌（' + (pend.reason || '效果') + '）：点下方按钮选择，不能跳过。')
+            : pend.kind === 'exilePick'
+              ? ('选择要放逐的单位（' + (pend.reason || '效果') + '）：点下方按钮选择双方场上单位或装置，不能跳过。')
             : pend.kind === 'repairPick'
             ? ('选择要修复的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或跳过获得生命 +1。')
             : pend.kind === 'immediateAttackPick'

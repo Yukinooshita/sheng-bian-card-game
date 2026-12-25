@@ -84,30 +84,9 @@ module.exports = function (pid, source, e, ctx, t) {
       t.units.forEach((u) => this.killUnit(u, true, { die: false }));
       break;
     }
-    // 除外：下个回合开始时回到原槽位（结城友奈）
+    // 放逐（旧“除外返回”）：下回合开始召回并部署；不再返回眩晕、不再进 returns 队列
     case 'exileReturn': {
-      let target = t.units[0];
-      if (!target) {
-        const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
-        target = list.length ? list[this.rng.int(list.length)] : null;
-      }
-      if (!target) break;
-      const fp = this.me(target.owner);
-      const slot = fp.field.findIndex((x) => x === target);
-      if (slot < 0) break;
-      fp.field[slot] = null;
-      // 装备随宿主离场：按装备主人进弃牌区并保留格挡标记
-      (target.equip || []).forEach((eq) => this.toDiscard(eq.owner || target.owner, eq.cid, '装备随主人离场', eq.block));
-      target.equip = [];
-      target.dead = true;
-      this.returns = this.returns || [];
-      // 返回队列记录格挡标记，下次入场时由 turn.js 赋给新单位的 blockGranted
-      this.returns.push({
-        owner: target.owner, cid: target.cardId, slot, turn: this.turn + 1,
-        stun: target.level >= 4, block: !!target.blockGranted
-      });
-      this.log(`${target.name} 被除外，将在其主人下个回合开始时返回。`);
-      this.recalcAll();
+      this.exileBanishPick(pid, source, ctx, e.reason);
       break;
     }
     default:

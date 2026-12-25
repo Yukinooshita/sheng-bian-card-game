@@ -67,12 +67,114 @@ module.exports = {
       this.log(`${p.name} 因大雪失去 1 点行动点。`);
     }
 
+    // 放逐召回步骤（早于除外返回、抽牌与耐久衰减）：从除外区回手牌，能部署则走完整部署流程
+    const recallDue = this._takeDueRecalls();
     // 被“除外”的单位到点返回：从场外回到场上同样算入场，走统一入场事务
     //（先「部署时/部署前」，再入场重算，最后「部署后」与己方单位部署后）
     const due = (this.returns || []).filter((r) => r.owner === pid && this.turn >= r.turn);
     this.returns = (this.returns || []).filter((r) => !(r.owner === pid && this.turn >= r.turn));
+    const recallRes = this._advanceRecalls(pid, recallDue, due, extraDraw);
+    if (recallRes !== 'continue') return;
     if (this._advanceReturnDeploys(pid, due, extraDraw) !== 'continue') return;
     this._finishTurnStart(pid, extraDraw);
+  },
+
+
+  // 到点的待召回（放逐）条目：按玩家队列顺序取出并移出队列
+  _takeDueRecalls() {
+    const out = [];
+    ['P1', 'P2'].forEach((q) => {
+      const p = this.me(q);
+      const list = p.pendingRecall || [];
+      if (!list.length) return;
+      const rest = [];
+      list.forEach((r) => {
+        if (!r) return;
+        if (this.turn >= r.turn) {
+          out.push({ owner: q, cid: r.cid, turn: r.turn, level: r.level, block: !!r.block });
+        } else {
+          rest.push(r);
+        }
+      });
+      p.pendingRecall = rest;
+    });
+    return out;
+  },
+
+
+  /* 放逐召回逐个结算：先从除外区移除并加入所有者手牌（保留格挡）→
+   * 装置直接落装置区；非装置有空槽按通用选位选槽部署（真人 ≥2 空槽挂 slotPick），无空槽留手牌；
+   * 部署不耗 AP、不看等级配方，走 beginDeploy 完整入场流程。被待选打断时把剩余召回与返回存入
+   * 当前回合方 p.turnStartResume，待选完成后由 resumeDeploys → resumeTurnStart 续跑。 */
+  _advanceRecalls(pid, due, returnDue, extraDraw) {
+    for (let i = 0; i < (due || []).length; i++) {
+      const r = due[i];
+      const owner = r.owner || pid;
+      const p = this.me(owner);
+      const def = CARDS[r.cid];
+      if (!def) continue;
+      // 先从除外区移除（同 cid 多张时优先格挡标记一致的那张）
+      const ex = p.exile || [];
+      let ei = -1;
+      for (let k = ex.length - 1; k >= 0; k--) {
+        if (cidOf(ex[k]) !== r.cid) continue;
+        if (ei < 0) ei = k;
+        const rawBlock = !!(ex[k] && typeof ex[k] === 'object' && ex[k].block);
+        if (rawBlock === !!r.block) { ei = k; break; }
+      }
+      if (ei < 0) {
+        this.log(`${p.name} 的 ${def.name} 不在除外区，跳过放逐召回。`);
+        continue;
+      }
+      const raw = ex.splice(ei, 1)[0];
+      const block = !!(r.block || (raw && typeof raw === 'object' && raw.block));
+      p.hand.push(handEntry(r.cid, block));
+      const handIdx = p.hand.length - 1;
+      const isDev = !!(def.kw && def.kw.device);
+      let slot = null;
+      if (!isDev) {
+        const free = this.emptySlotIdx(owner);
+        if (!free.length) {
+          this.log(`${p.name} 的 ${def.name} 结束放逐回到手牌（没有空部署槽）。`);
+          continue;
+        }
+        if (free.length >= 2 && this.isHuman(owner)) {
+          const card = p.hand.splice(handIdx, 1)[0];
+          const item = {
+            kind: 'slotPick',
+            slots: free,
+            reason: `放逐召回：选择 ${def.name} 的部署位置`,
+            info: { type: 'exileRecall', card: JSON.parse(JSON.stringify(card)), level: r.level },
+            deployResume: true
+          };
+          this.pushPending(owner, item);
+          this.me(pid).turnStartResume = {
+            pid, turn: this.turn, extraDraw: extraDraw || 0,
+            recallDue: due.slice(i + 1), returnDue: returnDue || []
+          };
+          return 'suspended';
+        }
+        slot = free[0];
+      }
+      const card = p.hand.splice(handIdx, 1)[0];
+      const unit = this.placeUnit(owner, card, card.cid);
+      // 放逐前当前等级跨区保留；不眩晕
+      if (r.level != null) unit.level = r.level;
+      const log = isDev
+        ? `${p.name} 放逐召回装置 ${def.name}（不占部署槽）。`
+        : `${p.name} 放逐召回 ${def.name} 到第 ${slot + 1} 槽。`;
+      this.beginDeploy(owner, unit, { slot: isDev ? undefined : slot, device: isDev, ascend: false, log });
+      if ((p.deploySuspend || []).length) {
+        this.me(pid).turnStartResume = {
+          pid, turn: this.turn, extraDraw: extraDraw || 0,
+          recallDue: due.slice(i + 1), returnDue: returnDue || []
+        };
+        return 'suspended';
+      }
+      // 召回入场触发“部署后结束回合”时，本次 beginTurn 立即收尾
+      if (this.active !== pid) return 'ended';
+    }
+    return 'continue';
   },
 
 
@@ -116,21 +218,31 @@ module.exports = {
   },
 
 
-  // 回合开始流程被入场待选打断后，续跑同批剩余返回单位与回合开始余下步骤
+  // 回合开始流程被入场待选打断后，续跑同批剩余召回/返回单位与回合开始余下步骤
   resumeTurnStart(pid) {
     const p = this.me(pid);
     const ctx = p.turnStartResume;
     if (!ctx) return;
     delete p.turnStartResume;
     if (ctx.turn !== this.turn || this.active !== pid) {
-      // 回合已推进（例如挂起期间结束了回合）：剩余到点返回的单位放回返回队列，等下一个己方回合
+      // 回合已推进（例如挂起期间结束了回合）：剩余到点返回放回返回队列，剩余放逐召回放回各自队列
       if (ctx.due && ctx.due.length) this.returns = (this.returns || []).concat(ctx.due);
+      if (ctx.returnDue && ctx.returnDue.length) this.returns = (this.returns || []).concat(ctx.returnDue);
+      if (ctx.recallDue && ctx.recallDue.length) {
+        ctx.recallDue.forEach((r) => {
+          const qp = this.me(r.owner || pid);
+          qp.pendingRecall = qp.pendingRecall || [];
+          qp.pendingRecall.push({ cid: r.cid, turn: r.turn, level: r.level, block: !!r.block });
+        });
+      }
       return;
     }
     this._inTurnStart = true;
     try {
-      if (this._advanceReturnDeploys(pid, ctx.due || [], ctx.extraDraw || 0) !== 'continue') return;
-      this._finishTurnStart(pid, ctx.extraDraw || 0);
+      let res = 'continue';
+      if (ctx.recallDue) res = this._advanceRecalls(pid, ctx.recallDue, ctx.returnDue || [], ctx.extraDraw || 0);
+      if (res === 'continue') res = this._advanceReturnDeploys(pid, ctx.due || ctx.returnDue || [], ctx.extraDraw || 0);
+      if (res === 'continue') this._finishTurnStart(pid, ctx.extraDraw || 0);
     } finally {
       this._inTurnStart = false;
     }

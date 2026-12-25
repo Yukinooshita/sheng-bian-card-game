@@ -57,7 +57,7 @@
       handToGravePick: '选择要放入墓地的手牌',
       graveUnitPick: '从墓地选择单位',
       viewHandBottomPick: '查看敌方手牌',
-      addOneOfPick: '选择要加入手牌的卡',
+      addOneOfPick: '选择要加入手牌的卡', exilePick: '选择要放逐的单位',
       slotPick: '选择部署位置'
     };
     $('pickTitle').textContent = item.kind === 'suppress' && item.status === 'pressure'
@@ -74,6 +74,7 @@
             ? '规则：从下面的卡中选 1 张加入手牌，不能跳过'
             : item.kind === 'slotPick'
               ? '规则：选一个空的部署槽让入场的单位落位（不占槽的单位不会让你选）'
+              : item.kind === 'exilePick' ? '规则：可选双方场上任意单位与装置（不含来源自身）；隐匿与不可被放逐的目标不能选，不能跳过'
             : item.kind === 'repairPick'
               ? '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1'
               : item.kind === 'immediateAttackPick'
@@ -120,7 +121,6 @@
       body.appendChild(btn);
       return;
     }
-
     // 沙耶香：选择任意场上单位修复，或跳过（生命 +1）
     if (item.kind === 'repairPick') {
       $('pickTip').textContent = item.reason || '选择要修复的单位';
@@ -147,7 +147,6 @@
       body.appendChild(skipBtn);
       return;
     }
-
     // 碎裂 / 巴麻美：选择立即攻击的目标（必须完成）
     if (item.kind === 'immediateAttackPick') {
       $('pickTip').textContent = (item.reason || '选择立即攻击的目标') +
@@ -175,7 +174,6 @@
       }
       return;
     }
-
     // 奇迹与魔法第 1 步：选 1 张手牌放入墓地
     if (item.kind === 'handToGravePick') {
       $('pickTip').textContent = (item.reason || '选择 1 张手牌放入墓地') + '（不可取消）';
@@ -195,7 +193,6 @@
       });
       return;
     }
-
     // 奇迹与魔法第 2 步：从己方阵亡区选 1 张单位牌加入手牌
     if (item.kind === 'graveUnitPick') {
       $('pickTip').textContent = (item.reason || '从己方阵亡区选择 1 张单位加入手牌') + '（不可取消）';
@@ -215,7 +212,6 @@
       });
       return;
     }
-
     // 见闻色：查看敌方手牌，点 1 张放回其牌库底，或放弃此步
     if (item.kind === 'viewHandBottomPick') {
       $('pickTip').textContent = (item.reason || '查看敌方手牌') + '（选定后不可撤回）';
@@ -270,20 +266,24 @@
       return;
     }
 
-    // 压制（虹夏）/ 遏制（黑金锯手，status:'pressure'）：候选 = 场上单位 + 装置并按隐匿规则过滤
-    if (item.kind === 'suppress') {
+    // 压制（虹夏）/ 遏制（黑金锯手，status:'pressure'）/ 放逐：候选 = 场上单位 + 装置并按隐匿规则过滤
+    if (item.kind === 'suppress' || item.kind === 'exilePick') {
       const pressure = item.status === 'pressure';
-      $('pickTip').textContent = item.reason || (pressure ? '选择要遏制的单位' : '选择要压制的单位');
+      const exile = item.kind === 'exilePick';
+      $('pickTip').textContent = item.reason || (exile ? '选择要放逐的单位' : pressure ? '选择要遏制的单位' : '选择要压制的单位');
       const v = S.view;
-      // 压制排除不可压制；遏制不排除不可压制。该方还有非隐匿单位时隐匿单位不可选
-      const sidePicks = (pl) => {
+      // 压制排除不可压制；遏制不排除不可压制；放逐排除 noExile 与来源自身。该方还有非隐匿单位时隐匿单位不可选
+      const sidePicks = (pl, own) => {
         const list = (pl.field || []).concat(pl.devices || []).filter(Boolean);
         const anyPublic = list.some((x) => !(x.kw && x.kw.stealth));
-        return list.filter((u) => (pressure || !(u.kw && u.kw.unsuppressible)) && (!(u.kw && u.kw.stealth) || !anyPublic));
+        return list.filter((u) => {
+          if (exile) return !(u.kw && u.kw.noExile) && !(own && String(u.uid) === String(item.sourceUid || '')) && (own || !(u.kw && u.kw.stealth) || !anyPublic);
+          return (pressure || !(u.kw && u.kw.unsuppressible)) && (!(u.kw && u.kw.stealth) || !anyPublic);
+        });
       };
       const picks = pressure
-        ? sidePicks(v.foe).map((u) => ({ u, own: false }))
-        : sidePicks(v.me).map((u) => ({ u, own: true })).concat(sidePicks(v.foe).map((u) => ({ u, own: false })));
+        ? sidePicks(v.foe, false).map((u) => ({ u, own: false }))
+        : sidePicks(v.me, true).map((u) => ({ u, own: true })).concat(sidePicks(v.foe, false).map((u) => ({ u, own: false })));
       picks.forEach(({ u, own }) => {
         const pill = E('button', 'pick-pill targetable');
         pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
@@ -291,12 +291,12 @@
         pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + (u.suppress ? ' · 压制 ' + u.suppress : '') + (u.pressure ? ' · 遏制 ' + u.pressure : '')));
         pill.onclick = (ev) => {
           ev.stopPropagation();
-          send({ t: 'action', action: { type: 'suppressPick', uid: u.uid } });
+          send({ t: 'action', action: { type: exile ? 'exilePick' : 'suppressPick', uid: u.uid } });
         };
         body.appendChild(pill);
       });
-      if (!picks.length) $('pickTip').textContent = pressure ? '场上没有可以遏制的单位。' : '场上没有可以压制的单位。';
-      if (!pressure) {
+      if (!picks.length) $('pickTip').textContent = exile ? '场上没有可以放逐的单位。' : pressure ? '场上没有可以遏制的单位。' : '场上没有可以压制的单位。';
+      if (!pressure && !exile) {
         const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过效果');
         skipBtn.title = '不压制任何单位，结束本次选择';
         skipBtn.onclick = (ev) => {

@@ -214,11 +214,11 @@ module.exports = function run(t) {
       '暂停型指令恢复收尾应把指令以 {cid, block:true} 放进弃牌区，实际 ' + JSON.stringify(pd11));
   }
 
-  console.log('— 除外返回：回到场上触发部署时，并保留格挡标记 —');
+  console.log('— 放逐召回：回到场上触发部署时，并保留格挡标记 —');
   {
-    // 断言 3：结城友奈（u_yuyu_5）部署时 exileReturn 把带 blockGranted 的露崎真昼（x_revuestar_2，部署时抽 2）
-    // 除外；返回队列记录 block:true；其主人下回合开始时回场：blockGranted 恢复为 true，
-    // 且 onDeploy 被触发（抽 2 张），加上回合开始抽 2 张，P2 手牌应为 0 + 2 + 2 = 4。
+    // 断言 3：结城友奈（u_yuyu_5）部署时放逐带 blockGranted 的露崎真昼（x_revuestar_2，部署时抽 2）：
+    // 待召回队列记录 block:true、放逐前等级与下回合；其主人下回合开始时先回手再部署：
+    // blockGranted 恢复为 true，且 onDeploy 被触发（抽 2 张），加上回合开始抽 2 张，P2 手牌应为 0 + 2 + 2 = 4。
     const g = fresh();
     const y = put(g, 'P1', 'u_yuyu_5', 0); // 结城友奈 Ⅴ 60/60
     const foeU = put(g, 'P2', 'x_revuestar_2', 0); // 露崎真昼 Ⅱ 10/20，部署时抽 2
@@ -227,15 +227,16 @@ module.exports = function run(t) {
     g.me('P2').discard = [];
     g.me('P2').deck = Array(10).fill('u_yan_1');
     g.fire(y, 'onDeploy', {});
-    ok(foeU.dead && g.me('P2').field[0] === null, '友奈 onDeploy 的 exileReturn 应把敌方单位移出场上');
-    const rec = (g.returns || []).find((r) => r.owner === 'P2' && r.cid === 'x_revuestar_2');
-    ok(rec && rec.block === true && rec.stun === false && rec.turn === g.turn + 1,
-      '返回队列应记录 block:true、不眩晕（Ⅱ 级）与下回合返回，实际 ' + JSON.stringify(rec));
+    ok(foeU.dead && g.me('P2').field[0] === null, '友奈 onDeploy 的放逐应把敌方单位移出场上');
+    const rec = (g.me('P2').pendingRecall || []).find((r) => r.cid === 'x_revuestar_2');
+    ok(rec && rec.block === true && rec.level === 2 && rec.turn === g.turn + 1,
+      '待召回队列应记录 block:true、放逐前等级 2 与下回合召回，实际 ' + JSON.stringify(rec));
+    ok((g.returns || []).length === 0, '放逐不再写入旧 returns 队列');
     const re = g.action('P1', { type: 'endTurn' });
     ok(re.ok, 'P1 结束回合应成功：' + (re.error || ''));
     const back = g.me('P2').field.find((u) => u && u.cardId === 'x_revuestar_2');
     ok(back && back.blockGranted === true && back.blockUsed === false,
-      '除外返回的新单位应保留可用格挡（blockGranted:true）');
+      '放逐召回的新单位应保留可用格挡（blockGranted:true）');
     ok(g.me('P2').hand.length === 4 && g.me('P2').deck.length === 6,
       '返回入场应触发部署时抽 2（加回合开始抽 2）：手牌 4、牌库 6，实际 手牌 ' +
       g.me('P2').hand.length + '、牌库 ' + g.me('P2').deck.length);

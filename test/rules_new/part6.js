@@ -283,14 +283,15 @@ module.exports = function run(t) {
 
     const g3 = fresh();
     const y = put(g3, 'P1', 'u_yuyu_5', 0); // 友奈 Ⅴ
-    const low3 = put(g3, 'P1', 'u_yan_1', 1);
     const boss3 = put(g3, 'P2', 'u_op_5', 0);
     g3.fire(y, 'onDeploy', {});
-    ok(boss3.dead && g3.returns.length === 1 && g3.returns[0].cid === 'u_op_5', '友奈应把敌方四皇除外并加入返回队列');
+    ok(boss3.dead && (g3.me('P2').pendingRecall || []).length === 1 && g3.me('P2').pendingRecall[0].cid === 'u_op_5',
+      '友奈应把敌方四皇放逐并登记下回合召回');
+    const low3 = put(g3, 'P1', 'u_yan_1', 1);
     const foeLow3 = put(g3, 'P2', 'u_yan_1', 1);
     g3.action('P1', { type: 'endTurn' });
     const back = g3.me('P2').field.find((u) => u && u.cardId === 'u_op_5');
-    ok(back && low3.stunned && foeLow3.stunned, '四皇除外返回入场也触发部署时眩晕双方 ≤Ⅱ 单位');
+    ok(back && !back.stunned && low3.stunned && foeLow3.stunned, '四皇放逐召回入场也触发部署时眩晕双方 ≤Ⅱ 单位，且自身不再眩晕');
   }
 
   console.log('— 通用补充：碎裂回血按印刷等级 —');

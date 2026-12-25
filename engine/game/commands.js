@@ -29,7 +29,8 @@ module.exports = {
       } else if (a.type === 'discardPick' || a.type === 'allyDamagePick' || a.type === 'suppressPick'
         || a.type === 'repairPick' || a.type === 'immediateAttackPick'
         || a.type === 'handToGravePick' || a.type === 'graveUnitPick'
-        || a.type === 'viewHandBottomPick' || a.type === 'addOneOfPick' || a.type === 'slotPick') {
+        || a.type === 'viewHandBottomPick' || a.type === 'addOneOfPick' || a.type === 'slotPick'
+        || a.type === 'exilePick') {
         // 自己回合、对手回合都可以先把这个选择做完
         result = a.type === 'discardPick' ? this.doDiscardPick(pid, a)
           : a.type === 'allyDamagePick' ? this.doAllyDamagePick(pid, a)
@@ -40,6 +41,7 @@ module.exports = {
           : a.type === 'graveUnitPick' ? this.doGraveUnitPick(pid, a)
           : a.type === 'slotPick' ? this.doSlotPick(pid, a)
           : a.type === 'addOneOfPick' ? this.doAddOneOfPick(pid, a)
+          : a.type === 'exilePick' ? this.doExilePick(pid, a)
           : this.doViewHandBottomPick(pid, a);
       } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };

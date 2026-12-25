@@ -100,6 +100,71 @@ module.exports = {
   },
 
 
+  // 放逐候选：双方场上单位与装置（不含来源自身；敌方按隐匿判定；排除 noExile）
+  banishTargets(pid, sourceUid) {
+    const all = [];
+    ['P1', 'P2'].forEach((q) => {
+      this.fieldUnits(q).forEach((u) => {
+        if (!u || u.dead) return;
+        if (u.kw && u.kw.noExile) return;
+        if (sourceUid && String(u.uid) === String(sourceUid)) return;
+        if (u.owner !== pid && !this.targetable(pid, u)) return;
+        all.push(u);
+      });
+    });
+    return all;
+  },
+
+
+  /* 放逐选择：交互模式真人从候选里选；非交互 / 机器人走随机源；有后续指令时用 _pause 挂起续跑 */
+  exileBanishPick(pid, source, ctx, reason) {
+    const sourceUid = source && source.uid ? source.uid : null;
+    const list = this.banishTargets(pid, sourceUid);
+    if (!list.length) { this.log('场上没有可以被放逐的单位。'); return false; }
+    if (this.isHuman(pid) && list.length > 1) {
+      const item = { kind: 'exilePick', sourceUid, reason: reason || '选择要放逐的单位' };
+      if (ctx && ctx.command) { this._pause = item; return true; }
+      this.pushPending(pid, item);
+      return true;
+    }
+    const pick = this.isHuman(pid) ? list[0] : list[this.rng.int(list.length)];
+    this.banishUnit(pick);
+    return true;
+  },
+
+
+  /* 放逐一个场上单位或装置：移出场上、装备归主人弃牌区、进所有者除外区并触发除外类效果；
+   * 记下放逐前当前等级与格挡，登记在「当前回合号 + 1」开始的回合召回 */
+  banishUnit(u) {
+    if (!u || u.dead) return false;
+    const owner = u.owner;
+    const p = this.me(owner);
+    let removed = false;
+    const idx = p.field.findIndex((x) => x && x.uid === u.uid);
+    if (idx >= 0) {
+      p.field[idx] = null;
+      removed = true;
+    }
+    if (!removed) {
+      const di = (p.devices || []).findIndex((d) => d && d.uid === u.uid);
+      if (di < 0) return false;
+      p.devices.splice(di, 1);
+    }
+    const level = u.level;
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e.cid, '装备随主人被放逐', e.block));
+    u.equip = [];
+    u.dead = true;
+    p.exile.push(zoneEntry(u.cardId, u.blockGranted));
+    this.fireCard(owner, u.cardId, 'onExile');
+    this.log(`${u.name} 被放逐，将在第 ${this.turn + 1} 回合开始时召回。`);
+    p.pendingRecall = p.pendingRecall || [];
+    p.pendingRecall.push({ cid: u.cardId, turn: this.turn + 1, level, block: !!u.blockGranted });
+    this.notifyOwnExile(owner, u);
+    this.recalcAll();
+    return true;
+  },
+
+
   // 己方除外一张牌后：森夏抽牌 / 库洛成长 / 十花双倍
   notifyOwnExile(pid, unit) {
     const p = this.me(pid);
@@ -266,6 +331,16 @@ module.exports = {
       if (info.stun) this.addStun(unit, 1, otherOf(pid));
       const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽${info.stun ? '（等级 ≥ Ⅳ，返回时眩晕）' : ''}。`;
       this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log });
+      return;
+    }
+    if (info.type === 'exileRecall') {
+      const card = info.card || {};
+      const def = CARDS[card.cid];
+      if (!def) return;
+      const unit = this.placeUnit(pid, card, card.cid);
+      // 放逐召回保留放逐前当前等级与格挡；返回不眩晕
+      if (info.level != null) unit.level = info.level;
+      this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log: `${p.name} 放逐召回 ${def.name} 到第 ${slot + 1} 槽。` });
     }
   }
 };

@@ -174,6 +174,24 @@ module.exports = {
   },
 
 
+  /* 放逐：选择双方场上单位或装置（不含来源自身；敌方按隐匿判定；排除 noExile） */
+  doExilePick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'exilePick');
+    if (!item) fail('现在没有要选择的放逐目标');
+    const u = this.unitOnField(a.uid);
+    if (!u) fail('需要选择一个场上单位');
+    if (u.kw && u.kw.noExile) fail(`${u.name} 不能被放逐`);
+    if (item.sourceUid && String(u.uid) === String(item.sourceUid)) fail('不能放逐来源自身');
+    if (u.owner !== pid && !this.targetable(pid, u)) fail(`【${u.name}】处于隐匿状态，无法选择`);
+    if (this.banishTargets(pid, item.sourceUid || null).indexOf(u) < 0) fail('选择不合法');
+    p.pending = p.pending.filter((x) => x !== item);
+    this.banishUnit(u);
+    if (item.cmd) return this.resumeCommandFromItem(pid, item);
+    return { ok: true };
+  },
+
+
   /* 见闻色：查看敌方手牌，选择 1 张放回其牌库底（skip 为 true 时放弃此步） */
   doViewHandBottomPick(pid, a) {
     const p = this.me(pid);

@@ -13,6 +13,11 @@ module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
   const foe = this.foe(pid);
   switch (e.op) {
+    // 放逐：由玩家在双方场上单位与装置中选择 1 个放逐，下回合开始时召回并部署
+    case 'exileRecall': {
+      this.exileBanishPick(pid, source, ctx, e.reason);
+      break;
+    }
     // 放逐 1 张敌方场上单位
     case 'exileRandomEnemyUnit': {
       const list = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && !(u.kw && u.kw.noExile)), ctx);

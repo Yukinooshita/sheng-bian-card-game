@@ -16,16 +16,18 @@ module.exports = function run(t) {
     ok(g.me('P1').grave.indexOf('u_mad_1') >= 0, '丘比应进入阵亡区');
   }
 
-  console.log('— 除外并返回（结城友奈） —');
+  console.log('— 放逐并下回合召回（结城友奈） —');
   {
     const g = fresh();
     const y = put(g, 'P1', 'u_yuyu_5', 0); // Ⅴ 60/60
-    const enemy = put(g, 'P2', 'u_yan_1', 1);
+    put(g, 'P2', 'u_yan_1', 1);
     g.fire(y, 'onDeploy', {});
-    ok(g.me('P2').field.filter(Boolean).length === 0, '敌方单位应被除外');
-    ok(g.returns.length === 1, '应有一条返回记录');
-    g.action('P1', { type: 'endTurn' }); // 轮到 P2
-    ok(g.me('P2').field.filter(Boolean).length === 1, '敌方单位应在其回合开始时返回');
+    ok(g.me('P2').field.filter(Boolean).length === 0, '敌方单位应被放逐（移出场上）');
+    ok(g.me('P2').exile.length === 1 && g.me('P2').exile[0] === 'u_yan_1', '被放逐的牌应立即进其所有者除外区');
+    ok((g.me('P2').pendingRecall || []).length === 1, '应登记一条下回合待召回记录');
+    ok((g.returns || []).length === 0, '放逐不再写入旧 returns 队列');
+    g.action('P1', { type: 'endTurn' }); // 轮到 P2：下回合开始召回并部署
+    ok(g.me('P2').field.filter(Boolean).length === 1, '被放逐的单位应在下回合开始时召回并部署');
   }
 
   console.log('— 衍生物“慈” —');
