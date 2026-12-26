@@ -277,11 +277,14 @@ module.exports = function run(t) {
     g3.action('P1', { type: 'endTurn' });
     g3.me('P2').ap = 9;
     g3.me('P2').hand = [{ cid: 'c_gak_1', uses: 0 }];
-    const p2cmd = g3.action('P2', { type: 'command', hand: 0 });
+    const p1Unit = g3.me('P1').field[0];
+    const p2cmd = g3.action('P2', { type: 'command', hand: 0, target: { kind: 'unit', uid: p1Unit.uid } });
     ok(p2cmd.ok, 'P2 应能正常使用指令：' + (p2cmd.error || ''));
-    ok(g3.me('P2').pending.length === 0 && !g3.me('P2').pending.some((x) => x.kind === 'addOneOfPick'),
-      'P2 指令不应被上回合的 chooseOneOf 残留挂起，实际 ' + JSON.stringify(g3.me('P2').pending));
-    ok(g3.me('P2').hand.filter((h) => /^t_gak_ci/.test(h.cid)).length === 1,
+    const p2pend = g3.me('P2').pending;
+    ok(p2pend.length === 1 && p2pend[0].kind === 'addOneOfPick' && p2pend[0].canSkip === true,
+      'P2 指令只应挂起自己那段可跳过的三选一，不混入上回合残留，实际 ' + JSON.stringify(p2pend));
+    ok(g3.action('P2', { type: 'addOneOfPick', cid: 't_gak_ci2' }).ok, 'P2 应能选定 1 张“佐仓慈”');
+    ok(g3.me('P2').pending.length === 0 && g3.me('P2').hand.filter((h) => /^t_gak_ci/.test(h.cid)).length === 1,
       'P2 手牌里只应有指令自身拿到的 1 张“佐仓慈”，不应被残留挂起多给一张');
   }
   {

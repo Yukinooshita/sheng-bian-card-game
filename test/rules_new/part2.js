@@ -77,10 +77,10 @@ module.exports = function run(t) {
     const u2 = put(g, 'P1', 'u_yan_1', 1);
     g.me('P1').ap = 9;
     const a = giveHand(g, 'P1', 'c_gak_1');
-    ok(g.action('P1', { type: 'command', hand: a }).ok, '第 1 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: a, target: { kind: 'unit', uid: u1.uid, side: 'ally' } }).ok, '第 1 张指令应可用');
     const b = giveHand(g, 'P1', 'c_gak_3');
     ok(g.action('P1', { type: 'command', hand: b }).ok, '第 2 张指令应可用');
-    ok(u1.atk === 5 + 60, '第 2 张指令应 +60 攻击，实际 ' + u1.atk);
+    ok(u1.atk === 5 + 15 + 60, '第 2 张指令应 +60 攻击（叠加第 1 张学院生活部的 +15），实际 ' + u1.atk);
     ok(u2.atk === 65, '其它单位也应 +60，实际 ' + u2.atk);
   }
 
@@ -88,41 +88,44 @@ module.exports = function run(t) {
   {
     // 1 张若狭悠里：恰好第 2 张 -1，第 1 张与第 3 张不减
     const g = fresh();
-    put(g, 'P1', 'u_gak_4', 0);
+    const ur = put(g, 'P1', 'u_gak_4', 0);
+    const tgt = { kind: 'unit', uid: ur.uid, side: 'ally' };
     g.me('P1').ap = 9;
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: tgt }).ok, '第 1 张指令应可用');
     ok(g.me('P1').ap === 8, '第 1 张指令不减费（扣 1），实际剩 ' + g.me('P1').ap);
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 2 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: tgt }).ok, '第 2 张指令应可用');
     ok(g.me('P1').ap === 8, '第 2 张指令 -1 后 1 费变 0，实际剩 ' + g.me('P1').ap);
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 3 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: tgt }).ok, '第 3 张指令应可用');
     ok(g.me('P1').ap === 7, '第 3 张指令不再减费（扣 1），实际剩 ' + g.me('P1').ap);
   }
   {
     // 2 张若狭悠里：第 2 张 -2，最低 0
     const g = fresh();
-    put(g, 'P1', 'u_gak_4', 0);
+    const ur = put(g, 'P1', 'u_gak_4', 0);
     put(g, 'P1', 'u_gak_4', 1);
+    const tgt = { kind: 'unit', uid: ur.uid, side: 'ally' };
     g.me('P1').ap = 9;
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: tgt }).ok, '第 1 张指令应可用');
     ok(g.me('P1').ap === 8, '第 1 张指令不减费（扣 1），实际剩 ' + g.me('P1').ap);
     ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_3') }).ok, '第 2 张指令应可用');
     ok(g.me('P1').ap === 7, '2 张若狭悠里让第 2 张 3 费指令 -2（扣 1），实际剩 ' + g.me('P1').ap);
     const g2 = fresh();
-    put(g2, 'P1', 'u_gak_4', 0);
+    const ur2 = put(g2, 'P1', 'u_gak_4', 0);
     put(g2, 'P1', 'u_gak_4', 1);
+    const tgt2 = { kind: 'unit', uid: ur2.uid, side: 'ally' };
     g2.me('P1').ap = 9;
-    g2.action('P1', { type: 'command', hand: giveHand(g2, 'P1', 'c_gak_1') });
+    g2.action('P1', { type: 'command', hand: giveHand(g2, 'P1', 'c_gak_1'), target: tgt2 });
     const ap1 = g2.me('P1').ap;
-    ok(g2.action('P1', { type: 'command', hand: giveHand(g2, 'P1', 'c_gak_1') }).ok, '第 2 张指令应可用');
+    ok(g2.action('P1', { type: 'command', hand: giveHand(g2, 'P1', 'c_gak_1'), target: tgt2 }).ok, '第 2 张指令应可用');
     ok(g2.me('P1').ap === ap1, '2 张若狭悠里时第 2 张 1 费指令减到 0，不扣行动点，实际剩 ' + g2.me('P1').ap);
   }
   {
     // 慈（衍生物指令）同样享受第 2 张指令减费
     const g = fresh();
-    put(g, 'P1', 'u_gak_4', 0);
+    const ur = put(g, 'P1', 'u_gak_4', 0);
     const foeU = put(g, 'P2', 'u_yan_1', 0);
     g.me('P1').ap = 9;
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: { kind: 'unit', uid: ur.uid, side: 'ally' } }).ok, '第 1 张指令应可用');
     const i = giveHand(g, 'P1', 't_gak_ci1');
     const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: foeU.uid } });
     ok(r.ok, '第 2 张指令（慈）应可用：' + (r.error || ''));
@@ -132,24 +135,26 @@ module.exports = function run(t) {
     // 若狭悠里离场后减费失效
     const g = fresh();
     const ur = put(g, 'P1', 'u_gak_4', 0);
+    const other = put(g, 'P1', 'u_yan_1', 1); // 留一个可选目标：若狭悠里离场后仍能打出学院生活部
     g.me('P1').ap = 9;
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: { kind: 'unit', uid: ur.uid, side: 'ally' } }).ok, '第 1 张指令应可用');
     g.killUnit(ur, true);
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 2 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: { kind: 'unit', uid: other.uid, side: 'ally' } }).ok, '第 2 张指令应可用');
     ok(g.me('P1').ap === 7, '若狭悠里离场后第 2 张指令不再减费（扣 1），实际剩 ' + g.me('P1').ap);
   }
   {
     // 快照 / 回放一致：cmdDiscount 计数随快照序列化，恢复后减费口径不变
     const g = fresh();
-    put(g, 'P1', 'u_gak_4', 0);
+    const ur = put(g, 'P1', 'u_gak_4', 0);
+    const tgt = { kind: 'unit', uid: ur.uid, side: 'ally' };
     g.me('P1').ap = 9;
     const snap = g.snapshot();
-    g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') });
+    g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: tgt });
     g.restore(snap);
     ok(g.me('P1').field[0].cmdDiscount === 1, '快照恢复后 cmdDiscount 计数仍为 1，实际 ' + g.me('P1').field[0].cmdDiscount);
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '恢复后第 1 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: tgt }).ok, '恢复后第 1 张指令应可用');
     const apAfter = g.me('P1').ap;
-    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '恢复后第 2 张指令应可用');
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1'), target: tgt }).ok, '恢复后第 2 张指令应可用');
     ok(g.me('P1').ap === apAfter, '快照恢复后第 2 张指令仍按 -1 减费（1 费变 0），实际剩 ' + g.me('P1').ap);
   }
   {

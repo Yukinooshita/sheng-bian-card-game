@@ -418,22 +418,28 @@ const cards = {
     text: '光环：相邻己方单位 +30/+30；己方回合开始时，从 3 种“佐仓慈”中选 1 张加入手牌（可跳过）。'
   },
   c_gak_1: {
-    id: 'c_gak_1', name: '学院生活部', type: 'command', cost: 1,
-    effects: [{ op: 'healPlayer', value: 2 }, { op: 'addToken', cid: 't_gak_ci1', value: 1 }],
-    text: '生命 +2，拿 1 张“佐仓慈”。'
+    id: 'c_gak_1', name: '学院生活部', type: 'command', cost: 1, target: 'unit', deviceTargets: true,
+    effects: [
+      { op: 'buff', atk: 15, hp: 15, target: 'chosen' },
+      {
+        op: 'chooseOneOf', cids: ['t_gak_ci1', 't_gak_ci2', 't_gak_ci3'],
+        skip: true, reason: '学院生活部：选 1 张“佐仓慈”加入手牌（可跳过）'
+      }
+    ],
+    text: '对一个场上单位 +15/+15；从 3 种“佐仓慈”中选 1 张加入手牌（可跳过）。'
   },
   c_gak_2: {
-    id: 'c_gak_2', name: '紧急状况应对手册', type: 'command', cost: 2, target: 'enemyUnit',
+    id: 'c_gak_2', name: '紧急状况应对手册', type: 'command', cost: 2, target: 'unit', deviceTargets: true,
     effects: [{ op: 'bounceAndDiscard', target: 'chosen' }],
-    text: '1 个单位返回其主人手牌，对方弃掉等于它等级的牌。'
+    text: '任意 1 个场上单位（含装置）返回其主人手牌，对方弃掉等于它当前等级的牌。'
   },
   c_gak_3: {
     id: 'c_gak_3', name: '毕业', type: 'command', cost: 3,
     effects: [
-      { op: 'buff', atk: 30, hp: 30, target: 'allAllies' },
-      { op: 'buff', atk: 30, hp: 30, target: 'allAllies', cond: { cmdIndexAtLeast: 2 } }
+      { op: 'buff', atk: 30, hp: 30, target: 'allAlliesWithDevices' },
+      { op: 'buff', atk: 30, hp: 30, target: 'allAlliesWithDevices', cond: { cmdIndexEq: 2 } }
     ],
-    text: '己方全体 +30/+30；若是本回合第 2 张指令，改为 +60/+60。'
+    text: '己方部署槽全部单位与己方装置 +30/+30；若这是本回合恰好第 2 张指令，则改为 +60/+60。'
   },
   // 衍生物（不在卡组里，由“丈枪由纪 / 学院生活部”三选一加入手牌）：同名 3 种，各 1 费、一次性
   t_gak_ci1: {

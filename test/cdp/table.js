@@ -302,9 +302,9 @@ async function run(ctx) {
   const cmdInfo = JSON.parse(await evalJs(`(function(){
     const d=window.__sbDebug;
     d.S.view.me.ap=3;
-    // 固定塞一张无目标的指令牌，专门验「打出」按钮这条路径（起手随机的指令可能要选目标，会选不中）
+    // 固定塞一张无目标的指令牌（贝斯笑话），专门验「打出」按钮这条路径（起手随机的指令可能要选目标，会选不中）
     if(d.S.view.me.hand && d.S.view.me.hand.length){
-      d.S.view.me.hand[0]={cid:'c_gak_1', uses:0};
+      d.S.view.me.hand[0]={cid:'c_boc_2', uses:0};
     }
     d.renderTable();
     const c=document.querySelector('#myHand .card.cmd');

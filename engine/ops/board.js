@@ -59,15 +59,20 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 返回手牌 + 对手弃掉等于它等级的牌
+    // 返回手牌 + 施放者的敌方弃掉等于它返回前当前等级的牌（装置从装置区回手）
     case 'bounceAndDiscard': {
       t.units.forEach((u) => {
         const owner = u.owner;
         const lv = u.level;
         const p = this.me(owner);
         const idx = p.field.findIndex((x) => x && x.uid === u.uid);
-        if (idx < 0) return;
-        p.field[idx] = null;
+        if (idx >= 0) {
+          p.field[idx] = null;
+        } else {
+          const di = (p.devices || []).findIndex((d) => d && d.uid === u.uid);
+          if (di < 0) return;
+          p.devices.splice(di, 1);
+        }
         // 装备随宿主离场：按装备主人进弃牌区并保留格挡标记
         (u.equip || []).forEach((eq) => this.toDiscard(eq.owner || u.owner, eq.cid, '装备随主人离场', eq.block));
         u.equip = [];
@@ -76,7 +81,7 @@ module.exports = function (pid, source, e, ctx, t) {
         u.dead = true;
         this.clearDiscardPenalty(u);
         this.log(`${u.name} 被返回手牌。`);
-        this.discardRandom(owner, lv, '被返回手牌');
+        this.discardRandom(otherOf(pid), lv, '被返回手牌');
         this.recalcAll();
       });
       break;
