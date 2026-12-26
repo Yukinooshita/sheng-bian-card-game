@@ -294,4 +294,157 @@ module.exports = function run(t) {
     ok(y.atk === 0 && y.hpMax === 80, '光环不含自己（0/80），实际 ' + y.atk + '/' + y.hpMax);
     ok(dev.atk === 40 && dev.hpMax === 40, '光环不含装置（40/40），实际 ' + dev.atk + '/' + dev.hpMax);
   }
+
+  console.log('— 学院孤岛：惠飞须泽胡桃 —');
+  {
+    // 卡面：改名惠飞须泽胡桃、耐久 3→2、删除连击只保留迅速
+    const d = DB.cards.u_gak_3;
+    ok(d.name === '惠飞须泽胡桃', '卡名应为惠飞须泽胡桃，实际 ' + d.name);
+    ok(d.atk === 15 && d.hp === 30 && d.dur === 2, '应为 15/30 耐久 2，实际 ' + d.atk + '/' + d.hp + ' 耐久 ' + d.dur);
+    ok(d.kw && d.kw.swift === true && !d.kw.double, '关键词应只有迅速、无连击，实际 ' + JSON.stringify(d.kw));
+    ok(Array.isArray(d.aura) && d.aura.length === 1 && d.aura[0].scope === 'selfPerAdjacent' && d.aura[0].atk === 15,
+      '光环应为自身每有 1 个相邻己方单位 +15 攻，实际 ' + JSON.stringify(d.aura));
+  }
+  {
+    // 迅速：升变当回合可攻击敌方单位 1 次，无连击不能攻击第 2 次
+    const g = fresh();
+    const foe = put(g, 'P2', 'u_yuyu_5', 0); // Ⅴ 50/60
+    const m1 = put(g, 'P1', 'u_yan_1', 0);   // Ⅰ 级升变材料 ×2（配方 Ⅰ×2 → Ⅲ）
+    const m2 = put(g, 'P1', 'u_yan_1', 2);
+    g.me('P1').hand = [{ cid: 'u_gak_3', uses: 0 }];
+    g.me('P1').ap = 9;
+    const r = g.action('P1', { type: 'upgrade', hand: 0, slot: 0, materials: [m1.uid, m2.uid] });
+    ok(r.ok, '惠飞须泽胡桃应能由 Ⅰ×2 升变：' + (r.error || ''));
+    const hk = g.me('P1').field[0];
+    ok(hk && hk.cardId === 'u_gak_3' && hk.sick === true && hk.maxAttacks === 1 && hk.attacksLeft === 1,
+      '入场当回合带 sick，每回合只能攻击 1 次（无连击），实际 ' +
+      (hk ? 'attacksLeft=' + hk.attacksLeft + ' max=' + hk.maxAttacks : '未入场'));
+    const a1 = g.action('P1', { type: 'attack', uid: hk.uid, target: { kind: 'unit', uid: foe.uid } });
+    ok(a1.ok && foe.hp === 45, '入场当回合应能攻击敌方单位 1 次（15 攻，60→45）：' + (a1.error || ('hp=' + foe.hp)));
+    const a2 = g.action('P1', { type: 'attack', uid: hk.uid, target: { kind: 'unit', uid: foe.uid } });
+    ok(!a2.ok, '无连击每回合只能攻击 1 次，第 2 次应被拒绝：' + (a2.error || 'ok'));
+  }
+  {
+    // 迅速：入场当回合不能攻击玩家（敌方场上无单位时仍被迅速规则拦下）
+    const g = fresh();
+    const m1 = put(g, 'P1', 'u_yan_1', 0);
+    const m2 = put(g, 'P1', 'u_yan_1', 1);
+    g.me('P1').hand = [{ cid: 'u_gak_3', uses: 0 }];
+    g.me('P1').ap = 9;
+    ok(g.action('P1', { type: 'upgrade', hand: 0, slot: 0, materials: [m1.uid, m2.uid] }).ok, '惠飞须泽胡桃应能升变入场');
+    const hk = g.me('P1').field[0];
+    const badP = g.action('P1', { type: 'attack', uid: hk.uid, target: { kind: 'player' } });
+    ok(!badP.ok && String(badP.error || '').indexOf('迅速') >= 0, '迅速单位入场当回合不能攻击玩家：' + (badP.error || 'ok'));
+  }
+  {
+    // 相邻加成：1 张 +15 攻、2 张 +30 攻；空槽、装置与敌方单位都不算相邻
+    const g = fresh();
+    const hk = put(g, 'P1', 'u_gak_3', 1); // 15/30
+    ok(hk.atk === 15, '无相邻己方单位时攻击为 15，实际 ' + hk.atk);
+    put(g, 'P1', 'u_yan_1', 0);
+    ok(hk.atk === 30, '相邻 1 张己方单位 +15 攻（15→30），实际 ' + hk.atk);
+    put(g, 'P1', 'u_yan_1', 2);
+    ok(hk.atk === 45, '相邻 2 张己方单位 +30 攻（15→45），实际 ' + hk.atk);
+    const g2 = fresh();
+    const hk2 = put(g2, 'P1', 'u_gak_3', 0);
+    put(g2, 'P1', 'u_yan_1', 2); // 隔一个空槽
+    put(g2, 'P2', 'u_yan_1', 0); // 敌方单位
+    putDevice(g2, 'P1', 'x_gqux_11'); // 己方装置
+    ok(hk2.atk === 15, '空槽、装置与敌方单位都不算相邻，实际 ' + hk2.atk);
+  }
+  {
+    // 耐久 2：回合开始掉耐久，第二次掉到 0 阵亡进弃牌区
+    const g = fresh();
+    const hk = put(g, 'P2', 'u_gak_3', 0);
+    ok(hk.dur === 2, '惠飞须泽胡桃入场耐久应为 2，实际 ' + hk.dur);
+    g.endTurn('P1');
+    ok(hk.dur === 1 && !hk.dead, '第一次回合开始耐久 2→1，实际 ' + hk.dur);
+    g.endTurn('P2'); g.endTurn('P1');
+    ok(hk.dead === true && g.me('P2').field[0] === null && g.me('P2').discard.indexOf('u_gak_3') >= 0,
+      '耐久掉到 0 应阵亡进入弃牌区，实际 dur=' + hk.dur + ' dead=' + hk.dead);
+  }
+
+  console.log('— 学院孤岛：若狭悠里 —');
+  {
+    // 防御光环改为自身按相邻数叠层：相邻 1 张 +15、2 张 +30；相邻单位不加防御；空槽与装置不算相邻
+    const g = fresh();
+    const ur = put(g, 'P1', 'u_gak_4', 1);
+    ok(ur.defBonus === 0, '无相邻己方单位时若狭悠里防御 +0，实际 ' + ur.defBonus);
+    const left = put(g, 'P1', 'u_yan_1', 0);
+    ok(ur.defBonus === 15 && left.defBonus === 0,
+      '相邻 1 张：自身 +15 防御且相邻单位不加防御，实际 ' + ur.defBonus + ' / ' + left.defBonus);
+    put(g, 'P1', 'u_yan_1', 2);
+    ok(ur.defBonus === 30, '相邻 2 张：自身 +30 防御，实际 ' + ur.defBonus);
+    const g2 = fresh();
+    const ur2 = put(g2, 'P1', 'u_gak_4', 0);
+    put(g2, 'P1', 'u_yan_1', 2); // 隔一个空槽
+    putDevice(g2, 'P1', 'x_gqux_11'); // 己方装置
+    ok(ur2.defBonus === 0, '空槽与装置都不算相邻己方单位，实际 ' + ur2.defBonus);
+  }
+  {
+    // 防御减慈伤害：敌方若狭悠里相邻 1 张己方单位 +15 防御，25 点慈伤害只掉 10
+    const g = fresh();
+    const ur = put(g, 'P2', 'u_gak_4', 0);
+    put(g, 'P2', 'u_yan_1', 1); // 相邻己方单位，同时让 P2 侧不止一张（不触发唯一加成）
+    ok(ur.defBonus === 15, '敌方若狭悠里相邻 1 张己方单位应 +15 防御，实际 ' + ur.defBonus);
+    g.me('P1').ap = 9;
+    const r = g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 't_gak_ci1'), target: { kind: 'unit', uid: ur.uid } });
+    ok(r.ok, '慈（伤害型）应能对敌方若狭悠里使用：' + (r.error || ''));
+    ok(ur.dmg === 10 && ur.hp === 40, '防御 15 让 25 点慈伤害只掉 10（50→40），实际 dmg=' + ur.dmg + ' hp=' + ur.hp);
+  }
+
+  console.log('— 学院孤岛：太郎丸与直树美纪 —');
+  {
+    // 太郎丸：双方场上单位与装置总数（含入场后的自己）≥4 抽 1；敌方单位与装置计入总数
+    const g = fresh();
+    put(g, 'P1', 'u_yan_1', 0);      // 己方单位 1
+    put(g, 'P2', 'u_yan_1', 0);      // 敌方单位 1
+    putDevice(g, 'P2', 'x_gqux_11'); // 敌方装置 1 → 入场前总数 3
+    const deck0 = g.me('P1').deck.length;
+    const r = g.action('P1', { type: 'deploy', hand: giveHand(g, 'P1', 'u_gak_1'), slot: 1 });
+    ok(r.ok, '太郎丸应能部署：' + (r.error || ''));
+    ok(g.me('P1').deck.length === deck0 - 1,
+      '敌方单位与装置计入总数：3+1=4 应抽 1 张，实际抽了 ' + (deck0 - g.me('P1').deck.length));
+  }
+  {
+    // 太郎丸：入场后总数只有 3 不抽（己方 1 + 敌方 1 + 自己 1）
+    const g = fresh();
+    put(g, 'P1', 'u_yan_1', 0);
+    put(g, 'P2', 'u_yan_1', 0);
+    const deck0 = g.me('P1').deck.length;
+    const r = g.action('P1', { type: 'deploy', hand: giveHand(g, 'P1', 'u_gak_1'), slot: 1 });
+    ok(r.ok && g.me('P1').deck.length === deck0,
+      '太郎丸入场后总数只有 3，不抽牌，实际抽了 ' + (deck0 - g.me('P1').deck.length));
+  }
+  {
+    // 直树美纪：10/20 耐久 2；光环只 buff 同排左右紧邻的己方单位（不含自己与装置）
+    const d = DB.cards.u_gak_2;
+    ok(d.atk === 10 && d.hp === 20 && d.dur === 2, '直树美纪应为 10/20 耐久 2，实际 ' + d.atk + '/' + d.hp + ' 耐久 ' + d.dur);
+    const g = fresh();
+    const mk = put(g, 'P1', 'u_gak_2', 1);
+    const left = put(g, 'P1', 'u_yan_1', 0);
+    const right = put(g, 'P1', 'u_yan_1', 2);
+    const dev = putDevice(g, 'P1', 'x_gqux_11');
+    ok(left.atk === 20 && left.hpMax === 20 && right.atk === 20 && right.hpMax === 20,
+      '左右紧邻己方单位各 +15/+15（5/5→20/20），实际 ' + left.atk + '/' + left.hpMax + ' 与 ' + right.atk + '/' + right.hpMax);
+    ok(mk.atk === 10 && mk.hpMax === 20, '光环不含自己（10/20），实际 ' + mk.atk + '/' + mk.hpMax);
+    ok(dev.atk === 40 && dev.hpMax === 40, '光环不含装置（40/40），实际 ' + dev.atk + '/' + dev.hpMax);
+    const g2 = fresh();
+    put(g2, 'P1', 'u_gak_2', 0);
+    const far = put(g2, 'P1', 'u_yan_1', 2); // 隔一个空槽
+    const foe = put(g2, 'P2', 'u_yan_1', 0); // 敌方单位
+    ok(far.atk === 5 && far.hpMax === 5, '空槽隔开的己方单位不吃光环（5/5），实际 ' + far.atk + '/' + far.hpMax);
+    ok(foe.atk === 5 && foe.hpMax === 5, '敌方单位不吃光环（5/5），实际 ' + foe.atk + '/' + foe.hpMax);
+  }
+  {
+    // 2 张直树美纪各自生效可叠加：夹在中间的己方单位 +30/+30
+    const g = fresh();
+    const a = put(g, 'P1', 'u_gak_2', 0);
+    const mid = put(g, 'P1', 'u_yan_1', 1);
+    const b = put(g, 'P1', 'u_gak_2', 2);
+    ok(mid.atk === 35 && mid.hpMax === 35,
+      '2 张直树美纪叠加：中间己方单位 +30/+30（5/5→35/35），实际 ' + mid.atk + '/' + mid.hpMax);
+    ok(a.atk === 10 && a.hpMax === 20 && b.atk === 10 && b.hpMax === 20,
+      '两张直树美纪互不相邻，各自保持 10/20，实际 ' + a.atk + '/' + a.hpMax + ' 与 ' + b.atk + '/' + b.hpMax);
+  }
 };

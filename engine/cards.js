@@ -385,25 +385,25 @@ const cards = {
     id: 'u_gak_1', name: '太郎丸', type: 'unit', level: 1,
     atk: 15, hp: 15, dur: 3,
     effects: { onAfterDeploy: [{ op: 'draw', value: 1, cond: { minTotalUnits: 4 } }] },
-    text: '部署后：若场上单位总数 ≥ 4，抽 1 张牌。'
+    text: '部署后：若双方场上单位与装置总数不小于 4，抽 1 张牌。'
   },
   u_gak_2: {
     id: 'u_gak_2', name: '直树美纪', type: 'unit', level: 2,
     atk: 10, hp: 20, dur: 2,
     aura: [{ scope: 'adjacent', atk: 15, hp: 15 }],
-    text: '光环：相邻的己方单位 +15/+15；耐久 2。'
+    text: '光环：相邻的己方单位 +15/+15（不含自己与装置）；耐久 2。'
   },
   u_gak_3: {
-    id: 'u_gak_3', name: '胡桃', type: 'unit', level: 3,
-    atk: 15, hp: 30, dur: 3, kw: { swift: true, double: true },
+    id: 'u_gak_3', name: '惠飞须泽胡桃', type: 'unit', level: 3,
+    atk: 15, hp: 30, dur: 2, kw: { swift: true },
     aura: [{ scope: 'selfPerAdjacent', atk: 15 }],
-    text: '迅速，可攻击 2 次；每有 1 个相邻己方单位 +15 攻击。'
+    text: '迅速；每有 1 个相邻己方单位 +15 攻击；耐久 2。'
   },
   u_gak_4: {
     id: 'u_gak_4', name: '若狭悠里', type: 'unit', level: 4,
     atk: 40, hp: 50, dur: 3,
-    aura: [{ scope: 'adjacent', defense: 15 }, { scope: 'allAlly', cmdDiscount: true }],
-    text: '光环：相邻己方单位防御 +15；己方每回合第 2 张指令少 1 点消耗。'
+    aura: [{ scope: 'selfPerAdjacent', defense: 15 }, { scope: 'allAlly', cmdDiscount: true }],
+    text: '光环：自身每有 1 个相邻己方单位 +15 防御；己方每回合第 2 张指令少 1 点消耗。'
   },
   u_gak_5: {
     id: 'u_gak_5', name: '丈枪由纪', type: 'unit', level: 5,

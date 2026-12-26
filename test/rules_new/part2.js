@@ -459,11 +459,12 @@ module.exports = function run(t) {
   {
     // 光环防御与装备防御同样生效
     const g = fresh();
-    put(g, 'P1', 'u_gak_4', 0);   // 若狭悠里：相邻己方单位防御 +15
-    const mate = put(g, 'P1', 'u_gak_2', 1); // 直树美纪 10/20，与若狭悠里相邻
-    ok(mate.defBonus === 15, '相邻光环应给 +15 防御，实际 ' + mate.defBonus);
-    g.applyEffect('P2', null, { op: 'damage', value: 25, target: 'chosen' }, { chosenUnit: mate, command: true });
-    ok(mate.dmg === 10 && mate.hp === 10, '光环防御 15 让 25 点指令伤害只掉 10，实际 dmg=' + mate.dmg + ' hp=' + mate.hp);
+    const ur = put(g, 'P1', 'u_gak_4', 0);   // 若狭悠里：自身每有 1 张相邻己方单位 +15 防御
+    const mate = put(g, 'P1', 'u_yan_1', 1); // 焰苗 5/5，无光环，与若狭悠里相邻
+    ok(ur.defBonus === 15 && mate.defBonus === 0,
+      '若狭悠里自身相邻 1 张应 +15 防御且相邻单位不加防御，实际 ' + ur.defBonus + ' / ' + mate.defBonus);
+    g.applyEffect('P2', null, { op: 'damage', value: 25, target: 'chosen' }, { chosenUnit: ur, command: true });
+    ok(ur.dmg === 10 && ur.hp === 40, '光环防御 15 让 25 点指令伤害只掉 10（50→40），实际 dmg=' + ur.dmg + ' hp=' + ur.hp);
 
     const g2 = fresh();
     const host = put(g2, 'P2', 'u_yan_1', 0); // 5/5，本身没有防御
