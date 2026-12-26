@@ -67,7 +67,7 @@ module.exports = {
         u.hpMax = u.baseHp + u.hpMod + perm.hp;
         u.defBonus = 0;
         u.dieToDiscard = false;
-        u.cmdDiscount = false;
+        u.cmdDiscount = 0;
         u.impactBonus = 0;
         u.impactVsSuppressed = false;
         u.counterDraw = false;
@@ -121,7 +121,7 @@ module.exports = {
         d.hpMax = d.baseHp + (d.hpMod || 0) + dp.hp;
         d.defBonus = 0;
         d.dieToDiscard = false;
-        d.cmdDiscount = false;
+        d.cmdDiscount = 0;
         d.impactBonus = 0;
         d.impactVsSuppressed = false;
         d.counterDraw = false;
@@ -225,7 +225,7 @@ module.exports = {
             t.hpMax += (a.hp || 0) * times;
             if (a.defense) t.defBonus += a.defense;
             if (a.dieToDiscard) t.dieToDiscard = true;
-            if (a.cmdDiscount) t.cmdDiscount = true;
+            if (a.cmdDiscount) t.cmdDiscount = (Number(t.cmdDiscount) || 0) + 1;
             if (a.impactBonus) t.impactBonus += a.impactBonus;
             if (a.impactVsSuppressed) t.impactVsSuppressed = true;
             if (a.counterDraw) t.counterDraw = true;
@@ -359,5 +359,12 @@ module.exports = {
       default:
         return [];
     }
+  },
+
+
+  // 己方场上/装置 cmdDiscount 光环计数的最大值（若狭悠里：恰好第 2 张指令按张数叠加减费）
+  cmdDiscountCount(pid) {
+    const p = this.me(pid);
+    return p.field.concat(p.devices || []).reduce((n, u) => Math.max(n, u && !u.dead ? (Number(u.cmdDiscount) || 0) : 0), 0);
   }
 };

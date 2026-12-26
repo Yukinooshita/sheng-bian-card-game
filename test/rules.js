@@ -95,8 +95,8 @@ function putHand(g, pid, cid, uses) {
   const def = give(g, 'P2', 'u_sen_3', 0, { sick: false }); // 5/20 防御5
   const r = g.action('P1', { type: 'attack', uid: atk.uid, target: { kind: 'unit', uid: def.uid } });
   ok(r.ok, '攻击应成功：' + r.error);
-  // 10 攻击 - 防御 5 = 5，再加“冲击”额外 5 = 共 10，血量 20→10
-  ok(def.hp === 10, '防御 5 生效，且冲击额外 5 伤害，血量 20→10，实为 ' + def.hp);
+  // 攻击 10 - 防御 5 = 5；冲击额外 5 也被防御 5 抵消，血量 20→15（防御对一切伤害生效）
+  ok(def.hp === 15, '防御 5 对攻击与冲击伤害都生效，血量 20→15，实为 ' + def.hp);
 
   const g2 = fresh();
   const a2 = give(g2, 'P1', 'u_yan_2', 0, { sick: false });

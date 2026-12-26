@@ -51,6 +51,8 @@ module.exports = {
       case 'attackTarget': return { units: ctx.attackTarget && !ctx.attackTarget.dead ? [ctx.attackTarget] : [] };
       case 'allEnemyUnits': return { units: foe.field.filter(Boolean) };
       case 'allAllies': return { units: me.field.filter(Boolean) };
+      // 己方部署槽全部单位 + 己方装置
+      case 'allAlliesWithDevices': return { units: this.fieldUnits(pid) };
       // 刚部署的那台装置（军警 / 白毛）
       case 'deviceDeployed': return { units: ctx.device && !ctx.device.dead ? [ctx.device] : [] };
       case 'allOwnDevices': return { units: me.devices.filter(Boolean) };
@@ -151,6 +153,8 @@ module.exports = {
       return all.every((u) => u === source || u.level < source.level);
     }
     if (c.cmdIndexAtLeast) return (ctx.cmdIndex || 1) >= c.cmdIndexAtLeast;
+    // 恰好第 N 张指令（ctx.cmdIndex 只在本回合指令效果结算时才有）
+    if (c.cmdIndexEq != null) return (ctx.cmdIndex || 1) === c.cmdIndexEq;
     if (c.apAtLeast) return this.me(pid).ap >= c.apAtLeast;
     if (c.notSoleHighest) {
       if (!source || !source.uid) return true;

@@ -30,7 +30,7 @@ module.exports = function (pid, source, e, ctx, t) {
         }
         // 己方装置造成的伤害 +N（柴郡猫）
         if (ctx.source && ctx.source.kw && ctx.source.kw.device) v = Number(v) + this.deviceDamageBonus(pid);
-        this.damageUnit(u, v, { ignoreDefense: true, defer: true, command: !!ctx.command });
+        this.damageUnit(u, v, { defer: true, command: !!ctx.command });
       });
       this.sweepDead();
       break;
@@ -53,7 +53,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const real = chosen && !chosen.dead && !chosen._pseudo;
       const list = real ? this.filterCommandTargets(pid, [chosen], ctx) : [];
       list.forEach((u) => {
-        this.damageUnit(u, e.value == null ? 80 : e.value, { ignoreDefense: true, defer: true, command: !!ctx.command });
+        this.damageUnit(u, e.value == null ? 80 : e.value, { defer: true, command: !!ctx.command });
       });
       this.sweepDead();
       break;

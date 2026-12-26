@@ -181,7 +181,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const idx = p.field.findIndex((x) => x === target);
       const nbs = this.filterCommandTargets(pid, [p.field[idx - 1], p.field[idx + 1]].filter((u) => u && !u.dead), ctx);
       nbs.forEach((u) => {
-        this.damageUnit(u, e.value || 20, { ignoreDefense: true, defer: true, source });
+        this.damageUnit(u, e.value || 20, { defer: true, source });
       });
       this.sweepDead();
       break;

@@ -79,7 +79,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const before = ['P1', 'P2'].reduce((s, q) => s + this.me(q).field.filter(Boolean).length, 0);
       for (let k = 0; k < n; k++) {
         this.filterCommandTargets(pid, me.field.concat(this.foe(pid).field).filter(Boolean), ctx).forEach((u) => {
-          this.damageUnit(u, 30, { ignoreDefense: true, defer: true });
+          this.damageUnit(u, 30, { defer: true });
         });
         this.sweepDead();
       }

@@ -126,14 +126,14 @@ module.exports = function (pid, source, e, ctx, t) {
     // 对除来源外的所有单位造成伤害（本间芽衣）
     case 'damageAllOther': {
       this.filterCommandTargets(pid, me.field.concat(foe.field).filter((u) => u && u !== source), ctx).forEach((u) => {
-        this.damageUnit(u, e.value || 10, { ignoreDefense: true, defer: true, source });
+        this.damageUnit(u, e.value || 10, { defer: true, source });
       });
       this.sweepDead();
       break;
     }
     case 'damageAllUnits': {
       this.filterCommandTargets(pid, me.field.concat(foe.field).filter(Boolean), ctx).forEach((u) => {
-        this.damageUnit(u, e.value || 20, { ignoreDefense: true, defer: true, source });
+        this.damageUnit(u, e.value || 20, { defer: true, source });
       });
       this.sweepDead();
       break;

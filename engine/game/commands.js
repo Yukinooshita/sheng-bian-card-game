@@ -275,9 +275,9 @@ module.exports = {
       if (has) cost = Math.max(0, cost - (Number(def.costMinusIf.minus) || 1));
     }
     if (def.kw && def.kw.immediate) cost = 0;
-    // “每回合第 2 张指令 -1 消耗”（若狭悠里），不叠加
-    const hasDiscount = p.field.some((u) => u && u.cmdDiscount);
-    if (hasDiscount && p.commandsUsedThisTurn >= 1) cost = Math.max(0, cost - 1);
+    // “恰好第 2 张指令 -N 消耗”（若狭悠里）：按己方场上/装置 cmdDiscount 计数最大值叠加
+    const discount = this.cmdDiscountCount(pid);
+    if (discount && p.commandsUsedThisTurn === 1) cost = Math.max(0, cost - discount);
 
     // 先把效果表确认好再扣费：一张没有效果的指令不该扣掉行动点
     const effects = Array.isArray(def.effects) ? def.effects : [];

@@ -84,6 +84,102 @@ module.exports = function run(t) {
     ok(u2.atk === 65, '其它单位也应 +60，实际 ' + u2.atk);
   }
 
+  console.log('— 恰好第 2 张指令减费（若狭悠里） —');
+  {
+    // 1 张若狭悠里：恰好第 2 张 -1，第 1 张与第 3 张不减
+    const g = fresh();
+    put(g, 'P1', 'u_gak_4', 0);
+    g.me('P1').ap = 9;
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    ok(g.me('P1').ap === 8, '第 1 张指令不减费（扣 1），实际剩 ' + g.me('P1').ap);
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 2 张指令应可用');
+    ok(g.me('P1').ap === 8, '第 2 张指令 -1 后 1 费变 0，实际剩 ' + g.me('P1').ap);
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 3 张指令应可用');
+    ok(g.me('P1').ap === 7, '第 3 张指令不再减费（扣 1），实际剩 ' + g.me('P1').ap);
+  }
+  {
+    // 2 张若狭悠里：第 2 张 -2，最低 0
+    const g = fresh();
+    put(g, 'P1', 'u_gak_4', 0);
+    put(g, 'P1', 'u_gak_4', 1);
+    g.me('P1').ap = 9;
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    ok(g.me('P1').ap === 8, '第 1 张指令不减费（扣 1），实际剩 ' + g.me('P1').ap);
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_3') }).ok, '第 2 张指令应可用');
+    ok(g.me('P1').ap === 7, '2 张若狭悠里让第 2 张 3 费指令 -2（扣 1），实际剩 ' + g.me('P1').ap);
+    const g2 = fresh();
+    put(g2, 'P1', 'u_gak_4', 0);
+    put(g2, 'P1', 'u_gak_4', 1);
+    g2.me('P1').ap = 9;
+    g2.action('P1', { type: 'command', hand: giveHand(g2, 'P1', 'c_gak_1') });
+    const ap1 = g2.me('P1').ap;
+    ok(g2.action('P1', { type: 'command', hand: giveHand(g2, 'P1', 'c_gak_1') }).ok, '第 2 张指令应可用');
+    ok(g2.me('P1').ap === ap1, '2 张若狭悠里时第 2 张 1 费指令减到 0，不扣行动点，实际剩 ' + g2.me('P1').ap);
+  }
+  {
+    // 慈（衍生物指令）同样享受第 2 张指令减费
+    const g = fresh();
+    put(g, 'P1', 'u_gak_4', 0);
+    const foeU = put(g, 'P2', 'u_yan_1', 0);
+    g.me('P1').ap = 9;
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    const i = giveHand(g, 'P1', 't_gak_ci');
+    const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: foeU.uid } });
+    ok(r.ok, '第 2 张指令（慈）应可用：' + (r.error || ''));
+    ok(g.me('P1').ap === 8, '慈作为第 2 张指令同样 -1（1 费变 0），实际剩 ' + g.me('P1').ap);
+  }
+  {
+    // 若狭悠里离场后减费失效
+    const g = fresh();
+    const ur = put(g, 'P1', 'u_gak_4', 0);
+    g.me('P1').ap = 9;
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
+    g.killUnit(ur, true);
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 2 张指令应可用');
+    ok(g.me('P1').ap === 7, '若狭悠里离场后第 2 张指令不再减费（扣 1），实际剩 ' + g.me('P1').ap);
+  }
+  {
+    // 快照 / 回放一致：cmdDiscount 计数随快照序列化，恢复后减费口径不变
+    const g = fresh();
+    put(g, 'P1', 'u_gak_4', 0);
+    g.me('P1').ap = 9;
+    const snap = g.snapshot();
+    g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') });
+    g.restore(snap);
+    ok(g.me('P1').field[0].cmdDiscount === 1, '快照恢复后 cmdDiscount 计数仍为 1，实际 ' + g.me('P1').field[0].cmdDiscount);
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '恢复后第 1 张指令应可用');
+    const apAfter = g.me('P1').ap;
+    ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '恢复后第 2 张指令应可用');
+    ok(g.me('P1').ap === apAfter, '快照恢复后第 2 张指令仍按 -1 减费（1 费变 0），实际剩 ' + g.me('P1').ap);
+  }
+  {
+    // cmdIndexEq：仅恰好第 2 张指令满足条件
+    const g = fresh();
+    const u = put(g, 'P1', 'u_yan_1', 0); // 5/5
+    const eff = { op: 'buff', atk: 5, target: 'allAllies', cond: { cmdIndexEq: 2 } };
+    g.applyEffect('P1', u, eff, { cmdIndex: 1 });
+    ok(u.atk === 5, '第 1 张指令不满足 cmdIndexEq: 2，实际 atk=' + u.atk);
+    g.applyEffect('P1', u, eff, { cmdIndex: 2 });
+    ok(u.atk === 10, '恰好第 2 张指令满足 cmdIndexEq: 2，实际 atk=' + u.atk);
+    g.applyEffect('P1', u, eff, { cmdIndex: 3 });
+    ok(u.atk === 10, '第 3 张指令不满足 cmdIndexEq: 2，实际 atk=' + u.atk);
+    g.applyEffect('P1', u, eff, {});
+    ok(u.atk === 10, '非指令结算（无 cmdIndex）不满足 cmdIndexEq: 2，实际 atk=' + u.atk);
+  }
+  {
+    // allAlliesWithDevices：己方部署槽全部单位 + 己方装置
+    const g = fresh();
+    const u = put(g, 'P1', 'u_yan_1', 0); // 5/5
+    const dev = g.makeUnit('x_gqux_11', 'P1');
+    g.me('P1').devices.push(dev);
+    g.recalcAll();
+    const devAtk = dev.atk;
+    const tt = g.resolveTargets('P1', u, 'allAlliesWithDevices', {}, {});
+    ok(tt.units.includes(u) && tt.units.includes(dev), 'allAlliesWithDevices 应含己方部署槽单位与己方装置');
+    g.applyEffect('P1', u, { op: 'buff', atk: 5, target: 'allAlliesWithDevices' }, {});
+    ok(u.atk === 10 && dev.atk === devAtk + 5, 'allAlliesWithDevices 的增益应同时落到单位与装置，实际 单位 ' + u.atk + ' 装置 ' + dev.atk);
+  }
+
   console.log('— 霸王色：无 Ⅳ 级前置，Ⅴ 在场减 1 费 —');
   {
     const g = fresh();
@@ -333,5 +429,60 @@ module.exports = function run(t) {
     ok(g.action('P1', { type: 'inherent', uid: a.uid }).ok, '第 1 张七武海应可发动');
     ok(g.action('P1', { type: 'inherent', uid: b.uid }).ok, '第 2 张七武海也应可发动');
     ok(g.me('P1').ap === 1, '两张各消耗 1 点，实际剩 ' + g.me('P1').ap);
+  }
+
+  console.log('— 防御对一切伤害生效 —');
+  {
+    // 指令伤害：防御 10 的单位受 25 点指令伤害只掉 15
+    const g = fresh();
+    const u = put(g, 'P2', 'u_sen_3', 0); // 5/20，牌面防御 5
+    u.kw.defense = 10;
+    put(g, 'P2', 'u_yan_1', 1); // 多一个单位，避免“慈”的唯一单位加成抬到 50
+    g.recalcAll();
+    g.me('P1').ap = 9;
+    const i = giveHand(g, 'P1', 't_gak_ci');
+    const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: u.uid } });
+    ok(r.ok, '慈应能对敌方单位使用：' + (r.error || ''));
+    ok(u.dmg === 15 && u.hp === 5, '防御 10 让 25 点指令伤害只掉 15（血量 20→5），实际 dmg=' + u.dmg + ' hp=' + u.hp);
+  }
+  {
+    // 伤害不大于防御时掉 0 且不阵亡
+    const g = fresh();
+    const u = put(g, 'P2', 'u_sen_3', 0);
+    u.kw.defense = 10;
+    g.recalcAll();
+    g.applyEffect('P1', null, { op: 'damage', value: 10, target: 'chosen' }, { chosenUnit: u, command: true });
+    g.sweepDead();
+    ok(u.dmg === 0 && u.hp === 20 && !u.dead,
+      '10 点伤害被防御 10 完全抵消且不阵亡，实际 dmg=' + u.dmg + ' hp=' + u.hp + ' dead=' + !!u.dead);
+  }
+  {
+    // 光环防御与装备防御同样生效
+    const g = fresh();
+    put(g, 'P1', 'u_gak_4', 0);   // 若狭悠里：相邻己方单位防御 +15
+    const mate = put(g, 'P1', 'u_gak_2', 1); // 直树美纪 10/20，与若狭悠里相邻
+    ok(mate.defBonus === 15, '相邻光环应给 +15 防御，实际 ' + mate.defBonus);
+    g.applyEffect('P2', null, { op: 'damage', value: 25, target: 'chosen' }, { chosenUnit: mate, command: true });
+    ok(mate.dmg === 10 && mate.hp === 10, '光环防御 15 让 25 点指令伤害只掉 10，实际 dmg=' + mate.dmg + ' hp=' + mate.hp);
+
+    const g2 = fresh();
+    const host = put(g2, 'P2', 'u_yan_1', 0); // 5/5，本身没有防御
+    host.equip = [{ cid: 'u_op_1', atk: 15, hp: 15, perm: true, defense: 10, owner: 'P2' }];
+    g2.recalcAll();
+    ok(host.equipDefBonus === 10, '装备应给 +10 防御，实际 ' + host.equipDefBonus);
+    g2.applyEffect('P1', null, { op: 'damage', value: 25, target: 'chosen' }, { chosenUnit: host, command: true });
+    ok(host.dmg === 15, '装备防御 10 让 25 点指令伤害只掉 15，实际 ' + host.dmg);
+  }
+  {
+    // 反击伤害被防御扣减；攻击伤害仍按防御扣减（回归不变）
+    const g = fresh();
+    const atk = put(g, 'P1', 'u_sen_3', 0); // 5/20，防御 5
+    atk.kw.defense = 10;
+    const def = put(g, 'P2', 'x_kessoku_2', 0); // 小智 15/15，反击 10
+    g.recalcAll();
+    const r = g.action('P1', { type: 'attack', uid: atk.uid, target: { kind: 'unit', uid: def.uid } });
+    ok(r.ok, '攻击应成功：' + (r.error || ''));
+    ok(def.dmg === 5, '攻击 5 点打在无防御的防守方身上应全额掉 5，实际 ' + def.dmg);
+    ok(atk.dmg === 0 && atk.hp === 20, '反击 10 被攻击者的防御 10 完全抵消，实际 dmg=' + atk.dmg + ' hp=' + atk.hp);
   }
 };

@@ -37,7 +37,7 @@ module.exports = {
       if (extra) dmg += extra;
     }
     const def = (unit.kw.defense || 0) + (unit.defBonus || 0) + (unit.equipDefBonus || 0);
-    if (!opts.ignoreDefense && def) dmg = Math.max(0, dmg - def);
+    if (def) dmg = Math.max(0, dmg - def);
     unit.dmg += dmg;
     unit.hp = unit.hpMax - unit.dmg;
     // “受到伤害时”触发：同一次伤害只触发一次，且限制递归层数，避免互伤死循环
@@ -274,7 +274,7 @@ module.exports = {
     // 反击
     if ((def.kw.counter || def.equipCounter) && !def.dead) {
       const cv = (def.kw.counter || 0) + (def.equipCounter || 0);
-      this.damageUnit(atk, cv, { ignoreDefense: true, defer: true });
+      this.damageUnit(atk, cv, { defer: true });
       this.log(`${def.name} 反击 ${atk.name} ${cv}。`);
       // “己方触发反击时抽 1 张”
       if (def.counterDraw) this.draw(def.owner, 1, '反击');
