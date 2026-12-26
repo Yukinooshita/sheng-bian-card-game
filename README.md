@@ -175,7 +175,7 @@ node server.js 8080      # 或 npm start
 ├─ server.js             零依赖 HTTP + WebSocket：房间、座位、观战、重连
 ├─ engine/
 │  ├─ config.js          所有数值（生命/行动点/槽位/抽牌/耐久/升变配方/取整）
-│  ├─ cards.js           43 张卡 + 5 套正式卡组 + 关键词中文名
+│  ├─ cards.js           45 张卡 + 5 套正式卡组 + 关键词中文名
 │  ├─ cards_extra.js     19 套扩展卡组的卡面数据（脚本从卡组文本导入，见文件头注释）
 │  ├─ effects_extra.js   接线合并 + readyDecks / deckParts（70 行）
 │  ├─ wiring/            每个卡组一个接线文件（kessoku / mayfly / … / revuestar，纯数据）
@@ -209,7 +209,7 @@ node server.js 8080      # 或 npm start
 │  ├─ deterministic.js   可复现性 16 条（同种子同指纹 / 回滚不消耗随机数）
 │  ├─ replay.js          记录与回放 24 条（整局重放 / 悔棋前缀 / 篡改检测 / 新 pending 动作）
 
-│  ├─ commands_smoke.js  78 张指令卡逐张使用冒烟（+1 张被动卡）
+│  ├─ commands_smoke.js  80 张指令卡逐张使用冒烟（+1 张被动卡）
 │  ├─ fuzz.js            随机对局模糊测试（INTERACTIVE=1 可测交互模式）
 │  ├─ storm_deck.js      单个卡组内战压力测试
 │  ├─ sim.js             机器人自动对局（24 套轮转）
@@ -333,10 +333,10 @@ node test/arch.js              # 架构守卫：op 都有实现 / 前后端与�
 node test/deterministic.js     # 16 条：同种子同指纹、失败回滚不消耗随机数
 node test/replay.js            # 24 条：整局重放、悔棋前缀、篡改检测、新 pending 动作
 node test/rules.js             # 41 条基础规则
-node test/rules_new.js         # 1313 条新机制
-node test/mechanics.js         # 326 条卡组机制（四批 + 黑岩）
+node test/rules_new.js         # 1351 条新机制
+node test/mechanics.js         # 485 条卡组机制（四批 + 黑岩 + 学院孤岛）
 node test/fixes.js             # 70 条修复断言（含：指令失败不扣行动点）
-node test/commands_smoke.js    # 78 张指令卡逐张使用不报错
+node test/commands_smoke.js    # 80 张指令卡逐张使用不报错
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
 node test/net.js               # 建房→加入→开局→部署→拒绝非法攻击→重连→观战
 node test/solo.js              # 单机：双卡组、甲乙轮流换牌、视角翻面、重开、重连
@@ -350,7 +350,7 @@ Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cd
 
 CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo / local / relay（`.github/workflows/test.yml`）。
 
-当前状态：`138 项架构检查 + 16 + 24 + 41 + 1313 + 326 + 70 条断言通过`、`78 张指令逐张使用无异常`、`24 套卡组 40 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 24 套卡组（全部正式），241 张卡。
+当前状态：`140 项架构检查 + 16 + 24 + 41 + 1351 + 485 + 70 条断言通过`、`80 张指令逐张使用无异常`、`24 套卡组 40 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 24 套卡组（全部正式），243 张卡。
 
 ---
 

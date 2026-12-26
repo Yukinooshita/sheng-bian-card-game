@@ -3,7 +3,7 @@
 > 定位：BRT 的基础概念、游戏规则、术语与通用细则的唯一来源；不记录具体卡牌的效果断言。
 > 同级文档：[BRT效果描述语法.md](BRT效果描述语法.md)（通用措辞解读）· [BRT卡牌效果特判.md](BRT卡牌效果特判.md)（单卡 / 场景特判）。
 > 解读优先级：特判 > 语法 > 本文件。
-> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿、2026-12-19 孤独摇滚确认稿、2026-12-19 黑岩射手确认稿、2026-12-25 结城友奈确认稿与通用裁定；已对照现行规则与引擎校正。
+> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿、2026-12-19 孤独摇滚确认稿、2026-12-19 黑岩射手确认稿、2026-12-25 结城友奈确认稿、2026-12-26 学院孤岛确认稿与通用裁定；已对照现行规则与引擎校正。
 > 说明：文末附录是原型实现说明（非规则），改代码时参考。
 
 ---
@@ -72,7 +72,7 @@
 6. **压制**：每有 1 层压制，攻击额外消耗 1 点行动点；拥有 2 层压制，无法攻击。
 7. **遏制**：每有 1 层遏制，升变额外消耗 1 点行动点；拥有 2 层遏制，无法升变。只有「遏制」，没有「逼制」。「完全遏制」指施加 2 层遏制。「不可压制」只免疫压制，不免疫遏制。
 8. **弃牌**：选 1 张手牌加入弃牌区。只能从手牌弃；默认由手牌所有者自己选择（不随机）；合法手牌只有 1 张时自动弃掉；弃掉的牌进入弃牌区会触发其「进入弃牌区时」效果；没有合法手牌或无法选择时，跳过这段效果。
-9. **防御 n**：用于单位。受到伤害 -n。
+9. **防御 n**：用于单位。受到一切伤害（攻击、反击、指令与效果伤害）-n，最低减到 0。
 10. **反击 n**：用于单位。被攻击时，使攻击单位受到 n 点伤害。
 11. **一次性**：用于指令，使用后除外。
 12. **亡计**：用于单位，仅当处于阵亡区时，可触发相应效果并除外，一般仅在己方回合使用。
@@ -132,7 +132,7 @@
 | 关键词 / 规则 | 现状 | 位置 / 备注 |
 | --- | --- | --- |
 | 装备（第 3 条） | 已实现：带 `kw.equip` 的单位可装备到符合条件的宿主（默认己方场上单位；`equipAnySide` 可含敌方与装置，排除自己；被眩晕时不可装备），不消耗行动点；装备条目记录主人 `owner` 与格挡标记 `block`，离场按主人进弃牌区；仅带 `inheritEquipOnUpgrade` 的材料升变时装备由新单位继承 | `engine/game/deploy.js` 的 `doEquip` / `doUpgrade`；`engine/game/recalc.js` |
-| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久。装置区在场：`fieldUnits()`（部署槽 + 装置）驱动 `cond` 条件、光环重算、唯一判定、`suppressChosen` / `suppressAllHighest`、`directDeployIfSole` 与隐匿 `targetable`；但 `resolveTargets` 的 `allEnemyUnits` / `allAllies` / `allUnits` 仍只取部署槽，指令要选装置需卡面 `deviceTargets: true`（武装色、阴暗地爬行；见闻色选己方装置），其余 `target:'unit'` 的 8 张指令不能选装置 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost`；`engine/game/core.js` 的 `fieldUnits`；`engine/game/effects.js` 的 `resolveTargets`；`engine/game/commands.js` 的 `resolveCommandTarget` |
+| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久。装置区在场：`fieldUnits()`（部署槽 + 装置）驱动 `cond` 条件、光环重算、唯一判定、`suppressChosen` / `suppressAllHighest`、`directDeployIfSole` 与隐匿 `targetable`；但 `resolveTargets` 的 `allEnemyUnits` / `allAllies` / `allUnits` 仍只取部署槽，指令要选装置需卡面 `deviceTargets: true`（武装色、阴暗地爬行、学院生活部、紧急状况应对手册、佐仓慈伤害型 / 增益型；见闻色选己方装置），其余 `target:'unit'` 的 7 张指令不能选装置 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost`；`engine/game/core.js` 的 `fieldUnits`；`engine/game/effects.js` 的 `resolveTargets`；`engine/game/commands.js` 的 `resolveCommandTarget` |
 | 压制 / 遏制 | 状态层均已实现（2 层封顶、每层单独计时）；「完全压制」= 施加 2 层压制，「完全遏制」= 施加 2 层遏制；黑岩射手的黑金锯手 / 忘却 / 暴走已按确认稿施加遏制（`addPressure`），迷途之子、中二病等其它卡组目前仍把遏制近似接成压制（既有差距，另开任务） | `engine/game/status.js` 的 `addSuppress` / `addPressure` |
 | 抽牌封锁（力量 / 由宇） | 已实现：由宇在场时封锁双方回合开始阶段的所有抽牌（规则抽牌 + 该阶段卡牌效果抽牌）；力量在场时封锁敌方回合结束后抽牌（未使用行动点抽牌 + 卡面明确写「回合结束后」的抽牌，「回合结束时」触发的抽牌不封锁） | `engine/game/cards.js` 的 `drawBlocked`；`engine/game/turn.js` 的 `beginTurn` / `endTurn` |
 | 放逐（第 24 条） | 已实现为「除外 + 下回合开始召回并部署」：从双方场上单位与装置里选 1 张（不含来源自身、敌方按隐匿、排除 `noExile`），立即移出场上进入所有者除外区并触发 `onExile`，记下放逐前当前等级与格挡；在「当前回合号 + 1」的回合开始阶段召回（早于除外返回、抽牌与耐久衰减），先回手牌再按通用选位部署（装置直接回装置区，无空槽留手牌），不耗行动点、不看等级配方、走完整入场事务、不再眩晕；指令放逐可选中四皇但跳过放逐 | `engine/game/units.js` 的 `banishTargets` / `banishUnit`；`engine/game/banish.js` 的 `banishByCommand`；`engine/game/turn.js` 的 `_advanceRecalls`；`engine/game/picks.js` 的 `doExilePick`；`engine/ops/exile.js` 的 `exileRecall` / `banishThenAttack` / `banishPickCommand` |
@@ -145,10 +145,11 @@
 | 等级 / 攻血阈值与 995 上限 | 已实现：「X级及以上」「等级不小于X」「等级不大于X」「等级更高」「Ⅴ在场」及「攻击力/血量不小于X」按当前等级 / 当前面板；「同等级」「其等级」按印刷基础等级；没有明确上限的数值最高 995；加成未写「永久」默认持续到离场 | `engine/game/recalc.js` 的 `permBonus` / `recalcAll`；`engine/game/effects.js` 的 `checkCond`；`engine/shared.js` 的 `capNum`；`engine/ops/summon.js` 的 `durPlus` |
 | 不受敌方指令影响 | 已实现：仅在场时生效；敌方指令仍可选中该单位并正常施放、扣费、结算，只是跳过它（含非伤害效果）；己方指令与敌方单位 / 非指令效果照常影响 | `engine/game/effects.js` 的 `isCommandImmune` / `filterCommandTargets`；`engine/game/commands.js`；`engine/ops/*` |
 | 格挡 | 已实现：任意来源的一次伤害事件（结算为 0 也消耗）立即被抵消并消耗；不可叠加；玩家生命损失不受影响；跟牌跨区域保留，离场后恢复；光环条件提供（蓝毛）与指令授予（见闻色）共用 `unitHasBlock` | `engine/game/core.js` 的 `unitHasBlock`；`engine/game/combat.js` 的 `damageUnit`；`engine/game/recalc.js`；`engine/ops/onepiece.js` |
+| 防御 n（第 9 条） | 已实现：单位受到的一切伤害（攻击、反击、指令与效果伤害）都先减 `kw.defense` + 光环 `defBonus` + 装备 `equipDefBonus`，最低减到 0；玩家生命损失不受影响 | `engine/game/combat.js` 的 `damageUnit`；`engine/game/recalc.js` 的 `recalcAll` |
 
 ### C. 扩展卡组（原稿第 2、3、4、5、6、8 页）
 
-这六页是六套完整的 24 单位 + 3 指令卡组，已全部录入 `engine/cards.js`，大厅里可以直接选。其中「魔法少女小圆」已按 2026-12-18 确认稿重做，「海贼王」「孤独摇滚」已按 2026-12-19 确认稿重做，「黑岩射手」已按 2026-12-19 确认稿校正，「结城友奈」已按 2026-12-25 确认稿重做，具体解读见 [BRT卡牌效果特判.md](BRT卡牌效果特判.md)。
+这六页是六套完整的 24 单位 + 3 指令卡组，已全部录入 `engine/cards.js`，大厅里可以直接选。其中「魔法少女小圆」已按 2026-12-18 确认稿重做，「海贼王」「孤独摇滚」已按 2026-12-19 确认稿重做，「黑岩射手」已按 2026-12-19 确认稿校正，「结城友奈」已按 2026-12-25 确认稿重做，「学院孤岛」已按 2026-12-26 确认稿重做，具体解读见 [BRT卡牌效果特判.md](BRT卡牌效果特判.md)。
 
 | 页码 | 卡组 | 关键机制 |
 | --- | --- | --- |
@@ -157,7 +158,7 @@
 | 第 4 页 | 孤独摇滚 | 唯一单位加成（装置计入、忽略其它隐匿）、选择压制（双方含装置）、闪击后自晕、0 消耗指令、完全压制与视为唯一、下回合额外行动点 |
 | 第 5 页 | 黑岩射手 | 弃牌联动（弃掉时仅认手牌弃牌）、遏制 / 完全遏制、击杀触发、手牌成长、抽牌封锁、Ⅵ 级升变 |
 | 第 6 页 | 结城友奈 | 等级光环授予「不可压制」、唯一最高等级抽 4 选 1 进墓地、可攻击 2 次 + 下回合欠 1 点行动点、东乡消灭 ≤Ⅱ 与永久减益账本、放逐后 ≥Ⅳ 立即攻击、满开等级 +2 与弃牌减益标记、毁坏失血弃牌 80/4、勇者部落败条件与 AP 债、放逐召回 |
-| 第 8 页 | 学院孤岛 | 相邻光环、按相邻数量叠加、每回合第 2 张指令减费、衍生物「慈」 |
+| 第 8 页 | 学院孤岛 | 相邻光环与自身按相邻数量叠层、恰好第 2 张指令减费（按在场张数叠加）、3 种一次性衍生物「佐仓慈」（三选一、可跳过）、任意目标返回与弃牌 |
 
 #### 原稿字迹取舍与当前处理
 
@@ -166,7 +167,13 @@
 | 佐仓杏子（小圆 Ⅱ） | 旧版：升变时「弃 1 张 Ⅲ 级及以上单位」，曾按随机弃手牌实现 | 已按 2026-12-18 重做：升变时弃 1 张手牌中等级 ≥Ⅱ 的单位牌（由手牌所有者选择） |
 | 巴麻美（小圆 Ⅲ） | 旧版：第二次攻击额外加伤害 | 已重做：可攻击 2 次；任何效果使其立即攻击时额外多进行 1 次 |
 | 奇迹与魔法（小圆） | 旧版：从墓地选牌再选等级的简化实现 | 已重做：选 1 张手牌入墓地 → 从己方墓地选 1 张单位回手 → 同印刷等级己方全区域永久 +10/+10 |
-| 慈（学院孤岛衍生物） | 原稿三种模式并列 | 仅实现「造成 25（唯一单位 50）伤害并抽 1」；其余模式未做 |
+| 佐仓慈（学院孤岛衍生物） | 旧版仅实现「造成 25（唯一单位 50）伤害并抽 1」一种、非一次性；原稿三种并列 | 已按 2026-12-26 重做：三种同名「佐仓慈」（伤害 / 增益 / 回复），各 1 费、一次性（用后除外），由丈枪由纪 / 学院生活部三选一加入手牌（可跳过） |
+| 学院生活部（学院孤岛） | 旧卡面「生命 +2，选 1 张佐仓慈加入手牌」 | 已按 2026-12-26 重做：1 费，任意场上 1 张单位（双方含装置，手动选、可跳过）+15/+15，再选 1 张佐仓慈加入手牌（可跳过） |
+| 惠飞须泽胡桃（学院孤岛 Ⅲ） | 旧版 15/30 耐久 3、迅速 + 可攻击 2 次 | 已按 2026-12-26 重做：耐久 2，仅迅速（删除连击），每有 1 张相邻己方单位 +15 攻击 |
+| 若狭悠里（学院孤岛 Ⅳ） | 旧版给相邻己方单位 +15 防御；第 2 张及以后指令 -1 且不叠加 | 已按 2026-12-26 重做：自身每有 1 张相邻己方单位 +15 防御；恰好第 2 张指令 -1 消耗，按在场若狭悠里张数叠加（含佐仓慈，最低 0） |
+| 丈枪由纪（学院孤岛 Ⅴ） | 旧卡面「战吼：选 1 张佐仓慈加入手牌」（引擎按部署时 + 回合开始时） | 已按 2026-12-26 重做：仅回合开始时三选一加入佐仓慈（可跳过） |
+| 紧急状况应对手册（学院孤岛） | 旧版只能选敌方单位，由被返回单位的主人弃牌 | 已按 2026-12-26 重做：任意场上 1 张单位（双方含装置），由施放者的敌方弃掉等于其（返回前）当前等级张 |
+| 毕业（学院孤岛） | 旧版己方部署槽不含装置、第 2 张及以后都 +60/+60 | 已按 2026-12-26 重做：己方全体含装置；恰好第 2 张指令改为总共 +60/+60 |
 | 新人（海贼 Ⅰ） | 旧版仅能装备给己方 Ⅱ 级及以上单位 | 已按 2026-12-19 重做：在场时可将自身装备给场上任意当前等级 ≥Ⅱ 的单位（含敌方与装置，排除自己），可叠加；被眩晕时不可装备 |
 | 超新星（海贼 Ⅱ） | 旧版缺「1 点行动点升变为 Ⅳ」，且引擎对所有升变都继承装备 | 已重做：详情页「升变为 Ⅳ」按钮（1 行动点 + 遏制层数）为唯一入口，可选任意手牌 Ⅳ 级单位；仅带「升变时，继承装备」描述的单位（现仅超新星）作为材料时装备由新单位继承 |
 | 王下七武海（海贼 Ⅲ） | 原稿固有描述较简略 | 主动「固有」：每张每回合手动 1 次，消耗 1 点行动点，自身耐久 +1（可超 3，最高 995）、抽 1 张牌；眩晕时不可发动 |
@@ -181,7 +188,7 @@
 
 | 机制 | 写法 / 说明 |
 | --- | --- |
-| 光环（静态增益） | 卡上加 `aura: [{ scope, atk, hp, defense, ... }]`；`scope` 支持 `adjacent`（相邻）、`allyAtLeast`（≥N 级友军）、`allyLevelDiff`（等级不同的友军）、`selfIfSole`（唯一单位）、`selfPerAdjacent`（每个相邻叠一次）、`allAlly`（全体）、`allAllyWithDevices`（己方场上全体含装置，可配 `perQualifying` 按符合条件的其它单位数叠层）、`ownFieldBaseLevelAtLeast`（己方场上当前等级 ≥N，可含自己） |
+| 光环（静态增益） | 卡上加 `aura: [{ scope, atk, hp, defense, ... }]`；`scope` 支持 `adjacent`（相邻）、`allyAtLeast`（≥N 级友军）、`allyLevelDiff`（等级不同的友军）、`selfIfSole`（唯一单位）、`selfPerAdjacent`（每个相邻叠一次）、`allAlly`（全体）、`allAllyWithDevices`（己方场上全体含装置，可配 `perQualifying` 按符合条件的其它单位数叠层）、`ownFieldBaseLevelAtLeast`（己方场上当前等级 ≥N，可含自己）；光环项 `cmdDiscount: true` 给己方全体单位与装置各记 1 层减费标记，`cmdDiscountCount` 取其中的最大值作为「恰好第 2 张指令」的减费点数（若狭悠里，按在场张数叠加，最低 0，对衍生物指令同样生效） |
 | 装备（单位） | `kw: { equip: true, equipMinLevel: 2 }`；`engine/game/deploy.js` 的 `doEquip`（不消耗行动点，不占部署槽；目标按卡面；`equipAnySide` 可含敌方与装置；离场装备回主人弃牌区；仅 `inheritEquipOnUpgrade` 单位升变时继承） |
 | 装置装备 | `kw.attach`；`engine/game/deploy.js` 的 `doAttach`，消耗 `config.equipCost`（默认 1）点行动点 |
 | 可攻击 2 次 | `kw: { double: true }`，每回合 `attacksLeft` 从 2 开始 |
@@ -193,7 +200,8 @@
 | 孤独摇滚专用 op | `suppressChosen`（双方单位与装置、血量追问、可跳过可重复）、`suppressAllHighest`（双方整体最高等级各 2 层）、`freeLevel2`（施放方 Ⅱ 级部署与攻击免费）、`nextTurnAp`（下回合额外行动点，可叠加）、`soleAll`（全场视为唯一直到下回合结束）；关键词开关 `directDeployIfSole`；卡面顶层字段 `flashSelfStun`（部署当回合的普通攻击结算后眩晕自身，不是 `kw`） | `engine/ops/summon.js`、`engine/game/cards.js` 的 `needSuppressPick` / `suppressTargets`、`engine/game/deploy.js`、`engine/game/core.js` 的 `isSoleOnField`、`engine/game/combat.js` 的 `doAttack` |
 | 进阵亡区 / 进弃牌区触发 | `effects.onGrave` / `effects.onDiscard`，由进入对应区域的流程自动触发 |
 | 放逐与召回 | `banishUnit`（`engine/game/units.js`）把场上单位或装置移出、装备归主人弃牌区、进所有者除外区并触发 `onExile`，记下放逐前当前等级与格挡并压入所有者 `pendingRecall`；`engine/game/turn.js` 的 `_advanceRecalls` 在「当前回合号 + 1」的回合开始召回（先回手牌再按通用选位部署，无空槽留手牌）；对应 op：`exileRecall`（通用放逐选择）、`banishThenAttack`（结城友奈）、`banishPickCommand` + `braveRitualDraw`（勇者部） |
-| 衍生物 | `{ op: 'addToken', cid: 't_gak_ci' }`，直接进手牌，不进牌库 |
+| 衍生物 | `{ op: 'addToken', cid: 't_gak_ci1' }` 直接进手牌、不进牌库；`{ op: 'chooseOneOf', cids: [...], skip: true }` 由玩家从候选里选 1 张加入手牌（真人挂 `addOneOfPick`，带 `canSkip` 可跳过；非交互随机拿 1 张）。学院孤岛 3 种一次性「佐仓慈」`t_gak_ci1`（伤害）/ `t_gak_ci2`（增益）/ `t_gak_ci3`（回复）由丈枪由纪、学院生活部用 `chooseOneOf` 三选一加入手牌 |
+| 学院孤岛专用 op 与条件 | `chooseOneOf`（三选一加入手牌、可跳过）、`bounceAndDiscard`（返回手牌并令施放者的敌方弃等于目标返回前当前等级张）、`damage` 的 `soleValue`（唯一单位改用另一数值）；目标 `allAlliesWithDevices`（己方部署槽全部单位 + 己方装置，毕业）；条件 `cmdIndexEq`（恰好第 N 张指令，`ctx.cmdIndex` 只在指令效果结算时才有） | `engine/ops/misc.js`、`engine/ops/board.js`、`engine/ops/basic.js`、`engine/game/effects.js` 的 `resolveTargets` / `checkCond` |
 | 清场抽牌 | `{ op: 'clearFieldDraw' }`（魔女之夜），双方各抽全场被清掉的单位总数 |
 | 立即攻击与永久加成（小圆） | `repairChoice`、`discardFiltered`、`permBuff`、`immediateAttack`、`markNoUpgrade`、`markDoomed`、`healPlayerByLevel`、`miracleMagic`；见 `engine/ops/madoka.js`、`engine/game/picks.js` |
 
