@@ -57,7 +57,7 @@
       handToGravePick: '选择要放入墓地的手牌',
       graveUnitPick: '从墓地选择单位',
       viewHandBottomPick: '查看敌方手牌',
-      addOneOfPick: '选择要加入手牌的卡', exilePick: '选择要放逐的单位',
+      exilePick: '选择要放逐的单位',
       slotPick: '选择部署位置', ritualAllyPick: '选择要立即攻击的己方单位'
     };
     $('pickTitle').textContent = item.kind === 'suppress' && item.status === 'pressure'
@@ -70,9 +70,7 @@
           ? (item.status === 'pressure'
             ? '规则：只能选敌方场上单位与装置；不可压制不挡遏制；不能跳过'
             : '规则：可选双方场上任意单位（含装置）；不可压制与按隐匿规则不可选的目标不能选；也可以跳过本次压制')
-          : item.kind === 'addOneOfPick'
-            ? '规则：从下面的卡中选 1 张加入手牌，不能跳过'
-            : item.kind === 'slotPick'
+          : item.kind === 'slotPick'
               ? '规则：选一个空的部署槽让入场的单位落位（不占槽的单位不会让你选）'
               : item.kind === 'exilePick' ? '规则：可选双方场上任意单位与装置（不含来源自身）；隐匿与不可被放逐的目标不能选，不能跳过'
             : item.kind === 'repairPick'
@@ -246,23 +244,6 @@
       slots.forEach((slot) => body.appendChild(E('button', 'pick-pill targetable', '第 ' + (slot + 1) + ' 槽')));
       Array.from(body.children).forEach((pill, k) => {
         pill.onclick = (ev) => { ev.stopPropagation(); sendSlotPick(slots[k]); };
-      });
-      return;
-    }
-    // 暴走：从候选里选 1 张加入手牌（不可跳过）
-    if (item.kind === 'addOneOfPick') {
-      $('pickTip').textContent = (item.reason || '选择 1 张加入手牌') + '（不可跳过）';
-      (item.cids || []).forEach((cid) => {
-        const cd = def(cid);
-        const pill = E('button', 'pick-pill targetable');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
-        pill.appendChild(E('span', 'pp-name', cd.name));
-        pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'addOneOfPick', cid } });
-        };
-        body.appendChild(pill);
       });
       return;
     }

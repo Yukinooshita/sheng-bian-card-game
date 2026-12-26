@@ -164,7 +164,7 @@
           : pend.kind === 'slotPick'
             ? ('效果让一个单位入场（' + (pend.reason || '效果') + '）：点下方按钮或空部署槽选择位置。')
             : pend.kind === 'addOneOfPick'
-            ? ('选择 1 张加入手牌（' + (pend.reason || '效果') + '）：点下方按钮选择，不能跳过。')
+            ? ('选择 1 张加入手牌（' + (pend.reason || '效果') + '）：点下方按钮选择' + (pend.canSkip ? '，或点“跳过加入手牌”不加入。' : '，不能跳过。'))
             : pend.kind === 'exilePick'
               ? ('选择要放逐的单位（' + (pend.reason || '效果') + '）：点下方按钮选择双方场上单位或装置，不能跳过。')
             : pend.kind === 'repairPick'
@@ -277,8 +277,45 @@
 
 
   /* 额外待选面板（由 panels.js 的 renderPick 在通用分支前调用，命中返回 true）：
-   * 犬吠埼风：从抽到的牌里选 1 张放入墓地；东乡美森：选 1 个当前等级不大于Ⅱ的场上单位或装置消灭 */
+   * 犬吠埼风：从抽到的牌里选 1 张放入墓地；东乡美森：选 1 个当前等级不大于Ⅱ的场上单位或装置消灭；
+   * 暴走 / 学院孤岛三选一：从候选里选 1 张加入手牌（带 canSkip 的待选可以跳过） */
   function renderExtraPick(item, body) {
+    if (item.kind === 'addOneOfPick') {
+      $('pickTitle').textContent = '选择要加入手牌的卡';
+      $('pickRule').textContent = '规则：从下面的卡中选 1 张加入手牌' + (item.canSkip ? '，也可以跳过' : '，不能跳过');
+      $('pickTip').textContent = (item.reason || '选择 1 张加入手牌') + (item.canSkip ? '（可跳过）' : '（不可跳过）');
+      (item.cids || []).forEach((cid) => {
+        const cd = def(cid);
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
+        pill.appendChild(E('span', 'pp-name', cd.name));
+        // 指令候选显示费用与效果文本，不显示 0/0 攻血
+        if (cd.type === 'command') {
+          pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
+          const txt = E('span', 'pp-text', cd.text || '');
+          txt.style.fontSize = '11px';
+          txt.style.color = 'var(--muted)';
+          pill.appendChild(txt);
+        } else {
+          pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
+        }
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'addOneOfPick', cid } });
+        };
+        body.appendChild(pill);
+      });
+      if (item.canSkip) {
+        const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过加入手牌');
+        skipBtn.title = '不加入任何牌，继续结算这张指令';
+        skipBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'addOneOfPick', skip: true } });
+        };
+        body.appendChild(skipBtn);
+      }
+      return true;
+    }
     if (item.kind === 'ritualAllyPick') {
       $('pickTitle').textContent = '选择要立即攻击的己方单位';
       $('pickRule').textContent = '规则：只能选己方场上 1 张非装置单位；它会立即攻击 1 次、本回合无法升变、回合结束阵亡；不能跳过';

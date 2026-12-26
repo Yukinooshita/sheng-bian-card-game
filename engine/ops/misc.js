@@ -68,12 +68,16 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${p.name} 将 ${CARDS[cid] ? CARDS[cid].name : cid} 加入手牌。`);
       break;
     }
-    // 从几张候选里由玩家二选一加入手牌（暴走：狂岩射手 或 由宇）；非交互走随机源
+    // 从几张候选里由玩家选 1 张加入手牌（暴走：狂岩射手 或 由宇）；非交互走随机源
+    // skip: true 表示这次选择可跳过（学院孤岛三选一），挂起时带 canSkip；非交互照旧随机拿 1 张
     case 'chooseOneOf': {
       const cids = (e.cids || []).slice();
       if (!cids.length) { this.log('没有可加入手牌的卡。'); break; }
-      if (this.isHuman(pid) && cids.length > 1) {
-        this._pause = { kind: 'addOneOfPick', cids, reason: e.reason || '选择 1 张加入手牌' };
+      if (this.isHuman(pid) && (cids.length > 1 || e.skip === true)) {
+        this._pause = {
+          kind: 'addOneOfPick', cids, canSkip: e.skip === true,
+          reason: e.reason || '选择 1 张加入手牌'
+        };
         break;
       }
       const cid = cids[this.rng.int(cids.length)];

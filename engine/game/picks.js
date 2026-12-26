@@ -49,11 +49,18 @@ module.exports = {
   },
 
 
-  /* 暴走：从「狂岩射手 / 由宇」二选一加入手牌，然后继续收尾指令 */
+  /* 暴走：从「狂岩射手 / 由宇」二选一加入手牌，然后继续收尾指令；
+   * 学院孤岛三选一带 canSkip：skip 时不加牌，同样继续收尾指令 */
   doAddOneOfPick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'addOneOfPick');
     if (!item) fail('现在没有要选择加入手牌的卡');
+    if (a.skip === true) {
+      if (!item.canSkip) fail('这个效果不能跳过');
+      p.pending = p.pending.filter((x) => x !== item);
+      this.log(`${p.name} 跳过了加入手牌的选择。`);
+      return this.resumeCommandFromItem(pid, item);
+    }
     const cid = String(a.cid || '');
     if (!Array.isArray(item.cids) || item.cids.indexOf(cid) < 0) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
