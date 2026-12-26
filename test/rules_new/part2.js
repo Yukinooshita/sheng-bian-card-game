@@ -30,13 +30,13 @@ module.exports = function run(t) {
     ok(g.me('P2').field.filter(Boolean).length === 1, '被放逐的单位应在下回合开始时召回并部署');
   }
 
-  console.log('— 衍生物“慈” —');
+  console.log('— 丈枪由纪：部署时不拿“佐仓慈” —');
   {
     const g = fresh();
     const y = put(g, 'P1', 'u_gak_5', 0); // 丈枪由纪
     g.fire(y, 'onDeploy', {});
-    const has = g.me('P1').hand.some((c) => c.cid === 't_gak_ci');
-    ok(has, '部署由纪应拿到 1 张“慈”');
+    const has = g.me('P1').hand.some((c) => /^t_gak_ci/.test(c.cid));
+    ok(!has, '部署由纪不应拿“佐仓慈”（改由己方回合开始三选一加入手牌）');
   }
 
   console.log('— 魔女之夜 —');
@@ -123,7 +123,7 @@ module.exports = function run(t) {
     const foeU = put(g, 'P2', 'u_yan_1', 0);
     g.me('P1').ap = 9;
     ok(g.action('P1', { type: 'command', hand: giveHand(g, 'P1', 'c_gak_1') }).ok, '第 1 张指令应可用');
-    const i = giveHand(g, 'P1', 't_gak_ci');
+    const i = giveHand(g, 'P1', 't_gak_ci1');
     const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: foeU.uid } });
     ok(r.ok, '第 2 张指令（慈）应可用：' + (r.error || ''));
     ok(g.me('P1').ap === 8, '慈作为第 2 张指令同样 -1（1 费变 0），实际剩 ' + g.me('P1').ap);
@@ -440,7 +440,7 @@ module.exports = function run(t) {
     put(g, 'P2', 'u_yan_1', 1); // 多一个单位，避免“慈”的唯一单位加成抬到 50
     g.recalcAll();
     g.me('P1').ap = 9;
-    const i = giveHand(g, 'P1', 't_gak_ci');
+    const i = giveHand(g, 'P1', 't_gak_ci1');
     const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: u.uid } });
     ok(r.ok, '慈应能对敌方单位使用：' + (r.error || ''));
     ok(u.dmg === 15 && u.hp === 5, '防御 10 让 25 点指令伤害只掉 15（血量 20→5），实际 dmg=' + u.dmg + ' hp=' + u.hp);

@@ -74,10 +74,13 @@ module.exports = function (pid, source, e, ctx, t) {
       const cids = (e.cids || []).slice();
       if (!cids.length) { this.log('没有可加入手牌的卡。'); break; }
       if (this.isHuman(pid) && (cids.length > 1 || e.skip === true)) {
-        this._pause = {
+        const item = {
           kind: 'addOneOfPick', cids, canSkip: e.skip === true,
           reason: e.reason || '选择 1 张加入手牌'
         };
+        // 指令链路里挂起由 doCommand 转成 pending；非指令（如回合开始触发）直接进待选
+        if (ctx && ctx.command) { this._pause = item; break; }
+        this.pushPending(pid, item);
         break;
       }
       const cid = cids[this.rng.int(cids.length)];

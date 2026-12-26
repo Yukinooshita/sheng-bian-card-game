@@ -410,15 +410,17 @@ const cards = {
     atk: 0, hp: 80, dur: 3,
     aura: [{ scope: 'adjacent', atk: 30, hp: 30 }],
     effects: {
-      onDeploy: [{ op: 'addToken', cid: 't_gak_ci', value: 1 }],
-      onTurnStart: [{ op: 'addToken', cid: 't_gak_ci', value: 1 }]
+      onTurnStart: [{
+        op: 'chooseOneOf', cids: ['t_gak_ci1', 't_gak_ci2', 't_gak_ci3'],
+        skip: true, reason: '丈枪由纪：选 1 张“佐仓慈”加入手牌（可跳过）'
+      }]
     },
-    text: '光环：相邻己方单位 +30/+30；部署时与回合开始时，各拿 1 张“慈”。'
+    text: '光环：相邻己方单位 +30/+30；己方回合开始时，从 3 种“佐仓慈”中选 1 张加入手牌（可跳过）。'
   },
   c_gak_1: {
     id: 'c_gak_1', name: '学院生活部', type: 'command', cost: 1,
-    effects: [{ op: 'healPlayer', value: 2 }, { op: 'addToken', cid: 't_gak_ci', value: 1 }],
-    text: '生命 +2，拿 1 张“慈”。'
+    effects: [{ op: 'healPlayer', value: 2 }, { op: 'addToken', cid: 't_gak_ci1', value: 1 }],
+    text: '生命 +2，拿 1 张“佐仓慈”。'
   },
   c_gak_2: {
     id: 'c_gak_2', name: '紧急状况应对手册', type: 'command', cost: 2, target: 'enemyUnit',
@@ -433,14 +435,32 @@ const cards = {
     ],
     text: '己方全体 +30/+30；若是本回合第 2 张指令，改为 +60/+60。'
   },
-  // 衍生物（不在卡组里，由“丈枪由纪 / 学院生活部”生成）
-  t_gak_ci: {
-    id: 't_gak_ci', name: '慈', type: 'command', cost: 1, target: 'enemyUnit', token: true,
+  // 衍生物（不在卡组里，由“丈枪由纪 / 学院生活部”三选一加入手牌）：同名 3 种，各 1 费、一次性
+  t_gak_ci1: {
+    id: 't_gak_ci1', name: '佐仓慈', type: 'command', cost: 1, target: 'unit', deviceTargets: true,
+    token: true, once: true,
+    effects: [{ op: 'damage', value: 25, soleValue: 50, target: 'chosen' }],
+    text: '对一个单位造成 25 伤害；若其所有者一侧场上只有它一个单位则改为 50 伤害。'
+  },
+  t_gak_ci2: {
+    id: 't_gak_ci2', name: '佐仓慈', type: 'command', cost: 1, target: 'unit', deviceTargets: true,
+    token: true, once: true,
     effects: [
-      { op: 'damage', value: 25, soleValue: 50, target: 'chosen' },
-      { op: 'draw', value: 1 }
+      { op: 'buff', atk: 15, hp: 15, target: 'chosen' },
+      { op: 'buff', atk: 15, hp: 15, target: 'chosen', cond: { minTotalUnits: 4 } }
     ],
-    text: '对一个单位造成 25 伤害（若它是唯一单位则 50），抽 1 张牌。'
+    text: '对一个单位 +15/+15；若双方场上单位与装置总数不小于 4 则改为 +30/+30。'
+  },
+  t_gak_ci3: {
+    id: 't_gak_ci3', name: '佐仓慈', type: 'command', cost: 1,
+    token: true, once: true,
+    effects: [
+      { op: 'healPlayer', value: 1 },
+      { op: 'draw', value: 1 },
+      { op: 'healPlayer', value: 1, cond: { hasLevelAtLeast: 5 } },
+      { op: 'draw', value: 1, cond: { hasLevelAtLeast: 5 } }
+    ],
+    text: '生命 +1，抽 1 张牌；若己方场上有等级 ≥Ⅴ 的单位或装置，则整段再执行 1 次。'
   }
 };
 
