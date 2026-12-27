@@ -26,7 +26,7 @@
 
 - **引擎按职责拆开**：`engine.js` 只做装配（87 行），规则在 `engine/game/*`（16 个模块），154 个效果 op 在 `engine/ops/*`（14 个模块），19 套卡组的接线在 `engine/wiring/*`（一套一个文件）；`test/arch.js` 守着"op 都有实现、单文件不超 400 行、接线表不被合并回巨型对象"
 - **弃牌看得见**：需要弃牌时手牌上方滑出选择条，选中的牌弹一下、确认后飞进弃牌区，右侧「弃」的数字同时亮起；右上角写明这次是谁的效果、要弃几张
-- **顺手一点的界面**：大厅卡组可搜索，每套能先「看卡表」不选也能看；牌桌的战报能收起、右上角随时「返回大厅」，选中能直出的单位（Ⅰ 级 / 不占槽 / 非唯一最高）都会多一个「放到空槽」按钮，手牌里的累积加成（+20/+20 这类）直接标在卡角上；需要选目标的指令会高亮所有可选单位（包括"任意一方单位"的卡）
+- **顺手一点的界面**：大厅卡组可搜索，每套能先「看卡表」不选也能看；牌桌的战报能收起、右上角随时「返回大厅」，选中能直出的手牌（Ⅰ 级 / 不占槽 / 非唯一最高）后直接点空部署槽落位；点击单位 / 装置在右侧信息栏看详情与操作（与遮罩弹层互斥），手牌里的累积加成（+20/+20 这类）直接标在卡角上；需要选目标的指令会高亮所有可选单位（包括"任意一方单位"的卡）
 - **每局都能重演**：对局自带一个种子，同一个种子 + 同一串出牌顺序，走出来的局面和指纹一定一样；`game.record()` 只存「种子 + 卡组 + 动作」（一局几 KB），`replay()` 能从头重跑到最后一步，报 bug 时贴种子就能精确复现
 
 选中一张手牌，完整说明连同关键词释义显示在手牌上方（占布局，不会盖住牌库/弃牌一行），点右上角 × 收起；对局中随时点右上角"卡组说明"看整套牌：
@@ -191,11 +191,12 @@ node server.js 8080      # 或 npm start
 │  ├─ index.html         大厅 + 牌桌（按序加载样式与脚本）
 │  ├─ style.css          基础变量 / 顶栏 / 大厅 / 卡组一览
 │  ├─ table.css          牌桌 / 卡牌 / 装置
-│  ├─ overlay.css        弃牌选择 / 卡牌详情 / 弹层 / 悬浮窗 / 手机适配
+│  ├─ table-landscape.css 横屏牌桌：标准（1366×768 基准）/ 紧凑（844×390 基准）
+│  ├─ overlay.css        中线选择条 / 信息栏详情 / 弹层 / 竖屏旋转遮罩与启动遮罩
 │  ├─ sw.js              Service Worker：缓存优先竞速、后台更新、断网回退（离线单机版）
 │  ├─ manifest.webmanifest / icon.svg   添加到主屏幕用
 │  ├─ app.js             入口：事件绑定、快捷键、启动、离线缓存预热
-│  └─ js/                交互模块（共用 window.SB）：core / unit-float / engine-loader /
+│  └─ js/                交互模块（共用 window.SB）：core / info-rail / engine-loader /
 │                        mqtt / room(-util) / relay(-ctx/host/guest/solo) /
 │                        local / net / lobby / table / table-devices / panels / panels-detail / mid / actions / overlays
 ├─ test/
@@ -219,7 +220,7 @@ node server.js 8080      # 或 npm start
 │  ├─ relay.js           静态页公共中继联机：内存假 MQTT broker + 沙箱浏览器端到端
 │  ├─ cdp.js             无头 Edge 截图验收入口（需本机 Edge）
 │  ├─ cdp_lib.js         CDP / WebSocket 验收公共库
-│  ├─ cdp/               验收场景：table / spectator / solo / float / pick_cmd
+│  ├─ cdp/               验收场景：lobby / table / spectator / solo / float / pick_cmd（float 为信息栏回归，table 含手机 844×390 紧凑横屏与 390×844 旋转遮罩）
 │  └─ export_cards.js    生成 卡表.md
 ├─ runtime/node.exe      本地运行时（git 忽略，首次运行自动下载）
 ├─ docs/screenshots/     README 用截图
