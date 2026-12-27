@@ -4,7 +4,7 @@
   const { $, S } = SB;
 
   // core 已先加载，可直接解构基础函数
-  const { E, toast, def, buildCard } = SB;
+  const { E, toast, def, buildCard, buildBack } = SB;
 
   // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
   const unitInfo = function () { return SB.unitInfo.apply(this, arguments); };
@@ -50,9 +50,8 @@
     if (!v) return;
     if (v.spectator) S.watch = true;
     if (!v.yourTurn && v.phase === 'play') { if (S.sel || S.cmd) clearSel(); }
-    if (S.sel && S.sel.type === 'equipUnit' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
-    if (S.sel && S.sel.type === 'specialUpgrade' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
-    if (S.sel && S.sel.type === 'specialUpgradeSlot' && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
+    if (S.sel && ['equipUnit', 'specialUpgrade', 'specialUpgradeSlot'].indexOf(S.sel.type) >= 0 &&
+        !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
     const prev = S.prev;
 
     $('myName').textContent = v.me.name;
@@ -69,7 +68,7 @@
     $('foeDeck').textContent = v.foe.deckCount;
     $('foeDiscard').textContent = v.foe.discard.length;
     $('foeGrave').textContent = v.foe.grave.length;
-    $('foeHand').textContent = v.foe.handCount;
+    $('foeExile').textContent = (v.foe.exile || []).length;
 
     renderField('foe');
     renderField('me');
@@ -90,22 +89,16 @@
   /* 数字飘字 / 回合横幅：靠比较前后两帧的 view 得到 */
   function snapshot(v) {
     const units = {};
+    const len = (a) => (a || []).length;
     [].concat(v.me.field || [], v.foe.field || []).forEach((u) => {
       if (u && u.uid) units[u.uid] = { hp: u.hp, dmg: u.dmg, dur: u.dur };
     });
     return {
-    units,
-    life: { me: v.me.life, foe: v.foe.life },
-    zones: {
-      meDiscard: (v.me.discard || []).length,
-      meGrave: (v.me.grave || []).length,
-      foeDiscard: (v.foe.discard || []).length,
-      foeGrave: (v.foe.grave || []).length
-    },
-    turn: v.turn,
-    active: v.active,
-    phase: v.phase
-  };
+      units,
+      life: { me: v.me.life, foe: v.foe.life },
+      zones: { meDiscard: len(v.me.discard), meGrave: len(v.me.grave), foeDiscard: len(v.foe.discard), foeGrave: len(v.foe.grave) },
+      turn: v.turn, active: v.active, phase: v.phase
+    };
   }
 
   function floatAt(el, text, cls) {
@@ -127,19 +120,17 @@
         if (dHp > 0) floatAt(card.parentElement || card, '-' + dHp, 'dmg');
         else if (dHp < 0) floatAt(card.parentElement || card, '+' + (-dHp), 'heal');
       });
-      const dMe = (prev.life.me || 0) - (v.me.life || 0);
-      const dFoe = (prev.life.foe || 0) - (v.foe.life || 0);
-      if (dMe > 0) floatAt($('myLife').parentElement, '-' + dMe, 'dmg');
-      if (dMe < 0) floatAt($('myLife').parentElement, '+' + (-dMe), 'heal');
-      if (dFoe > 0) floatAt($('foeLife').parentElement, '-' + dFoe, 'dmg');
-      if (dFoe < 0) floatAt($('foeLife').parentElement, '+' + (-dFoe), 'heal');
+      const lives = [['myLife', (prev.life.me || 0) - (v.me.life || 0)], ['foeLife', (prev.life.foe || 0) - (v.foe.life || 0)]];
+      lives.forEach(([id, d]) => {
+        if (d) floatAt($(id).parentElement, (d > 0 ? '-' : '+') + Math.abs(d), d > 0 ? 'dmg' : 'heal');
+      });
       // 弃牌 / 阵亡：让“弃”“墓”的数字亮一下，告诉玩家牌去哪了
       const z = prev.zones || {};
       const pulse = (id, d, label) => {
         if (!d) return;
         const n = $(id);
         if (!n) return;
-        const chip = n.parentElement;
+        const chip = n.closest('.zone-box') || n.parentElement;
         chip.classList.remove('pulse');
         void chip.offsetWidth;
         chip.classList.add('pulse');
@@ -217,9 +208,8 @@
     // 隐匿可见性按整方场上（含装置）算：对方还有非隐匿单位时，隐匿单位不可被选中
     const foeShown = v.foe.field.concat(v.foe.devices || []).filter(Boolean);
     const attackMode = !!(S.sel && S.sel.type === 'attack' && v.yourTurn && v.phase === 'play');
-    const cmdEnemy = !!(S.cmd && S.cmd.kind === 'enemyUnit');
-    const cmdAlly = !!(S.cmd && S.cmd.kind === 'allyUnit');
-    const cmdAny = !!(S.cmd && S.cmd.kind === 'unit');
+    const cmdKind = S.cmd ? S.cmd.kind : '';
+    const cmdEnemy = cmdKind === 'enemyUnit', cmdAlly = cmdKind === 'allyUnit', cmdAny = cmdKind === 'unit';
     const cmdActive = !!S.cmd;
     const cmdDef = cmdActive ? cmdCard() : null;
     const cmdWantsFoe = cmdEnemy || cmdAny;
@@ -349,13 +339,11 @@
     }
 
     if (!isMe) {
-      const fp = $('foePanel');
+      // 打脸目标：左下对手状态块整块可点；内部区域框与其它控件点击不触发
+      const fp = $('foeStatus');
       const canHitFace = attackMode && canAttackPlayer();
       fp.classList.toggle('targetable', !!canHitFace);
-      fp.onclick = canHitFace ? (ev) => {
-        if (ev.target.closest('.zone-chip')) return;
-        attackPlayer();
-      } : null;
+      fp.onclick = canHitFace ? (ev) => { if (ev.target.closest('.zone-box')) return; attackPlayer(); } : null;
     }
   }
 
@@ -368,8 +356,8 @@
 
   // 己方场上是不是“唯一单位”状态：含己方装置、忽略其它隐匿单位（下北泽的暑假会让全场都算唯一）
   function soleOnField() {
-    if (!S.view) return false;
-    const me = S.view.me;
+    const me = S.view && S.view.me;
+    if (!me) return false;
     return !!S.view.soleAll || !me.field.concat(me.devices || []).some((u) => u && !(u.kw && u.kw.stealth));
   }
 
@@ -380,11 +368,9 @@
     if (!hc) return false;
     const cd = def(hc.cid);
     if (cd.type !== 'unit') return false;
-    if (cd.level === 1) return true;
-    if (cd.kw && cd.kw.freeSlot) return true;
-    if (cd.kw && cd.kw.directDeploy) return true;
-    if (cd.kw && cd.kw.directDeployIfSole) return soleOnField();
-    return false;
+    const kw = cd.kw || {};
+    if (cd.level === 1 || kw.freeSlot || kw.directDeploy) return true;
+    return !!kw.directDeployIfSole && soleOnField();
   }
 
   function handCard() {
@@ -416,9 +402,7 @@
     const ap = v.me.ap;
     if (cd.type === 'command') {
       if (ap < commandCost(cd)) return false;
-      if (cd.require && cd.require.ownHasLevelAtLeast) {
-        return v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast);
-      }
+      if (cd.require && cd.require.ownHasLevelAtLeast) return v.me.field.some((u) => u && u.level >= cd.require.ownHasLevelAtLeast);
       // 勇者部：场上没有可放逐的单位或装置时不可用（服务器同样拒绝）
       if (cd.require && cd.require.banishTarget) {
         const pool = (v.me.field || []).concat(v.foe.field || [], v.me.devices || [], v.foe.devices || []).filter(Boolean);
@@ -429,26 +413,46 @@
       return true;
     }
     const lv = cd.level || 1;
-    if (lv === 1 || (cd.kw && cd.kw.freeSlot)) return ap >= deployCost(cd);
-    if (cd.kw && cd.kw.directDeploy) return ap >= deployCost(cd);
+    if (lv === 1 || (cd.kw && (cd.kw.freeSlot || cd.kw.directDeploy))) return ap >= deployCost(cd);
     if (cd.kw && cd.kw.directDeployIfSole) return soleOnField() && ap >= deployCost(cd);
     return ap >= (S.cfg.upgradeCost || 0) && recipeReady(cd);
+  }
+
+  /* 手牌背：按张数画牌背，不露牌面 */
+  function fillBacks(wrap, n) {
+    wrap.innerHTML = '';
+    for (let i = 0; i < n; i++) wrap.appendChild(buildBack());
+    wrap.classList.add('back-hand');
+    wrap.classList.toggle('dense', n > 8);
+  }
+
+  /* 顶部对手手牌背：按 foe.handCount 画张数 */
+  function renderFoeHandBacks() {
+    const wrap = $('foeHandBacks');
+    if (wrap) fillBacks(wrap, (S.view.foe && S.view.foe.handCount) || 0);
   }
 
   function renderHand() {
     const v = S.view;
     const wrap = $('myHand');
     wrap.innerHTML = '';
-    // 对局中永远堆叠（被压住的牌只露等级）；只有开局换牌阶段整手平铺
-    wrap.classList.toggle('stacked', !v.spectator && v.phase === 'play');
+    renderFoeHandBacks();
     if (v.spectator) {
-      wrap.appendChild(E('div', 'hint spec-note', '观战中：两家手牌都不公开，只能看场上和战报。'));
+      // 观战：上下两条手牌带都只画牌背，数量按各自 handCount
+      wrap.classList.remove('stacked');
+      fillBacks(wrap, (v.me && v.me.handCount) || 0);
       return;
     }
+    wrap.classList.remove('back-hand');
+    wrap.classList.remove('dense');
     if (!v.me.hand) return;
 
     const pend = pendingList()[0];
     const pickMode = !!(pend && pend.kind === 'discard');
+    // 对局中堆叠；换牌 / 弃牌多选时临时平铺
+    const flat = v.phase === 'mulligan' || pickMode;
+    wrap.classList.toggle('flat', flat);
+    wrap.classList.toggle('stacked', !flat && v.phase === 'play');
 
     const rows = v.me.hand.map((hc, i) => ({ hc, i, cd: def(hc.cid) }));
     if (S.handSort === 1) rows.sort((a, b) => (a.cd.level || 0) - (b.cd.level || 0) || (a.cd.cost || 0) - (b.cd.cost || 0) || a.i - b.i);
@@ -457,9 +461,8 @@
 
     rows.forEach(({ hc, i, cd }) => {
       const extra = {};
-      if (S.view.phase === 'mulligan') {
-        if (S.mulliganSel.has(i)) extra.dim = true;
-      } else if (pickMode && S.pickSel.has(i)) {
+      if (S.view.phase === 'mulligan' && S.mulliganSel.has(i)) { extra.mull = true; extra.dim = true; }
+      else if (pickMode && S.pickSel.has(i)) {
         extra.selected = true;
       } else if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd') && S.sel.i === i) {
         extra.selected = true;
@@ -483,7 +486,7 @@
       wrap.appendChild(card);
     });
 
-    // 刚点开的那张滚进可见范围（窄屏一屏放不下整手牌）
+    // 刚点开的那张滚进可见范围（手牌多到一屏放不下时）
     if (S.handFocus != null) {
       const el = wrap.querySelector('.card[data-hand="' + S.handFocus + '"]');
       S.handFocus = null;
@@ -491,6 +494,5 @@
     }
   }
 
-
-  Object.assign(SB, { apPips, renderTable, snapshot, floatAt, popFeedback, unitDef, cmdTargetBlock, canSkipCommandTarget, commandAnyTarget, cmdCard, renderField, levelOfHand, soleOnField, handDeployMode, handCard, recipeReady, handReady, renderHand });
+  Object.assign(SB, { apPips, renderTable, snapshot, floatAt, popFeedback, unitDef, cmdTargetBlock, canSkipCommandTarget, commandAnyTarget, cmdCard, renderField, levelOfHand, soleOnField, handDeployMode, handCard, recipeReady, handReady, renderFoeHandBacks, renderHand });
 })(window.SB = window.SB || {});

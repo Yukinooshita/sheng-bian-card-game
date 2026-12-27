@@ -127,6 +127,7 @@
     if (extra && extra.selected) c.classList.add('selected');
     if (extra && extra.open) c.classList.add('open');
     if (extra && extra.dim) c.classList.add('dim');
+    if (extra && extra.mull) c.classList.add('mull');
     if (extra && extra.targetable) c.classList.add('targetable');
 
     if (cardDef.type === 'command') {
@@ -168,7 +169,13 @@
     return c;
   }
 
+  /* 手牌背：对手手牌 / 观战双方手牌，只画张数不露牌面 */
+  function buildBack() {
+    const c = E('div', 'card back');
+    c.setAttribute('aria-hidden', 'true');
+    return c;
+  }
 
-  Object.assign(SB, { $, ROMAN, S, E, toastTimer, toast, def, playerKws, kwChips, buildCard,
+  Object.assign(SB, { $, ROMAN, S, E, toastTimer, toast, def, playerKws, kwChips, buildCard, buildBack,
     bootShow, bootProgress, bootFail, bootDone });
 })(window.SB = window.SB || {});

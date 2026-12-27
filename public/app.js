@@ -5,7 +5,7 @@
  */
 (function (SB) {
   const {
-    $, S, E, toast, FLOAT_POS_KEY, floatOpen, moveUnitFloat, placeUnitFloat, closeUnitFloat,
+    $, S, E, toast,
     connect, send, showLobby, renderDecks, openCatalog, openDeckInfo, renderTable, pendingList,
     renderPick, renderMid, toggleLog, clearSel, onHandClick, openZone, closeOverlay,
     openSoloSetup, openRules
@@ -65,62 +65,26 @@
     else toast('房间码：' + code);
   };
 
-  document.querySelectorAll('.zone-chip[data-zone]').forEach((chip) => {
-    chip.onclick = () => openZone(chip.dataset.zone);
+  // 牌桌区域框绑定（左列对手 4 区 + 右列己方 4 区）
+  document.querySelectorAll('#table [data-zone]').forEach((box) => {
+    box.onclick = () => openZone(box.dataset.zone);
   });
 
   $('overlay').addEventListener('click', (e) => {
     if (e.target === $('overlay') && S.overlayMode !== 'over') closeOverlay();
   });
 
-  // 悬浮详情窗拖动：按住顶部拖动条用 Pointer 事件移动（鼠标/触屏都走这条）
-  (function initUnitFloat() {
-    const box = $('unitFloat');
-    const bar = $('unitFloatBar');
-    const closeBtn = $('unitFloatClose');
-    if (!box || !bar) return;
-    if (closeBtn) closeBtn.onclick = closeUnitFloat;
-    let drag = null;
-    const onMove = (ev) => {
-      if (!drag || ev.pointerId !== drag.id) return;
-      moveUnitFloat(ev.clientX - drag.dx, ev.clientY - drag.dy);
-    };
-    const onUp = (ev) => {
-      if (!drag || (ev.pointerId != null && ev.pointerId !== drag.id)) return;
-      drag = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      const r = box.getBoundingClientRect();
-      const p = moveUnitFloat(r.left, r.top);
-      if (p) localStorage.setItem(FLOAT_POS_KEY, JSON.stringify(p));
-    };
-    bar.addEventListener('pointerdown', (ev) => {
-      if (ev.target && ev.target.closest && ev.target.closest('.uf-close')) return;
-      if (ev.button != null && ev.button !== 0) return;
-      const r = box.getBoundingClientRect();
-      drag = { id: ev.pointerId, dx: ev.clientX - r.left, dy: ev.clientY - r.top };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
-      ev.preventDefault();
-    });
-    window.addEventListener('resize', () => {
-      if (floatOpen()) placeUnitFloat(true);
-    });
-  })();
-
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    // Esc 优先收起战报，其次关悬浮详情窗、遮罩弹层，最后才是取消选择
+    // Esc 优先收起战报，其次收起信息栏详情、遮罩弹层，最后才是取消选择
     if (S.logOpen) {
       toggleLog();
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
     }
-    if (floatOpen()) {
-      closeUnitFloat();
+    if (S.float && SB.closeUnitInfo) {
+      SB.closeUnitInfo();
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -139,14 +103,15 @@
     }
   });
 
-  // 点空白处取消选择
+  // 点空白处取消选择（排除牌桌所有容器，避免点区域框 / 状态块 / 信息栏 / 装置区误清空）
   $('table').addEventListener('click', (e) => {
     if (!S.view) return;
     // 点击回调里重绘会把按钮移出 DOM，这种“已断开”的点击不算点空白
     if (e.target && !e.target.isConnected) return;
     if (e.target.closest('.card') || e.target.closest('.slot') || e.target.closest('.mid-actions') ||
-        e.target.closest('.foe-panel') || e.target.closest('.my-panel') || e.target.closest('.log-panel') ||
-        e.target.closest('.card-detail') || e.target.closest('.hint-bar')) return;
+        e.target.closest('.status-block') || e.target.closest('.zone-box') || e.target.closest('.hand-band') ||
+        e.target.closest('.info-rail') || e.target.closest('.pick-bar') || e.target.closest('.device-rail') ||
+        e.target.closest('.log-panel') || e.target.closest('.hint-bar')) return;
     if (S.sel || S.cmd || S.handView != null || S.handPeek != null) { clearSel(); renderTable(); }
   });
 
@@ -182,6 +147,7 @@
     S.code = '';
     S.detailOff = false;
     S.detailKey = '';
+    S.float = null;
     S.prev = null;
     S.handOrder = [];
     S.handSort = 0;

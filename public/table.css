@@ -1,81 +1,4 @@
-/* ---------------- 牌桌 ---------------- */
-#table {
-  padding: 10px clamp(8px, 2vw, 20px) 12px;
-  gap: 8px;
-  max-width: 900px;
-  width: 100%;
-  margin: 0 auto;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-.foe-panel, .my-panel {
-  flex: 0 0 auto;
-  display: flex; justify-content: space-between; align-items: center;
-  gap: 12px; padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.015));
-  transition: box-shadow .2s, border-color .2s;
-}
-.foe-panel.targetable { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232,180,90,.3), 0 0 24px rgba(232,180,90,.18); cursor: crosshair; }
-
-.p-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.p-name { font-size: 13px; font-weight: 600; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.p-life { display: flex; align-items: baseline; gap: 4px; }
-.p-life span { font-size: 20px; font-weight: 800; color: #ff9a8a; }
-.p-life i { font-style: normal; font-size: 10px; color: var(--muted); }
-.p-ap { display: flex; gap: 4px; align-items: center; }
-.ap-pip {
-  width: 14px; height: 14px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffe9b3, #d9a53f 70%);
-  box-shadow: 0 0 8px rgba(232, 180, 90, .55);
-}
-.ap-pip.void { background: rgba(255, 255, 255, .1); box-shadow: none; }
-.ap-num { font-size: 11px; color: var(--muted); margin-left: 3px; }
-
-.p-zones { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-.zone-chip {
-  position: relative;
-  font-size: 10px; color: var(--muted);
-  background: rgba(0, 0, 0, .22); border: 1px solid var(--line);
-  border-radius: 7px; padding: 3px 7px; cursor: pointer; font-family: inherit;
-}
-.zone-chip:hover { color: var(--text); border-color: var(--gold-dim); }
-.zone-chip.quiet { cursor: default; }
-.zone-chip b { color: var(--text); font-weight: 600; }
-
-.field {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  min-height: var(--slot-h);
-}
-.field .slot {
-  position: relative;
-  border-radius: 12px;
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  width: calc(var(--slot-h) * 0.7);
-  height: var(--slot-h);
-  flex: 0 0 auto;
-}
-.slot.empty {
-  border: 1px dashed rgba(255, 255, 255, .13);
-  background: rgba(255, 255, 255, .015);
-  align-items: center; justify-content: center;
-  color: rgba(255,255,255,.18);
-  font-size: 20px;
-}
-.slot.empty.drop { border-color: var(--gold); background: rgba(232,180,90,.07); color: var(--gold); }
-
-.mid-bar {
-  flex: 0 0 auto;
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; min-height: 38px;
-}
+/* ---------------- 牌桌：中线标签与战报（横屏布局见 table-landscape.css） ---------------- */
 .turn-chip {
   font-size: 12px; color: var(--muted);
   border: 1px solid var(--line); border-radius: 999px;
@@ -91,67 +14,6 @@
   100% { box-shadow: 0 0 0 0 rgba(232, 180, 90, 0); transform: scale(1); }
 }
 .spec-note { padding: 12px 4px; font-size: 13px; color: var(--muted); }
-.mid-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-
-.hand-wrap { flex: 0 0 auto; display: flex; align-items: flex-end; }
-.hand {
-  display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden;
-  padding: 8px 2px 6px;
-  width: 100%;
-  scrollbar-width: thin;
-}
-.hand .card {
-  flex: 0 0 var(--card-w);
-  transition: box-shadow .14s, opacity .14s, border-color .14s;
-}
-/* 手牌堆叠：后一张压住前一张左侧，只露出左上角等级（指令牌为费用圆标）。
-   点开的牌本身不动，只把紧邻的下一张让出被压住的那部分，右侧整块右移、0 间隙。 */
-.hand.stacked { gap: 0; }
-.hand.stacked .card { margin-left: calc(var(--card-w) * -0.6); box-shadow: -8px 0 14px rgba(0, 0, 0, .45); }
-.hand.stacked .card:first-child { margin-left: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
-.hand.stacked .card.open + .card { margin-left: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
-.hand.stacked .card.open { z-index: 2; }
-/* 手牌里悬停不位移，也不弹描述：只把右侧推开让出牌面 */
-.hand .card:hover { transform: none; }
-/* 堆叠时被压住的牌只留等级：牌面内容先藏起来，最后一张 / 点开的 / 悬停的那张再显出来 */
-.hand.stacked .card .c-name,
-.hand.stacked .card .c-kw,
-.hand.stacked .card .c-text,
-.hand.stacked .card .c-stats,
-.hand.stacked .card .hb-buff { visibility: hidden; }
-.hand.stacked .card:last-child .c-name,
-.hand.stacked .card:last-child .c-kw,
-.hand.stacked .card:last-child .c-text,
-.hand.stacked .card:last-child .c-stats,
-.hand.stacked .card:last-child .hb-buff,
-.hand.stacked .card.open .c-name,
-.hand.stacked .card.open .c-kw,
-.hand.stacked .card.open .c-text,
-.hand.stacked .card.open .c-stats,
-.hand.stacked .card.open .hb-buff { visibility: visible; }
-@media (hover: hover) and (pointer: fine) {
-  .hand.stacked .card:hover + .card { margin-left: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
-  .hand.stacked .card:hover .c-name,
-  .hand.stacked .card:hover .c-kw,
-  .hand.stacked .card:hover .c-text,
-  .hand.stacked .card:hover .c-stats,
-  .hand.stacked .card:hover .hb-buff { visibility: visible; }
-}
-/* 选中：只上移 8px，不加描边和发光 */
-.hand .card.selected {
-  transform: translateY(-8px);
-  border-color: rgba(255, 255, 255, .16);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
-}
-.hand:empty::after {
-  content: "手牌为空";
-  color: var(--muted); font-size: 12px; padding: 12px;
-}
-
-.hint-bar {
-  font-size: 12px; color: var(--muted); min-height: 20px;
-  padding: 2px 2px 0; text-align: center;
-}
 
 /* 战报：只在展开时全屏显示，不占牌桌底部；中栏「战报/收起战报」按钮是唯一开关 */
 .log-panel {
@@ -245,7 +107,7 @@
   font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px;
 }
 /* 手牌“现在能打出”：细绿边，不挡卡面文字 */
-.hand .card.ready {
+.card.ready {
   border-color: rgba(120, 205, 125, .62);
   box-shadow: 0 0 0 1px rgba(120, 205, 125, .22), 0 0 16px rgba(120, 205, 125, .14);
 }
@@ -254,7 +116,7 @@
   border-color: #e8b45a; color: #ffd58a; background: rgba(232, 180, 90, .16);
   animation: pulse 1.2s infinite;
 }
-/* 伤害 / 回血飘字 */
+/* 伤害 / 回血飘字：落在状态块的生命数字上 */
 .p-life { position: relative; }
 .float-num {
   position: absolute; left: 50%; top: 42%; z-index: 6;
@@ -270,32 +132,13 @@
   18% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
   100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
 }
-/* 装置区：独立一行，小卡 */
-.device-row {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding: 2px 14px 6px; min-height: 0;
-}
-.dev-label { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
-.device-row .dev-card {
-  width: 62px; min-height: 54px; padding: 4px 5px; cursor: pointer;
-  border-color: rgba(120, 170, 220, .35);
-}
-.device-row .dev-card .c-name { font-size: 10.5px; line-height: 1.2; }
-.device-row .dev-card .c-text, .device-row .dev-card .c-kw,
-.device-row .dev-card .c-atk, .device-row .dev-card .c-hp { display: none; }
-.dev-dur {
-  position: absolute; right: 3px; bottom: 3px;
-  font-size: 9px; color: #9fd3ff;
-}
-@media (max-width: 720px) {
-  .device-row { padding: 2px 8px 4px; }
-  .device-row .dev-card { width: 54px; }
-}
-.unit-info { display: flex; gap: 18px; align-items: flex-start; }
-.unit-info .cd-preview { width: 158px; flex: 0 0 auto; }
+/* 单位/装置详情内容（信息栏内部通用） */
+.unit-info { display: flex; gap: 12px; align-items: flex-start; }
+.unit-info .cd-preview { width: 112px; flex: 0 0 auto; }
 .unit-info .ui-body { flex: 1 1 auto; min-width: 0; }
-.ui-stats { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+.ui-stats { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
 .ui-line { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.ui-line.uf-attacking { color: #ffcf8a; }
 .ui-tags { font-size: 12px; color: #9fd3ff; margin-bottom: 8px; }
 .ui-note { font-size: 12px; color: #ffb3ae; background: rgba(217,83,79,.1); border: 1px solid rgba(217,83,79,.25); border-radius: 8px; padding: 6px 8px; margin-bottom: 8px; }
 .ui-text { font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre-wrap; }
@@ -330,7 +173,6 @@
 .field .card .c-text { -webkit-line-clamp: 4; font-size: 9.5px; }
 .card.cmd .c-name { margin-top: 10px; }
 
-/* 场地卡牌尺寸 */
-.field .card { aspect-ratio: auto; height: var(--slot-h); cursor: default; }
-.field .card:hover { transform: none; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
-.field .card.targetable { cursor: crosshair; }
+@media (hover: none) {
+  .card:hover { transform: none; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+}

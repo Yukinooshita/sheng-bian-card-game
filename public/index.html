@@ -7,6 +7,7 @@
 <title>升变卡牌 · 原型</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="table.css">
+<link rel="stylesheet" href="table-landscape.css">
 <link rel="stylesheet" href="overlay.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0f14'/%3E%3Cpath d='M32 10 L40 30 L32 26 L24 30 Z' fill='%23e8b45a'/%3E%3Cpath d='M32 54 L24 34 L32 38 L40 34 Z' fill='%23e8b45a' opacity='.55'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
@@ -25,109 +26,130 @@
 
   <!-- ================= 大厅 ================= -->
   <section id="lobby" class="screen">
-    <div class="lobby-hero" id="lobbyHero">
-      <h1>升变</h1>
-      <p class="hero-sub">Ⅰ 到 Ⅴ，把单位叠上去，然后敲碎对方 10 点生命。</p>
-    </div>
+    <div class="lobby-home">
+      <div class="lobby-left">
+        <div class="lobby-hero" id="lobbyHero">
+          <h1>升变</h1>
+          <p class="hero-sub">Ⅰ 到 Ⅴ，把单位叠上去，然后敲碎对方 10 点生命。</p>
+        </div>
 
-    <div class="panel" id="lobbyEntry">
-      <div class="panel-title">你的名字</div>
-      <input id="nameInput" class="input" maxlength="12" placeholder="例如：阿淮" autocomplete="off">
-      <div class="row gap">
-        <button id="createBtn" class="btn primary">创建房间</button>
-        <div class="join-row">
-          <input id="codeInput" class="input code" maxlength="6" placeholder="房间码" autocomplete="off">
-          <button id="joinBtn" class="btn">加入</button>
-          <button id="watchBtn" class="btn ghost" title="只看不打">观战</button>
+        <div class="panel" id="lobbyEntry">
+          <div class="panel-title">你的名字</div>
+          <input id="nameInput" class="input" maxlength="12" placeholder="例如：阿淮" autocomplete="off">
+          <div class="row gap">
+            <button id="createBtn" class="btn primary">创建房间</button>
+            <div class="join-row">
+              <input id="codeInput" class="input code" maxlength="6" placeholder="房间码" autocomplete="off">
+              <button id="joinBtn" class="btn">加入</button>
+              <button id="watchBtn" class="btn ghost" title="只看不打">观战</button>
+            </div>
+          </div>
+          <div class="row gap">
+            <button id="soloBtn" class="btn solo-btn" title="同一台设备上自己打自己，用来试卡组">自己打自己 · 单机</button>
+          </div>
+          <p class="hint">同一个 WiFi 下，把网址发给朋友即可；异地联机看《使用说明》。房间满了也能“观战”，只看不打。</p>
         </div>
       </div>
-      <div class="row gap">
-        <button id="soloBtn" class="btn solo-btn" title="同一台设备上自己打自己，用来试卡组">自己打自己 · 单机</button>
+
+      <div class="rules-teaser" id="rulesTeaser">
+        <div class="rt-item"><b>3</b><span>每回合行动点</span></div>
+        <div class="rt-item"><b>10</b><span>玩家生命</span></div>
+        <div class="rt-item"><b>24+3</b><span>单位 + 指令</span></div>
+        <div class="rt-item"><b>Ⅰ→Ⅴ</b><span>升变等级</span></div>
       </div>
-      <p class="hint">同一个 WiFi 下，把网址发给朋友即可；异地联机看《使用说明》。房间满了也能“观战”，只看不打。</p>
     </div>
 
     <div id="roomPanel" class="panel hidden">
-      <div class="room-code-row">
-        <span class="room-code-label">房间号</span>
-        <span id="roomCode" class="code-badge" title="点击复制房间号"></span>
-      </div>
-      <div class="seats">
-        <div class="seat" id="seatP1"></div>
-        <div class="vs">VS</div>
-        <div class="seat" id="seatP2"></div>
+      <div class="room-left">
+        <div class="room-code-row">
+          <span class="room-code-label">房间号</span>
+          <span id="roomCode" class="code-badge" title="点击复制房间号"></span>
+        </div>
+        <div class="seats">
+          <div class="seat" id="seatP1"></div>
+          <div class="vs">VS</div>
+          <div class="seat" id="seatP2"></div>
+        </div>
       </div>
 
-      <div class="panel-sub">选择卡组 <span id="deckCount" class="deck-count"></span></div>
-      <div class="deck-toolbar">
-        <input id="deckSearch" class="input deck-search" placeholder="搜卡组或指令，例如 MyGO、轻音、隐匿" autocomplete="off">
+      <div class="room-right">
+        <div class="panel-sub">选择卡组 <span id="deckCount" class="deck-count"></span></div>
+        <div class="deck-toolbar">
+          <input id="deckSearch" class="input deck-search" placeholder="搜卡组或指令，例如 MyGO、轻音、隐匿" autocomplete="off">
+        </div>
+        <div id="deckList" class="deck-list"></div>
       </div>
-      <div id="deckList" class="deck-list"></div>
-    </div>
-
-    <div class="rules-teaser" id="rulesTeaser">
-      <div class="rt-item"><b>3</b><span>每回合行动点</span></div>
-      <div class="rt-item"><b>10</b><span>玩家生命</span></div>
-      <div class="rt-item"><b>24+3</b><span>单位 + 指令</span></div>
-      <div class="rt-item"><b>Ⅰ→Ⅴ</b><span>升变等级</span></div>
     </div>
   </section>
 
   <!-- ================= 牌桌 ================= -->
   <section id="table" class="screen hidden">
-
-    <div class="foe-panel" id="foePanel">
-      <div class="p-main">
+    <!-- 左列：对手 4 区 + 左下对手状态块（可打脸时的点击目标） -->
+    <div class="table-col col-left">
+      <div class="zone-col foe-zones">
+        <button class="zone-box" data-zone="foeGrave" title="阵亡区">阵亡 <b id="foeGrave">0</b></button>
+        <button class="zone-box" data-zone="foeDiscard" title="弃牌区">弃牌 <b id="foeDiscard">0</b></button>
+        <button class="zone-box" data-zone="foeDeck" title="牌库">牌库 <b id="foeDeck">0</b></button>
+        <button class="zone-box" data-zone="foeExile" title="除外区">除外 <b id="foeExile">0</b></button>
+      </div>
+      <div class="status-block foe-status" id="foeStatus">
         <div class="p-name" id="foeName">对手</div>
         <div class="p-life"><span id="foeLife">10</span><i>生命</i></div>
         <div class="p-ap" id="foeAp"></div>
       </div>
-      <div class="p-zones">
-        <button class="zone-chip" data-zone="foeDeck" title="牌库">牌库 <b id="foeDeck">0</b></button>
-        <button class="zone-chip" data-zone="foeDiscard" title="弃牌区">弃 <b id="foeDiscard">0</b></button>
-        <button class="zone-chip" data-zone="foeGrave" title="阵亡区">墓 <b id="foeGrave">0</b></button>
-        <span class="zone-chip quiet">手牌 <b id="foeHand">0</b></span>
+    </div>
+
+    <!-- 顶部手牌带：对手手牌背，数量按对手 handCount -->
+    <div class="hand-band foe-band">
+      <div class="hand back-hand" id="foeHandBacks"></div>
+    </div>
+
+    <!-- 中区：左内带装置区 / 中列槽排与中线操作带 / 右内带信息栏 -->
+    <div class="table-core">
+      <div class="device-row device-rail hidden" id="foeDevices"></div>
+      <div class="field foe-field" id="foeField"></div>
+
+      <div class="mid-bar">
+        <div class="mid-top">
+          <div class="turn-chip" id="turnChip">等待开始</div>
+          <div class="mid-actions" id="midActions"></div>
+        </div>
+        <div class="hint-bar" id="hintBar">选择一张手牌开始。</div>
+        <div class="pick-panel pick-bar hidden" id="pickPanel">
+          <div class="pick-head">
+            <span class="pick-title" id="pickTitle">选择</span>
+            <span class="pick-tip" id="pickTip"></span>
+            <span class="pick-rule" id="pickRule">规则：由你自己挑，选完点确认</span>
+          </div>
+          <div class="pick-body" id="pickBody"></div>
+        </div>
       </div>
+
+      <div class="field my-field" id="myField"></div>
+      <div class="device-row device-rail hidden" id="myDevices"></div>
+
+      <aside class="info-rail" id="infoRail"></aside>
     </div>
 
-    <div class="field foe-field" id="foeField"></div>
-    <div class="device-row hidden" id="foeDevices"></div>
-
-    <div class="mid-bar">
-      <div class="turn-chip" id="turnChip">等待开始</div>
-      <div class="mid-actions" id="midActions"></div>
+    <!-- 底部手牌带：己方手牌 -->
+    <div class="hand-band my-band">
+      <div class="hand" id="myHand"></div>
     </div>
 
-    <div class="field my-field" id="myField"></div>
-    <div class="device-row hidden" id="myDevices"></div>
-
-    <div class="my-panel">
-      <div class="p-main">
+    <!-- 右列：右上己方状态块 + 己方 4 区 -->
+    <div class="table-col col-right">
+      <div class="status-block my-status" id="myStatus">
         <div class="p-name" id="myName">你</div>
         <div class="p-life"><span id="myLife">10</span><i>生命</i></div>
         <div class="p-ap" id="myAp"></div>
       </div>
-      <div class="p-zones">
-        <button class="zone-chip" data-zone="myDeck">牌库 <b id="myDeck">0</b></button>
-        <button class="zone-chip" data-zone="myDiscard">弃 <b id="myDiscard">0</b></button>
-        <button class="zone-chip" data-zone="myGrave">墓 <b id="myGrave">0</b></button>
-        <button class="zone-chip" data-zone="myExile">除 <b id="myExile">0</b></button>
+      <div class="zone-col my-zones">
+        <button class="zone-box" data-zone="myExile" title="除外区">除外 <b id="myExile">0</b></button>
+        <button class="zone-box" data-zone="myDeck" title="牌库">牌库 <b id="myDeck">0</b></button>
+        <button class="zone-box" data-zone="myDiscard" title="弃牌区">弃牌 <b id="myDiscard">0</b></button>
+        <button class="zone-box" data-zone="myGrave" title="阵亡区">阵亡 <b id="myGrave">0</b></button>
       </div>
     </div>
-
-    <div class="hand-wrap">
-      <div class="hand" id="myHand"></div>
-      <div class="card-detail hidden" id="cardDetail"></div>
-    </div>
-    <div class="pick-panel hidden" id="pickPanel">
-      <div class="pick-head">
-        <span class="pick-title" id="pickTitle">选择</span>
-        <span class="pick-tip" id="pickTip"></span>
-        <span class="pick-rule" id="pickRule">规则：由你自己挑，选完点确认</span>
-      </div>
-      <div class="pick-body" id="pickBody"></div>
-    </div>
-    <div class="hint-bar" id="hintBar">选择一张手牌开始。</div>
 
     <div class="log-panel hidden" id="logPanel">
       <div class="log-head">战报</div>
@@ -139,12 +161,12 @@
   <div id="overlay" class="overlay hidden">
     <div class="overlay-card" id="overlayCard"></div>
   </div>
-  <div id="unitFloat" class="unit-float hidden">
-    <div class="uf-bar" id="unitFloatBar" title="按住拖动，移动悬浮窗">
-      <span class="uf-grip">单位详情 · 按住拖动</span>
-      <button type="button" class="uf-close" id="unitFloatClose" title="关闭">×</button>
-    </div>
-    <div class="uf-body" id="unitFloatBody"></div>
+
+  <!-- 竖屏旋转提示：纯展示，不触发对局动作 -->
+  <div id="rotateGate" class="rotate-gate">
+    <div class="rg-icon"></div>
+    <div class="rg-title">请将设备横屏使用</div>
+    <div class="rg-sub">旋转后自动恢复当前对局与连接 / 不会重置房间、选卡或已选状态</div>
   </div>
 
   <!-- 启动 / 离线引擎导入遮罩：导入完成由 hello 消息立即隐藏 -->

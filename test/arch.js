@@ -126,6 +126,7 @@ const FRONT_TEST_FILES = {
   'public/app.js': 350,
   'public/style.css': 400,
   'public/table.css': 400,
+  'public/table-landscape.css': 400,
   'public/overlay.css': 400,
   'test/cdp_lib.js': 300,
   'test/harness.js': 150
