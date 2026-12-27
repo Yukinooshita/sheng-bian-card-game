@@ -238,11 +238,16 @@ module.exports = function (pid, source, e, ctx, t) {
       break;
     }
     // 对目标造成伤害，并压制它左右相邻的单位（惩罚）
+    // 来源按指令施放者算；装置目标不压制；相邻不查隐匿（照压），跳过不可压制与对施放者不受敌方指令影响者
     case 'damageAndSuppressAdjacent': {
+      const src = ctx && ctx.command ? { owner: pid } : (source || null);
       t.units.forEach((u) => {
-        this.damageUnit(u, e.value || 50, { defer: true });
+        this.damageUnit(u, e.value || 50, { defer: true, source: src });
         const p = this.me(u.owner);
+        // 装置没有部署槽相邻关系，不压制
+        if ((p.devices || []).includes(u)) return;
         const idx = p.field.findIndex((x) => x === u);
+        if (idx < 0) return;
         const nbs = this.filterCommandTargets(pid, [p.field[idx - 1], p.field[idx + 1]].filter((nb) => nb && !nb.dead), ctx);
         nbs.forEach((nb) => {
           if (nb.kw && nb.kw.unsuppressible) return;

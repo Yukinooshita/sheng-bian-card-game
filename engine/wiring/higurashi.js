@@ -60,12 +60,14 @@ module.exports = {
     effects: [
       { op: 'healPlayer', value: 2 },
       { op: 'addCard', cid: 'x_higurashi_ct1', to: 'hand', side: 'both', value: 2 },
-      { op: 'discardRandom', value: 2 }
+      { op: 'discardBoth', value: 2 }
     ]
   },
-  // 惩罚：对 1 个单位造成 50 伤害，压制其相邻单位
+  // 惩罚：双方单位/装置手选目标（可跳过）；50 伤害并压制部署槽目标左右相邻单位
   x_higurashi_c2: {
     target: 'unit',
+    deviceTargets: true,
+    allowSkipTarget: true,
     effects: [{ op: 'damageAndSuppressAdjacent', value: 50, target: 'chosen' }]
   },
   // 雏见泽症候群：双方弃掉所有御灶神并结算，然后结束回合
