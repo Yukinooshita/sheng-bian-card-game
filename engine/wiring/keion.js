@@ -7,31 +7,35 @@
  */
 module.exports = {
 
-  // 小佐和：己方单位部署后，使其 +10/+10
+  // 山中佐和子：己方单位或装置部署后，使其 +10/+10
   x_keion_1: {
     effects: { onAllyDeploy: [{ op: 'buffDeployed', atk: 10, hp: 10 }] }
   },
-  // 和：若为己方唯一最高等级 +10/+10；否则可直接部署并抽 1
+  // 真锅和：己方唯一最高等级时 +20/+20；否则可直接部署，且仅手牌直出入场抽 1 张（升变不抽）
   x_keion_2: {
-    kw: { directDeploy: true },
-    aura: [{ scope: 'selfIfSoleHighest', atk: 10, hp: 10 }],
-    effects: { onDeploy: [{ op: 'draw', value: 1, cond: { notSoleHighest: true } }] }
+    aura: [{ scope: 'selfIfSoleHighest', atk: 20, hp: 20 }],
+    effects: { onDirectDeploy: [{ op: 'draw', value: 1 }] }
   },
   // 梓：唯一最高时迅速，否则 +20/+20；结束回合时压制 1 张单位
   x_keion_3: {
     aura: [{ scope: 'self', atk: 20, hp: 20, cond: { notSoleHighest: true } }],
     effects: { onTurnEnd: [{ op: 'suppress', value: 1, target: 'enemyUnitRandom' }] }
   },
-  // 紬：部署时拿 1 张茶（手牌最多 1 张）；结束回合时抽 1
+  // 琴吹紬：部署时拿 1 张茶（手牌最多 1 张）；结束回合时（仅被强制结束时）抽 1
   x_keion_4: {
     effects: {
       onDeploy: [{ op: 'addCard', cid: 'x_keion_ct1', to: 'hand', cap: 1 }],
-      onTurnEnd: [{ op: 'draw', value: 1 }]
+      onTurnForcedEnd: [{ op: 'draw', value: 1 }]
     }
   },
-  // 律：部署前，己方每有 1 张 ≥Ⅲ 的单位抽 2 张（自己不算）
+  // 田井中律：部署前，己方每有 1 张 ≥Ⅲ 的单位/装置抽 2 张（自己不算）；没有则本次部署获得迅速
   x_keion_5: {
-    effects: { onDeploy: [{ op: 'scaledDraw', minLevel: 3, per: 2, excludeSelf: true }] }
+    effects: {
+      onDeploy: [
+        { op: 'scaledDraw', minLevel: 3, per: 2, excludeSelf: true },
+        { op: 'kw', key: 'swift', value: true, target: 'self', cond: { noOtherLevelAtLeast: 3 } }
+      ]
+    }
   },
   // 秋山澪：其它 ≥Ⅲ 单位每有 1 张 +20/+20；否则压制所有攻击更低的单位
   x_keion_6: {

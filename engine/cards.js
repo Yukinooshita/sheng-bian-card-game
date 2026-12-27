@@ -84,6 +84,7 @@ const KW_TEXT = {
   unsuppressible: '不可压制',
   equip: '装备',
   directDeployIfSole: '可直接部署',
+  directDeployIfNotSoleHighest: '可直接部署',
   inherent: '固有',
   immediateExtra: '立即攻击额外触发',
   block: '格挡'
@@ -111,6 +112,7 @@ const KW_DESC = {
   unsuppressible: '不会被压制',
   equip: '在场时可作为装备压到符合条件的己方单位下（不占部署槽），让宿主获得相应加成；不装备时它就是普通单位，照常部署 / 升变',
   directDeployIfSole: '己方场上没有其它非隐匿单位（或被效果视为唯一单位）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点；装置计入其它单位，其它隐匿单位不计入',
+  directDeployIfNotSoleHighest: '不具有己方唯一最高等级（己方场上存在当前等级不小于它的其它单位或装置）时，可以像 Ⅰ 级单位一样直接放进空部署槽，消耗 1 点行动点',
   inherent: '每回合可以手动发动 1 次（消耗与效果见卡面）',
   immediateExtra: '任何效果使其立即攻击时，那次立即攻击额外多进行 1 次（共 2 次），不消耗行动点与攻击次数',
   block: '免疫下一次受到的伤害（任意来源，伤害为 0 也消耗）；不可叠加，跟牌跨区域保留，离场后恢复可用'

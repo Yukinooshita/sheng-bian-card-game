@@ -368,7 +368,7 @@ module.exports = function run(t) {
   {
     const g = fresh();
     const wa = put(g, 'P1', 'x_keion_2', 0);
-    ok(wa.atk === 35, '唯一最高等级时和应 +10/+10，实际 ' + wa.atk);
+    ok(wa.atk === 40 && wa.hpMax === 40, '唯一最高等级时真锅和应 40/40（+20/+20），实际 ' + wa.atk + '/' + wa.hpMax);
 
     const g2 = fresh();
     put(g2, 'P1', 'x_keion_5', 0); // Ⅳ 级，比和更高

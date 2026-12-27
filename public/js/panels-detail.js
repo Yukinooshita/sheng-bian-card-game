@@ -10,6 +10,7 @@
   const renderTable = function () { return SB.renderTable.apply(this, arguments); };
   const unitDef = function () { return SB.unitDef.apply(this, arguments); };
   const soleOnField = function () { return SB.soleOnField.apply(this, arguments); };
+  const allyLevelOnField = function () { return SB.allyLevelOnField.apply(this, arguments); };
   const clearSel = function () { return SB.clearSel.apply(this, arguments); };
   const selectedMats = function () { return SB.selectedMats.apply(this, arguments); };
   const matchRecipe = function () { return SB.matchRecipe.apply(this, arguments); };
@@ -105,6 +106,12 @@
       return v.me.ap < cost
         ? ('可直接部署，但行动点不够（需要 ' + cost + '，现在 ' + v.me.ap + '）。')
         : ('己方唯一单位：可直接部署（消耗 ' + cost + ' 行动点），点一个空部署槽；也可以拿 Ⅰ 级单位升变。');
+    }
+    if (cd.kw && cd.kw.directDeployIfNotSoleHighest && allyLevelOnField(cd.level || 1)) {
+      const cost = deployCost(cd);
+      return v.me.ap < cost
+        ? ('可直接部署，但行动点不够（需要 ' + cost + '，现在 ' + v.me.ap + '）。')
+        : ('不具有唯一最高等级：可直接部署（消耗 ' + cost + ' 行动点，仅直出入场抽 1 张），点一个空部署槽；也可以拿 Ⅰ 级单位升变。');
     }
     const recs = (S.cfg.upgradeRecipes || {})[cd.level] || [];
     const recTxt = recs.map((r) => Object.keys(r).map((lv) => ROMAN[Number(lv)] + '×' + r[lv]).join('+')).join(' 或 ');

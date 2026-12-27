@@ -362,6 +362,7 @@
     if (!me) return false;
     return !!S.view.soleAll || !me.field.concat(me.devices || []).some((u) => u && !(u.kw && u.kw.stealth));
   }
+  function allyLevelOnField(lv) { const me = S.view && S.view.me; return !!me && me.field.concat(me.devices || []).some((u) => u && u.level >= lv); } // 己方在场单位/装置里有当前等级 ≥ lv 的吗（真锅和直出条件）
 
   // 当前选中的手牌能不能直接“放到空槽”（Ⅰ 级 / 不占槽 / 卡面写明可直接部署）
   function handDeployMode() {
@@ -372,7 +373,7 @@
     if (cd.type !== 'unit') return false;
     const kw = cd.kw || {};
     if (cd.level === 1 || kw.freeSlot || kw.directDeploy) return true;
-    return !!kw.directDeployIfSole && soleOnField();
+    return (!!kw.directDeployIfSole && soleOnField()) || (!!kw.directDeployIfNotSoleHighest && allyLevelOnField(cd.level || 1));
   }
 
   function handCard() {
@@ -412,7 +413,7 @@
     }
     const lv = cd.level || 1;
     if (lv === 1 || (cd.kw && (cd.kw.freeSlot || cd.kw.directDeploy))) return ap >= deployCost(cd);
-    if (cd.kw && cd.kw.directDeployIfSole) return soleOnField() && ap >= deployCost(cd);
+    if (cd.kw && ((cd.kw.directDeployIfSole && soleOnField()) || (cd.kw.directDeployIfNotSoleHighest && allyLevelOnField(cd.level || 1)))) return ap >= deployCost(cd);
     return ap >= (S.cfg.upgradeCost || 0) && recipeReady(cd);
   }
 
@@ -493,5 +494,5 @@
     }
   }
 
-  Object.assign(SB, { apPips, renderTable, snapshot, floatAt, popFeedback, unitDef, cmdTargetBlock, canSkipCommandTarget, commandAnyTarget, cmdCard, renderField, levelOfHand, soleOnField, handDeployMode, handCard, recipeReady, handReady, renderFoeHandBacks, renderHand });
+  Object.assign(SB, { apPips, renderTable, snapshot, floatAt, popFeedback, unitDef, cmdTargetBlock, canSkipCommandTarget, commandAnyTarget, cmdCard, renderField, levelOfHand, soleOnField, allyLevelOnField, handDeployMode, handCard, recipeReady, handReady, renderFoeHandBacks, renderHand });
 })(window.SB = window.SB || {});

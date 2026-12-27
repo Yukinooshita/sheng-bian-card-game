@@ -13,6 +13,7 @@
   const canSkipCommandTarget = function () { return SB.canSkipCommandTarget.apply(this, arguments); };
   const commandAnyTarget = function () { return SB.commandAnyTarget.apply(this, arguments); };
   const soleOnField = function () { return SB.soleOnField.apply(this, arguments); };
+  const allyLevelOnField = function () { return SB.allyLevelOnField.apply(this, arguments); };
   const renderHand = function () { return SB.renderHand.apply(this, arguments); };
   const pendingList = function () { return SB.pendingList.apply(this, arguments); };
 
@@ -128,7 +129,7 @@
     const lv = cd.level || 1;
     const cost = deployCost(cd);
     const deployPath = lv === 1 || (cd.kw && (cd.kw.freeSlot || cd.kw.directDeploy)) ||
-      (cd.kw && cd.kw.directDeployIfSole && soleOnField());
+      (cd.kw && ((cd.kw.directDeployIfSole && soleOnField()) || (cd.kw.directDeployIfNotSoleHighest && allyLevelOnField(lv))));
     if (deployPath && ap < cost) return '行动点不够（部署需要 ' + cost + '）';
     return '';
   }

@@ -3,7 +3,7 @@
  * 反馈修复的回归断言（2026-12-14）
  *  - 指令卡不会“扣了行动点却报错”
  *  - 普通升变不消耗行动点
- *  - “和”这类卡可以直接部署（空场也能出）
+ *  - “真锅和”：唯一最高等级时禁直出、否则可直出并抽 1（升变不抽）
  *  - 弃牌 / 扣己方血 改成玩家自己选（交互模式）
  * 用法： node test/fixes.js
  */
@@ -102,31 +102,37 @@ function giveHand(g, pid, cid) {
   ok(p.ap === 3, '升变不消耗行动点，实际剩 ' + p.ap);
 }
 
-/* 4. 「和」空场也能直接部署，并在不是唯一最高时抽 1 */
+/* 4. 「真锅和」：唯一最高等级时不能直出（升变入场 40/40 且不抽牌）；否则可直出并抽 1 */
 {
   const g = fresh();
-  const p = g.me('P1');
-  p.ap = 3;
+  g.me('P1').ap = 3;
   const i = giveHand(g, 'P1', 'x_keion_2');
-  const before = p.hand.length;
+  const hand0 = g.me('P1').hand.length;
   const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
-  ok(r.ok, '「和」在空场应可直接部署：' + r.error);
+  ok(!r.ok && g.me('P1').ap === 3 && !g.me('P1').field[0] && g.me('P1').hand.length === hand0,
+    '空场时「真锅和」不能直接部署，且不扣行动点、不丢牌');
+  const mat = put(g, 'P1', 'u_yan_1', 0);
+  const before = g.me('P1').hand.length;
+  const up = g.action('P1', { type: 'upgrade', hand: i, materials: [mat.uid], slot: 0 });
+  ok(up.ok, '「真锅和」可升变入场：' + (up.error || ''));
+  const p = g.me('P1');
   const u = p.field[0];
-  ok(u && u.cardId === 'x_keion_2', '「和」上场');
-  ok(u.atk === 35 && u.hpMax === 35, '「和」是唯一最高等级时 +10/+10，实际 ' + u.atk + '/' + u.hpMax);
-  ok(p.hand.length === before - 1, '唯一最高时不额外抽牌');
+  ok(u && u.cardId === 'x_keion_2' && u.atk === 40 && u.hpMax === 40, '「真锅和」是唯一最高等级时 +20/+20（40/40），实际 ' + u.atk + '/' + u.hpMax);
+  ok(p.hand.length === before - 1, '升变入场不抽牌');
 }
 
 {
   const g = fresh();
   const p = g.me('P1');
-  put(g, 'P1', 'x_keion_5', 0); // Ⅴ 级在场：和不是唯一最高
+  put(g, 'P1', 'x_keion_5', 0); // Ⅳ 级在场：和不是唯一最高
   p.ap = 3;
   const i = giveHand(g, 'P1', 'x_keion_2');
   const before = p.hand.length;
   const r = g.action('P1', { type: 'deploy', hand: i, slot: 1 });
-  ok(r.ok, '「和」在非唯一最高时也应能直接部署：' + r.error);
-  ok(p.hand.length === before, '不是唯一最高时抽 1 张（少 1 张又补 1 张，数量不变）');
+  ok(r.ok, '己方有等级 ≥2 的其它单位时「真锅和」可直接部署：' + (r.error || ''));
+  ok(p.ap === 2, '直出消耗 1 点行动点，实际剩 ' + p.ap);
+  ok(p.hand.length === before, '仅直出入场抽 1 张（少 1 张又补 1 张，数量不变）');
+  ok(p.field[1] && p.field[1].atk === 20 && p.field[1].hpMax === 20, '不是唯一最高时没有 +20/+20');
 }
 
 /* 5. 交互模式：弃牌要玩家自己选 */
