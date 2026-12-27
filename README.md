@@ -127,7 +127,7 @@ node server.js 8080      # 或 npm start
 | 单机练习：同一设备开一局，甲乙轮流操作、视角自动翻面、可重开 | ✅ |
 | 选中手牌看完整说明：全文 + 关键词释义 + "现在能不能打出" | ✅ |
 | 弃牌自己选：回合结束弃牌、被攻击弃牌、效果弃牌都会弹出选择条，不再随机丢 | ✅ |
-| 扣己方血的卡（御灶神、古手梨花等）由你指定谁挨打 | ✅ |
+| 扣己方血的卡（御灶神二选一、古手梨花等）由你指定谁挨打 | ✅ |
 | 指令结算异常时整局回滚，行动点不会白扣 | ✅ |
 | 对局内"卡组说明"：本卡组全部卡牌、张数、数值与关键词释义 | ✅ |
 | 装备 / 连击 / 相邻光环 / 唯一单位 / 压制 / 眩晕多回合 / 进墓触发 / 除外回场 / 衍生物 | ✅（第二批发掘的新卡组带进来的机制） |
@@ -139,7 +139,7 @@ node server.js 8080      # 或 npm start
 | 迷途之子：部署条件分支、削耐久并压制相邻、追击、除外手牌换行动点 | ✅ |
 | Another：进入墓地抽/弃、召回、弹回并抽牌、合宿限 2 次 | ✅ |
 | 黑岩：弃牌联动（弃掉时）、遏制与完全遏制、击杀触发、手牌成长、抽牌封锁、Ⅵ 级升变 | ✅ |
-| 寒蝉：御灶神流转、受伤触发、洗牌库/掉血成长、结束回合 | ✅ |
+| 寒蝉：御灶神流转与弃掉时加牌、己方伤害归属、洗牌库 / 掉血永久随牌成长、相邻压制、惩罚可跳过选目标、雏见泽逐张选目标后正常结束回合 | ✅ |
 | 轻音：部署联动、不占部署槽、条件迅速、按等级数加成的延迟效果 | ✅ |
 | 初始 / 未闻花名 / 凉宫 / 漆黑的子弹 / NOeSIS / 少女终末旅行 | ✅（修复、亡计双发、限制解除、放逐、生命流失 +1、人偶装置、AP 债、终末八月） |
 | 摇曳百合 / 夏洛特 / 中二病 / Little Busters / 少女歌剧 | ✅（返回牌库顶、弃牌分支、除外加攻、0 费双倍、装备防御/修复、幻象、冲击 60、东京塔） |
@@ -197,11 +197,11 @@ node server.js 8080      # 或 npm start
 │  ├─ app.js             入口：事件绑定、快捷键、启动、离线缓存预热
 │  └─ js/                交互模块（共用 window.SB）：core / unit-float / engine-loader /
 │                        mqtt / room(-util) / relay(-ctx/host/guest/solo) /
-│                        local / net / lobby / table / table-devices / panels / mid / actions / overlays
+│                        local / net / lobby / table / table-devices / panels / panels-detail / mid / actions / overlays
 ├─ test/
 │  ├─ rules.js           基础规则 41 条断言
 │  ├─ rules_new.js       新卡组/新机制断言入口（rules_new/part1~part16）
-│  ├─ mechanics.js       24 套卡组机制断言入口（mechanics/batch1~4 与 blackrock）
+│  ├─ mechanics.js       24 套卡组机制断言入口（mechanics/batch1~4、blackrock、gakkou、higurashi 等）
 │  ├─ harness.js         规则/机制断言公共夹具
 │  ├─ legacy_cards.js    已下线卡面的测试夹具（仅测试注入，不进正式卡池）
 │  ├─ arch.js            架构守卫：op 全部有实现、单文件行数上限
@@ -334,7 +334,7 @@ node test/deterministic.js     # 16 条：同种子同指纹、失败回滚不�
 node test/replay.js            # 24 条：整局重放、悔棋前缀、篡改检测、新 pending 动作
 node test/rules.js             # 41 条基础规则
 node test/rules_new.js         # 1351 条新机制
-node test/mechanics.js         # 485 条卡组机制（四批 + 黑岩 + 学院孤岛）
+node test/mechanics.js         # 744 条卡组机制（四批 + 黑岩 + 学院孤岛 + 寒蝉）
 node test/fixes.js             # 70 条修复断言（含：指令失败不扣行动点）
 node test/commands_smoke.js    # 80 张指令卡逐张使用不报错
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
@@ -350,7 +350,7 @@ Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cd
 
 CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo / local / relay（`.github/workflows/test.yml`）。
 
-当前状态：`140 项架构检查 + 16 + 24 + 41 + 1351 + 485 + 70 条断言通过`、`80 张指令逐张使用无异常`、`24 套卡组 40 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 24 套卡组（全部正式），243 张卡。
+当前状态：`140 项架构检查 + 16 + 24 + 41 + 1351 + 744 + 70 条断言通过`、`80 张指令逐张使用无异常`、`24 套卡组 40 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 24 套卡组（全部正式），243 张卡。
 
 ---
 
