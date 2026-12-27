@@ -176,8 +176,9 @@
     return '';
   }
 
-  /* 跳过选目标后还有独立效果可结算，才显示「跳过此效果」（与服务器同一条规则） */
+  /* 跳过选目标后还有独立效果可结算，或卡面显式标了 allowSkipTarget，才显示「跳过此效果」（与服务器同一条规则） */
   function canSkipCommandTarget(cd) {
+    if (cd && cd.allowSkipTarget === true) return true;
     const effs = cd && Array.isArray(cd.effects) ? cd.effects : [];
     return effs.some((e) => e.target === 'chosen') && effs.some((e) => e.target !== 'chosen');
   }
@@ -423,6 +424,8 @@
         const pool = (v.me.field || []).concat(v.foe.field || [], v.me.devices || [], v.foe.devices || []).filter(Boolean);
         return pool.length > 0;
       }
+      // 要选目标的指令：场上没有合法目标时，可跳过（allowSkipTarget / 独立效果）或允许无目标打出才可打出
+      if (cd.target && !commandAnyTarget(cd) && !canSkipCommandTarget(cd) && !cd.optionalTargetIfNone) return false;
       return true;
     }
     const lv = cd.level || 1;

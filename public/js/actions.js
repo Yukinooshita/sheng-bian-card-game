@@ -283,8 +283,13 @@
       return;
     }
     if (cd.target) {
+      // 带 allowSkipTarget 的指令场上没有合法目标时也进入选目标：中栏会显示「跳过此效果」继续结算
       S.cmd = { i, kind: cd.target };
       renderTable();
+      if (!commandAnyTarget(cd) && canSkipCommandTarget(cd)) {
+        toast('【' + cd.name + '】场上没有可选的合法目标：点中栏「跳过此效果」继续结算');
+        return;
+      }
       toast('【' + cd.name + '】请点一个' +
         (cd.target === 'enemyUnit' ? '敌方单位' : (cd.target === 'unit' ? '场上单位或装置' : '己方单位')) + '作为目标');
       return;

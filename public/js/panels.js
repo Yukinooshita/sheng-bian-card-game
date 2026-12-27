@@ -44,7 +44,7 @@
     const item = list[0];
     const key = item.kind + '|' + (item.n || '') + '|' + (item.value || '') + '|' + (item.reason || '') +
       '|' + (item.remaining || '') + '|' + (item.unitUid || '') + '|' + S.view.me.hand.length + '|' + S.view.turn +
-      '|' + (item.status || '') + '|' + (item.cids || []).join(',');
+      '|' + (item.status || '') + '|' + (item.cids || []).join(',') + '|' + (item.uids || []).join(',');
     if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); S.pickOrder = []; }
 
     wrap.classList.remove('hidden');
@@ -58,7 +58,9 @@
       graveUnitPick: '从墓地选择单位',
       viewHandBottomPick: '查看敌方手牌',
       exilePick: '选择要放逐的单位',
-      slotPick: '选择部署位置', ritualAllyPick: '选择要立即攻击的己方单位'
+      slotPick: '选择部署位置', ritualAllyPick: '选择要立即攻击的己方单位',
+      harmOrLifePick: '选择御灶神的效果',
+      feastPick: '选择承受雏见泽症候群伤害的单位'
     };
     $('pickTitle').textContent = item.kind === 'suppress' && item.status === 'pressure'
       ? '选择要遏制的单位'
@@ -81,7 +83,13 @@
                   ? '规则：每一步都不能取消或撤回'
                   : item.kind === 'viewHandBottomPick'
                     ? '规则：选中的牌加入敌方牌库底；选定后不可撤回，也可以放弃此步'
-                    : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
+                    : item.kind === 'harmOrLifePick'
+                      ? '规则：失去 1 点生命，或让 1 个己方单位/装置承受 ' + (item.value || 0) + ' 伤害；二选一，不能跳过或取消'
+                      : item.kind === 'feastPick'
+                        ? '规则：选择一个己方单位或装置承受 ' + (item.value || 0) + ' 伤害；不能跳过'
+                        : item.kind === 'allyDamage'
+                          ? '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的己方单位或装置上；不能跳过'
+                          : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
     const body = $('pickBody');
     body.innerHTML = '';
     // 额外待选（抽牌选 1 进墓地 / 选 1 个低等级单位消灭）由 mid.js 扩展渲染，命中则直接返回
@@ -289,9 +297,64 @@
       return;
     }
 
-    // 扣己方血：点一个自己的单位
+    // 御灶神：失去 1 点生命，或让 1 个己方单位/装置承受伤害（二选一，不可跳过/取消）
+    if (item.kind === 'harmOrLifePick') {
+      $('pickTip').textContent = item.reason || '御灶神：失去 1 点生命，或让一个己方单位/装置承受伤害';
+      const me = S.view.me;
+      const all = (me.field || []).concat(me.devices || []).filter(Boolean);
+      const uids = Array.isArray(item.uids) ? item.uids.map(String) : null;
+      const cands = uids ? all.filter((u) => uids.indexOf(String(u.uid)) >= 0) : all;
+      const lifeBtn = E('button', 'pick-pill targetable');
+      lifeBtn.appendChild(E('span', 'pp-name', '失去 1 点生命'));
+      lifeBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        send({ t: 'action', action: { type: 'harmOrLifePick', life: true } });
+      };
+      body.appendChild(lifeBtn);
+      cands.forEach((u) => {
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+        pill.appendChild(E('span', 'pp-name', u.name + (u.kw && u.kw.device ? '（装置）' : '')));
+        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'harmOrLifePick', uid: u.uid } });
+        };
+        body.appendChild(pill);
+      });
+      return;
+    }
+
+    // 雏见泽症候群：御灶神的主人选择己方单位/装置承受伤害（不可跳过；非当前回合玩家也可选）
+    if (item.kind === 'feastPick') {
+      $('pickTip').textContent = item.reason || '雏见泽症候群：选择 1 个己方单位或装置承受伤害';
+      const me = S.view.me;
+      const all = (me.field || []).concat(me.devices || []).filter(Boolean);
+      const uids = Array.isArray(item.uids) ? item.uids.map(String) : null;
+      const cands = uids ? all.filter((u) => uids.indexOf(String(u.uid)) >= 0) : all;
+      cands.forEach((u) => {
+        const pill = E('button', 'pick-pill targetable');
+        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
+        pill.appendChild(E('span', 'pp-name', u.name + (u.kw && u.kw.device ? '（装置）' : '')));
+        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'feastPick', uid: u.uid } });
+        };
+        body.appendChild(pill);
+      });
+      if (!cands.length) $('pickTip').textContent = '没有可以承受伤害的己方单位或装置。';
+      return;
+    }
+
+    // 扣己方血：有 uids 时只列这些候选（己方单位 + 装置），否则退回部署槽单位；不可跳过
     $('pickTip').textContent = (item.reason || '') + '（' + item.value + ' 伤害）';
-    const field = (S.view.me.field || []).filter(Boolean);
+    const me = S.view.me;
+    const allMine = (me.field || []).concat(me.devices || []).filter(Boolean);
+    const uids = Array.isArray(item.uids) && item.uids.length ? item.uids.map(String) : null;
+    const field = uids
+      ? allMine.filter((u) => uids.indexOf(String(u.uid)) >= 0)
+      : (me.field || []).filter(Boolean);
     if (!field.length) {
       $('pickTip').textContent = '没有可以承受伤害的单位，伤害落空。';
       return;
@@ -299,7 +362,7 @@
     field.forEach((u) => {
       const pill = E('button', 'pick-pill targetable');
       pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
-      pill.appendChild(E('span', 'pp-name', u.name));
+      pill.appendChild(E('span', 'pp-name', u.name + (u.kw && u.kw.device ? '（装置）' : '')));
       pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
       pill.onclick = (ev) => {
         ev.stopPropagation();
