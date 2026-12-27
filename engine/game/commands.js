@@ -300,6 +300,8 @@ module.exports = {
     const loops = twice ? 2 : 1;
     // 同一张指令的各段效果共用一份结算上下文（例如放逐记录的 banishedLevel 要传给后续效果）
     const cmdCtx = { chosenUnit, chosenUid: chosenUnit ? chosenUnit.uid : null, cmdIndex, command: true };
+    // 「也算作冲击」的指令（熙熙攘攘）：冲击光环与翻倍按施放者全场结算
+    if (def.impactCommand || card.cid === 'x_kessoku_c3') cmdCtx.impactCommand = true;
     outer:
     for (let k = 0; k < loops; k++) {
       for (let ei = 0; ei < effects.length; ei++) {

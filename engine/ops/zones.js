@@ -198,13 +198,16 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
-    // 攻击力 += 自身反击 + 防御（不登校）
+    // 攻击力 += 自身当前面板反击 + 当前防御（含光环与装备；不登校）
     case 'atkFromCounterDefense': {
+      this.recalcAll();
       t.units.forEach((u) => {
-        const add = (u.kw.counter || 0) + (u.kw.defense || 0);
+        const counter = (u.kw.counter || 0) + (u.equipCounter || 0);
+        const def = (u.kw.defense || 0) + (u.defBonus || 0) + (u.equipDefBonus || 0);
+        const add = this.r5(counter + def);
         if (add > 0) {
-          u.atkMod += this.r5(add);
-          this.log(`${u.name} 获得相当于反击+防御的 ${this.r5(add)} 攻击。`);
+          u.atkMod += add;
+          this.log(`${u.name} 获得相当于反击+防御的 ${add} 攻击。`);
         }
       });
       this.recalcAll();

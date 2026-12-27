@@ -13,12 +13,13 @@ module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
   const foe = this.foe(pid);
   switch (e.op) {
-    // 恢复冲击与攻击次数
+    // 恢复冲击与攻击次数；默认不清 tapped，需显式 clearTapped: true
     case 'resetImpact': {
+      const clearTapped = e.clearTapped === true || e.tapped === true;
       t.units.forEach((u) => {
         u.impactUsed = false;
         u.attacksLeft = u.maxAttacks;
-        u.tapped = false;
+        if (clearTapped) u.tapped = false;
         this.log(`${u.name} 的攻击次数与冲击已恢复。`);
       });
       break;

@@ -69,6 +69,7 @@ module.exports = {
         u.dieToDiscard = false;
         u.cmdDiscount = 0;
         u.impactBonus = 0;
+        u.impactDraw = 0;
         u.impactVsSuppressed = false;
         u.counterDraw = false;
         u.equipDefBonus = 0;
@@ -123,6 +124,7 @@ module.exports = {
         d.dieToDiscard = false;
         d.cmdDiscount = 0;
         d.impactBonus = 0;
+        d.impactDraw = 0;
         d.impactVsSuppressed = false;
         d.counterDraw = false;
         d.equipDefBonus = 0;
@@ -227,6 +229,9 @@ module.exports = {
             if (a.dieToDiscard) t.dieToDiscard = true;
             if (a.cmdDiscount) t.cmdDiscount = (Number(t.cmdDiscount) || 0) + 1;
             if (a.impactBonus) t.impactBonus += a.impactBonus;
+            // 海老冢智光环：每次冲击事件每张光环抽 1 张（兼容旧接线里只有 impactBonus 的小智）
+            if (a.impactDraw) t.impactDraw += a.impactDraw;
+            else if (a.impactBonus && src.cardId === 'x_kessoku_2') t.impactDraw += 1;
             if (a.impactVsSuppressed) t.impactVsSuppressed = true;
             if (a.counterDraw) t.counterDraw = true;
             if (a.commandImmune) { t.kw.immuneCmd = true; t._auraImmuneCmd = true; }

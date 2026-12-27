@@ -258,6 +258,7 @@ module.exports = {
       if (atk.kw.impact) {
         actx.impact = true;
         actx.impactBonus = atk.impactBonus || 0;
+        actx.impactVsSuppressed = !!atk.impactVsSuppressed;
         if ((def.suppress || 0) > 0 && atk.impactVsSuppressed) actx.impactMult = 2;
       }
       this.fire(atk, 'onAttack', actx);

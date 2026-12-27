@@ -56,6 +56,8 @@ module.exports = {
       case 'allAllies': return { units: me.field.filter(Boolean) };
       // 己方部署槽全部单位 + 己方装置
       case 'allAlliesWithDevices': return { units: this.fieldUnits(pid) };
+      // 敌方部署槽全部单位 + 敌方装置（与 allAlliesWithDevices 对称）
+      case 'allEnemyUnitsWithDevices': return { units: this.fieldUnits(otherOf(pid)) };
       // 刚部署的那台装置（军警 / 白毛）
       case 'deviceDeployed': return { units: ctx.device && !ctx.device.dead ? [ctx.device] : [] };
       case 'allOwnDevices': return { units: me.devices.filter(Boolean) };
@@ -193,7 +195,7 @@ module.exports = {
     if (ctx) {
       if (ctx.chosenUnit) c.chosenUid = ctx.chosenUnit.uid;
       if (ctx.attackTarget) c.attackUid = ctx.attackTarget.uid;
-      ['cmdIndex', 'command', 'impact', 'impactBonus', 'impactMult'].forEach((k) => {
+      ['cmdIndex', 'command', 'impact', 'impactBonus', 'impactMult', 'impactCommand', 'impactVsSuppressed', 'impactDraw', 'skipTarget'].forEach((k) => {
         if (ctx[k] != null) c[k] = ctx[k];
       });
     }
@@ -213,9 +215,14 @@ module.exports = {
       const task = q.pop();
       if (!task || !task.list) continue;
       const ctx = {};
+      if (task.ctx) {
+        ['cmdIndex', 'command', 'impact', 'impactBonus', 'impactMult', 'impactCommand', 'impactVsSuppressed', 'impactDraw', 'skipTarget'].forEach((k) => {
+          if (task.ctx[k] != null) ctx[k] = task.ctx[k];
+        });
+      }
       if (task.ctx && task.ctx.chosenUid) {
         const uid = task.ctx.chosenUid;
-        ctx.chosenUnit = ['P1', 'P2'].map((p) => this.me(p).field.find((u) => u && u.uid === uid)).filter(Boolean)[0] || null;
+        ctx.chosenUnit = this.unitOnField(uid);
       }
       task.list.forEach((e) => this.applyEffect(task.pid, task.source, e, ctx));
     }
@@ -243,11 +250,49 @@ module.exports = {
   },
 
 
+  // 手选压制候选：双方部署槽与装置区，排除不可压制单位与按通用隐匿判定不可选者
+  suppressPickTargets(pid) {
+    const all = [];
+    ['P1', 'P2'].forEach((q) => {
+      this.fieldUnits(q).forEach((u) => { if (u && !u.dead) all.push(u); });
+    });
+    return all.filter((u) => !(u.kw && u.kw.unsuppressible) && this.targetable(pid, u));
+  },
+
+
+  // 手选压制：交互模式挂起 suppressPick 待选，自动模式从同一候选池随机选
+  resolveSuppressPick(pid, source, e) {
+    const list = this.suppressPickTargets(pid);
+    if (!list.length) { this.log('场上没有可压制的单位。'); return; }
+    const selfHp = source && source.uid ? source.hp : 999;
+    if (this.isHuman(pid)) {
+      this.pushPending(pid, {
+        kind: 'suppress',
+        sourceUid: source && source.uid ? source.uid : null,
+        selfHp,
+        followUp: false,
+        reason: (e && e.reason) || '选择要压制的单位'
+      });
+      return;
+    }
+    const pick = list[this.rng.int(list.length)];
+    this.applySuppressPick(pid, pick, selfHp);
+  },
+
+
   applyEffect(pid, source, e, ctx) {
     ctx = ctx || {};
     if (!this.checkCond(pid, source, e, ctx)) return;
     // 只在第 N 次攻击时触发的效果（例如巴麻美）
     if (e.whenAttackIndex && ctx.attackIndex !== e.whenAttackIndex) return;
+    // 「也算作冲击」的指令伤害：把标记带进本次效果上下文，不写 impactUsed / 不触发 onAttack
+    if (e.impactCommand) ctx = Object.assign({}, ctx, { impactCommand: true, impact: true });
+    // 安和昴 / 手选压制：走 suppressPick 候选池（双方单位与装置）
+    if (e.op === 'suppressPick'
+      || (source && source.cardId === 'x_kessoku_3' && e.op === 'suppress' && e.target === 'enemyUnitRandom')) {
+      this.resolveSuppressPick(pid, source, e);
+      return;
+    }
     const t = this.resolveTargets(pid, source, e.target, ctx, e);
     if (ctx.command && t && Array.isArray(t.units)) t.units = this.filterCommandTargets(pid, t.units, ctx);
     let done = false;

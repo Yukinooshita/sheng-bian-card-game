@@ -22,19 +22,45 @@ module.exports = function (pid, source, e, ctx, t) {
         this.needAllyDamage(pid, this.r5(e.value), (source && source.name ? source.name : '效果') + '：选择一个己方单位承受 ' + this.r5(e.value) + ' 伤害', src, this.fieldUnits(pid));
         break;
       }
+      const isImpact = !!(ctx.impact || e.impactCommand || ctx.impactCommand);
+      const commandImpact = !!(e.impactCommand || ctx.impactCommand);
+      const allyUnits = this.fieldUnits(pid);
+      const vsSuppressed = !!ctx.impactVsSuppressed || allyUnits.some((u) => u && !u.dead && u.impactVsSuppressed);
+      // 光环按“来源张数”计，不按光环覆盖的目标数重复累加
+      let auraBonus = 0;
+      let auraDraw = 0;
+      allyUnits.forEach((u) => {
+        const auras = (CARDS[u.cardId] && CARDS[u.cardId].aura) || [];
+        auras.forEach((a) => {
+          if (a.cond && !this.checkCond(pid, u, { cond: a.cond }, {})) return;
+          auraBonus += Number(a.impactBonus) || 0;
+          // 兼容旧接线里只有 impactBonus 的小智光环
+          if (Number(a.impactDraw) > 0) auraDraw += Number(a.impactDraw);
+          else if (u.cardId === 'x_kessoku_2' && Number(a.impactBonus) > 0 && a.impactDraw == null) auraDraw += 1;
+        });
+      });
+      // 攻击附带冲击取攻击者身上的光环；指令「也算作冲击」取施放者全场的冲击光环
+      const impactBonus = commandImpact ? auraBonus
+        : (ctx.impactBonus != null ? Number(ctx.impactBonus) : auraBonus);
+      // 每次冲击事件按每张小智光环抽 1 张，不按目标数翻倍
+      const impactDraw = isImpact ? auraDraw : 0;
       t.units.forEach((u) => {
         let v = e.value;
         if (e.woundedValue && u.hp < u.hpMax) v = e.woundedValue;
         if (e.soleValue && this.isSoleOnField(u)) v = e.soleValue;
-        // 冲击加成：己方光环（如“己方冲击伤害+10”）与“压制单位受冲击伤害+100%”
-        if (ctx.impact && e.target === 'attackTarget') {
-          v = (Number(v) || 0) + (ctx.impactBonus || 0);
-          if (ctx.impactMult && ctx.impactMult !== 1) v = v * ctx.impactMult;
+        // 冲击加成：(基础 + impactBonus) × impactMult，逐目标独立判定是否被压制
+        if (isImpact) {
+          v = (Number(v) || 0) + impactBonus;
+          let mult = 1;
+          if ((u.suppress || 0) > 0 && vsSuppressed) mult = 2;
+          else if (e.target === 'attackTarget' && ctx.impactMult && ctx.impactMult !== 1) mult = ctx.impactMult;
+          if (mult !== 1) v = v * mult;
         }
         // 己方装置造成的伤害 +N（柴郡猫）
         if (ctx.source && ctx.source.kw && ctx.source.kw.device) v = Number(v) + this.deviceDamageBonus(pid);
         this.damageUnit(u, v, { defer: true, command: !!ctx.command, source: src });
       });
+      if (impactDraw > 0) this.draw(pid, impactDraw, '冲击');
       this.sweepDead();
       break;
     }
