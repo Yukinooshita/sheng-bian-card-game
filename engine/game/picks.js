@@ -131,8 +131,7 @@ module.exports = {
     if (!(i >= 0 && i < p.hand.length)) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
     const card = p.hand.splice(i, 1)[0];
-    // 手牌进墓地保留格挡标记
-    this.toGrave(pid, card.cid, null, card.block);
+    this.toGrave(pid, card);
     this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
     // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象
     const hasUnit = p.grave.some((raw) => {
@@ -166,7 +165,7 @@ module.exports = {
     if (!d || d.type !== 'unit') fail('只能选择单位牌');
     p.pending = p.pending.filter((x) => x !== item);
     p.grave.splice(idx, 1);
-    p.hand.push(handEntry(cid, raw && raw.block));
+    p.hand.push(handEntry(raw));
     this.addPermRule(pid, { mode: 'levelEq', level: d.level, atk: 10, hp: 10 });
     this.log(`${p.name} 从墓地选择 ${d.name} 加入手牌；己方等级 ${d.level} 的单位永久 +10/+10（奇迹与魔法）。`);
     return this.finishCommandCard(pid, item.cmd);
@@ -229,8 +228,7 @@ module.exports = {
     if (!(idx >= 0 && idx < fp.hand.length) || !snap || snap.cid !== fp.hand[idx].cid) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
     const card = fp.hand.splice(idx, 1)[0];
-    // 放回牌库底保留格挡标记
-    fp.deck.unshift(zoneEntry(card.cid, card.block));
+    fp.deck.unshift(zoneEntry(card));
     this.log(`${p.name} 查看 ${fp.name} 的手牌，将【${CARDS[card.cid].name}】放回其牌库底。`);
     return this.resumeCommandFromItem(pid, item);
   },
@@ -249,7 +247,7 @@ module.exports = {
     if (!card || card.cid !== cards[idx].cid) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
     p.hand.splice(handIdx, 1);
-    this.toGrave(pid, card.cid, null, card.block);
+    this.toGrave(pid, card);
     this.log(`${p.name} 将从抽到的牌中选中的 ${CARDS[card.cid].name} 放入阵亡区。`);
     return { ok: true };
   },
@@ -324,18 +322,24 @@ module.exports = {
   },
 
 
-  /* 指令收尾：使用次数累计、进弃牌区或第 3 次除外 */
+  /* 指令收尾：按施放者累计使用次数、进弃牌区或第 3 次除外，并按需结束回合 */
   finishCommandCard(pid, cmd) {
     if (!cmd) return { ok: true };
-    const p = this.me(pid);
+    const cmdPid = cmd.pid || pid;
+    const p = this.me(cmdPid);
     const def = CARDS[cmd.cid];
     const used = (p.commandUses[cmd.cid] = (p.commandUses[cmd.cid] || 0) + 1);
     if (used >= this.cfg.commandUsesBeforeExile || (def && def.once)) {
       p.exile.push(zoneEntry(cmd.cid, cmd.block));
-      this.fireCard(pid, cmd.cid, 'onExile');
+      this.fireCard(cmdPid, cmd.cid, 'onExile');
       this.log(`${def.name} ${def.once ? '一次性，使用后除外' : '第 ' + used + ' 次使用，除外'}。`);
     } else {
       p.discard.push(zoneEntry(cmd.cid, cmd.block));
+    }
+    // 指令附带“结束回合”：对局已结束不换
+    if (cmd.endTurn && this.phase !== 'over') {
+      this.log(`${def.name} 的效果让 ${p.name} 结束回合。`);
+      this.endTurn(cmdPid);
     }
     return { ok: true };
   },
@@ -344,7 +348,7 @@ module.exports = {
   /* 暂停的指令从 pending 恢复：执行剩余效果后收尾 */
   resumeCommandFromItem(pid, item) {
     if (!item || !item.cmd) return { ok: true };
-    const cmd = item.cmd;
+    const cmd = item.cmd; const cmdPid = cmd.pid || pid;
     // 暂停期间目标可能还在场上（含敌方单位与装置）：按 uid 在双方在场单位里重新取一次
     let src = item.chosenUid ? this.unitOnField(item.chosenUid) : null;
     if (!src && item.chosenCardId) {
@@ -362,7 +366,7 @@ module.exports = {
     if (item.banishedLevel != null) ctx.banishedLevel = item.banishedLevel;
     const rest = item.rest || [];
     for (let i = 0; i < rest.length; i++) {
-      this.applyEffect(pid, src, rest[i], ctx);
+      this.applyEffect(cmdPid, src, rest[i], ctx);
       if (this._pause) {
         const pauser = this._pause;
         this._pause = null;
@@ -375,11 +379,13 @@ module.exports = {
           chosenCardId: item.chosenCardId || (src ? src.cardId : null),
           chosenName: item.chosenName || ''
         }, pauser);
-        this.pushPending(pid, next);
+        this.pushPending(pauser.forPid || cmdPid, next);
         return { ok: true };
       }
     }
     this.sweepDead();
-    return this.finishCommandCard(pid, cmd);
+    return this.finishCommandCard(cmdPid, cmd);
   }
 };
+
+Object.assign(module.exports, require('./feast'));

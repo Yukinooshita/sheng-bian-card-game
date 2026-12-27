@@ -75,8 +75,14 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'buff': {
       const max = this.cfg && this.cfg.maxNumber != null ? this.cfg.maxNumber : 995;
       t.units.forEach((u) => {
-        if (e.atk) { u.atkMod += this.r5(e.atk); this.log(`${u.name} 永久攻击 +${e.atk}`); }
-        if (e.hp) { u.hpMod += e.hp; this.log(`${u.name} 永久血量 +${e.hp}`); }
+        // carry：随牌实体跨区域保留（记在 permAtk/permHp，不被离场清掉）；否则仍走 atkMod/hpMod
+        if (e.carry) {
+          if (e.atk) { u.permAtk = capNum((u.permAtk || 0) + this.r5(e.atk), max); this.log(`${u.name} 永久攻击 +${e.atk}`); }
+          if (e.hp) { u.permHp = capNum((u.permHp || 0) + e.hp, max); this.log(`${u.name} 永久血量 +${e.hp}`); }
+        } else {
+          if (e.atk) { u.atkMod += this.r5(e.atk); this.log(`${u.name} 永久攻击 +${e.atk}`); }
+          if (e.hp) { u.hpMod += e.hp; this.log(`${u.name} 永久血量 +${e.hp}`); }
+        }
         // 改等级同样受 995 上限约束；正数设为指定等级时装备提供的等级仍在其上累加
         if (e.level) {
           if (e.level > 0) {
@@ -130,8 +136,8 @@ module.exports = function (pid, source, e, ctx, t) {
         if (!p.hand.length) break;
         const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
-        // 手牌进阵亡区保留格挡标记
-        this.toGrave(pid, card.cid, null, card.block);
+        // 手牌进阵亡区保留格挡/随牌永久加成
+        this.toGrave(pid, card);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
       }
       break;

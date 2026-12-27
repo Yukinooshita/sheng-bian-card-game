@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, carryOf } = require('../shared');
 
 module.exports = {
 
@@ -223,11 +223,11 @@ module.exports = {
           // 其余材料的装备逐件退回装备主人的弃牌区并保留格挡标记
           const mdef = CARDS[u.cardId];
           if (mdef && mdef.inheritEquipOnUpgrade) (u.equip || []).forEach((e) => inherited.push(e));
-          else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '升变材料装备', e.block));
+          else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e, '升变材料装备', e.block));
           u.equip = [];
-          // 材料卡进弃牌区：先触发满开标记的永久账本，再落弃牌区并保留它的格挡标记
+          // 材料卡进弃牌区：先触发满开标记的永久账本，再落弃牌区并保留它的格挡与随牌永久加成
           this.triggerDiscardPenalty(u);
-          this.toDiscard(pid, u.cardId, '升变材料', u.blockGranted);
+          this.toDiscard(pid, u, '升变材料');
           this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
         }
       });
@@ -279,10 +279,10 @@ module.exports = {
       u.dead = true;
       // 带「升变时，继承装备」描述的牌把装备交给新单位；其余逐件退回装备主人弃牌区
       if (def.inheritEquipOnUpgrade) (u.equip || []).forEach((e) => inherited.push(e));
-      else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '升变材料装备', e.block));
+      else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e, '升变材料装备', e.block));
       u.equip = [];
       this.triggerDiscardPenalty(u);
-      this.toDiscard(pid, u.cardId, '升变材料', u.blockGranted);
+      this.toDiscard(pid, u, '升变材料');
       this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
     } finally {
       this._upgradingCard = prevUpgrading;
@@ -331,13 +331,13 @@ module.exports = {
     p.field[slot] = null;
     src.dead = true;
     this.clearDiscardPenalty(src);
-    // 源单位身上原有的装备随它离场：按装备主人进弃牌区并保留格挡标记
-    (src.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '装备随主人离场', e.block));
+    // 源单位身上原有的装备随它离场：按装备主人进弃牌区并保留格挡/随牌永久加成
+    (src.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e, '装备随主人离场', e.block));
     src.equip = [];
     host.equip.push({
       cid: src.cardId, atk: def.atk || 0, hp: def.hp || 0, perm: true,
       owner: pid, block: !!src.blockGranted,
-      defense: (def.kw && def.kw.equipDefense) || 0
+      defense: (def.kw && def.kw.equipDefense) || 0, ...carryOf(src)
     });
     this.recalcAll();
     this.log(`${p.name} 把 ${src.name} 装备到 ${host.name}（+${def.atk || 0}/+${def.hp || 0}）。`);
@@ -366,13 +366,13 @@ module.exports = {
     dev.dead = true;
     this.clearDiscardPenalty(dev);
     // 装置身上可能挂有装备（如 equipAnySide 的新人）：装置作为装备离场时按主人退回弃牌区并保留格挡标记
-    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e.cid, '装备随装置离场', e.block));
+    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e, '装备随装置离场', e.block));
     dev.equip = [];
     const b = def.attachBonus || (def.kw && def.kw.attachBonus) || {};
     host.equip.push({
       cid: dev.cardId, atk: dev.atk || 0, hp: dev.hp || 0,
       owner: pid, block: !!dev.blockGranted,
-      defense: b.defense || 0, counter: b.counter || 0
+      defense: b.defense || 0, counter: b.counter || 0, ...carryOf(dev)
     });
     this.recalcAll();
     this.log(`${p.name} 把装置 ${dev.name} 装备到 ${host.name}（+${dev.atk || 0}/+${dev.hp || 0}${b.defense ? '，+' + b.defense + ' 防御' : ''}${b.counter ? '，+' + b.counter + ' 反击' : ''}）。`);

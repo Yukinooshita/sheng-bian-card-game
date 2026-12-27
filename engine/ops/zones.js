@@ -68,8 +68,8 @@ module.exports = function (pid, source, e, ctx, t) {
         const at = zone.indexOf(pick.raw);
         if (at < 0) continue;
         const raw = zone.splice(at, 1)[0];
-        // 召回手牌保留格挡标记
-        p.hand.push(handEntry(cidOf(raw), raw && raw.block));
+        // 召回手牌保留格挡/随牌永久加成
+        p.hand.push(handEntry(raw));
         this.log(`${p.name} 从${e.from === 'discard' ? '弃牌区' : '阵亡区'}召回 ${CARDS[cidOf(raw)].name}。`);
       }
       break;
@@ -103,8 +103,8 @@ module.exports = function (pid, source, e, ctx, t) {
         if (!fp.hand.length) break;
         const i = this.rng.int(fp.hand.length);
         const card = fp.hand.splice(i, 1)[0];
-        // 手牌进阵亡区保留格挡标记
-        this.toGrave(fp.id, card.cid, null, card.block);
+        // 手牌进阵亡区保留格挡/随牌永久加成
+        this.toGrave(fp.id, card);
         this.log(`${fp.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
       }
       break;
@@ -128,7 +128,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const pick = drawn.length === 1 ? drawn[0] : drawn[this.rng.int(drawn.length)];
       const handIdx = p.hand.indexOf(pick);
       if (handIdx >= 0) p.hand.splice(handIdx, 1);
-      this.toGrave(pid, pick.cid, null, pick.block);
+      this.toGrave(pid, pick);
       this.log(`${p.name} 将 ${CARDS[pick.cid].name} 放入阵亡区。`);
       break;
     }
@@ -146,11 +146,11 @@ module.exports = function (pid, source, e, ctx, t) {
       const one = list[this.rng.int(list.length)];
       const idx = fp.field.findIndex((u) => u === one);
       fp.field[idx] = null;
-      // 装备随宿主离场：按装备主人进弃牌区并保留格挡标记
-      (one.equip || []).forEach((eq) => this.toDiscard(eq.owner || one.owner, eq.cid, '装备随主人离场', eq.block));
+      // 装备随宿主离场：按装备主人进弃牌区并保留格挡/随牌永久加成
+      (one.equip || []).forEach((eq) => this.toDiscard(eq.owner || one.owner, eq, '装备随主人离场', eq.block));
       one.equip = [];
-      // 返回手牌保留格挡标记
-      fp.hand.push(handEntry(one.cardId, one.blockGranted));
+      // 返回手牌保留格挡/随牌永久加成
+      fp.hand.push(handEntry(one));
       one.dead = true;
       this.clearDiscardPenalty(one);
       this.log(`${one.name} 被返回手牌，${fp.name} 抽 ${e.value || 2} 张。`);
@@ -185,8 +185,8 @@ module.exports = function (pid, source, e, ctx, t) {
         if (!p.hand.length) break;
         const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
-        // 手牌进除外区保留格挡标记
-        p.exile.push(zoneEntry(card.cid, card.block));
+        // 手牌进除外区保留格挡/随牌永久加成
+        p.exile.push(zoneEntry(card));
         lv += CARDS[card.cid].level || 0;
         this.fireCard(pid, card.cid, 'onExile');
         this.log(`${p.name} 除外 ${CARDS[card.cid].name}。`);

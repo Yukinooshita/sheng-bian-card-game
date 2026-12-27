@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, capNum, zoneEntry } = require('../shared');
+const { otherOf, fail, shuffle, capNum, zoneEntry, carryOf } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -41,10 +41,10 @@ module.exports = function (pid, source, e, ctx, t) {
           if (this.isCommandImmune(pid, u, ctx)) return;
           qp.field[slot] = null;
           u.dead = true;
-          items.push({ owner: q, cid: u.cardId, kind: 'unit', block: !!u.blockGranted, penalty: u.discardPenalty || null });
+          items.push({ owner: q, cid: u.cardId, kind: 'unit', block: !!u.blockGranted, penalty: u.discardPenalty || null, ...carryOf(u) });
           u.discardPenalty = null;
-          // 装备按装备主人与自身格挡标记入弃牌区
-          (u.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block }));
+          // 装备按装备主人与自身格挡/随牌永久加成入弃牌区
+          (u.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block, ...carryOf(eq) }));
           u.equip = [];
         });
         // 装置视为位于槽 1..n 之后的额外部署槽队列
@@ -52,16 +52,16 @@ module.exports = function (pid, source, e, ctx, t) {
           if (!d) return;
           if (this.isCommandImmune(pid, d, ctx)) return;
           d.dead = true;
-          items.push({ owner: q, cid: d.cardId, kind: 'device', block: !!d.blockGranted, penalty: d.discardPenalty || null });
+          items.push({ owner: q, cid: d.cardId, kind: 'device', block: !!d.blockGranted, penalty: d.discardPenalty || null, ...carryOf(d) });
           d.discardPenalty = null;
-          // 装置身上的装备同样按主人与格挡标记收进 items 并清空
-          (d.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block }));
+          // 装置身上的装备同样按主人与格挡/随牌永久加成收进 items 并清空
+          (d.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block, ...carryOf(eq) }));
           d.equip = [];
         });
         qp.devices = [];
       });
       const total = items.filter((x) => x.kind !== 'equip').length;
-      items.forEach((x) => { this.me(x.owner).discard.push(zoneEntry(x.cid, x.block)); });
+      items.forEach((x) => { this.me(x.owner).discard.push(zoneEntry(x)); });
       sides.forEach((q) => { this.log(`${this.me(q).name} 场上单位被魔女之夜送入弃牌区。`); });
       this.recalcAll();
       // 后发先至：按收集顺序的逆序结算“进入弃牌区时”
@@ -99,8 +99,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!fp.hand.length) break;
       const i = this.rng.int(fp.hand.length);
       const card = fp.hand.splice(i, 1)[0];
-      // 放回牌库底保留格挡标记
-      fp.deck.unshift(zoneEntry(card.cid, card.block));
+      // 放回牌库底保留格挡/随牌永久加成
+      fp.deck.unshift(zoneEntry(card));
       this.log(`${fp.name} 的 1 张手牌被放回牌库底（${CARDS[card.cid].name}）。`);
       break;
     }

@@ -34,8 +34,8 @@ module.exports = {
   // 前原圭一：己方洗牌库或失去生命时永久 +5/+5；弃掉时生命 +1
   x_higurashi_4: {
     effects: {
-      onShuffle: [{ op: 'buff', atk: 5, hp: 5, target: 'self' }],
-      onLoseLife: [{ op: 'buff', atk: 5, hp: 5, target: 'self' }],
+      onShuffle: [{ op: 'buff', atk: 5, hp: 5, target: 'self', carry: true }],
+      onLoseLife: [{ op: 'buff', atk: 5, hp: 5, target: 'self', carry: true }],
       onDiscarded: [{ op: 'healPlayer', value: 1 }]
     }
   },

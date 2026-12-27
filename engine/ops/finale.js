@@ -43,8 +43,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!fp.hand.length) break;
       const i = this.rng.int(fp.hand.length);
       const card = fp.hand.splice(i, 1)[0];
-      // 手牌放回牌库底保留格挡标记
-      fp.deck.unshift(zoneEntry(card.cid, card.block));
+      // 手牌放回牌库底保留格挡/随牌永久加成
+      fp.deck.unshift(zoneEntry(card));
       this.log(`${fp.name} 的 1 张手牌被返回牌库底（${CARDS[card.cid].name}）。`);
       break;
     }

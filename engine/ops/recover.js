@@ -24,6 +24,7 @@ module.exports = function (pid, source, e, ctx, t) {
       p.deck = shuffle(p.deck.concat(p.discard), this.rng);
       p.discard = [];
       this.log(`${p.name} 把弃牌区洗回牌库。`);
+      p.field.forEach((u) => { if (u) this.fire(u, 'onShuffle', {}); });
       this.draw(pid, e.value || 4, '效果');
       if (e.phantasm && source && !source.dead) {
         source.kw.phantasm = true;
@@ -62,7 +63,7 @@ module.exports = function (pid, source, e, ctx, t) {
         if (at < 0) continue;
         zone.splice(at, 1);
         const cid = cidOf(raw);
-        p.hand.push(handEntry(cid, raw && raw.block));
+        p.hand.push(handEntry(raw));
         this.log(`${p.name} 召回 ${CARDS[cid].name}。`);
       }
       break;
@@ -144,8 +145,8 @@ module.exports = function (pid, source, e, ctx, t) {
       const n = p.hand.length;
       for (let k = 0; k < n; k++) {
         const card = p.hand.pop();
-        // 手牌进除外区保留格挡标记
-        p.exile.push(zoneEntry(card.cid, card.block));
+        // 手牌进除外区保留格挡/随牌永久加成
+        p.exile.push(zoneEntry(card));
         this.fireCard(pid, card.cid, 'onExile');
         this.log(`${p.name} 除外 ${CARDS[card.cid].name}。`);
         this.notifyOwnExile(pid, null);

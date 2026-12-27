@@ -166,8 +166,8 @@ module.exports = function (pid, source, e, ctx, t) {
         const raw = p.grave.pop();
         const cid = cidOf(raw);
         if (!cid) break;
-        // 阵亡区对象条目进除外区保留格挡标记
-        p.exile.push(zoneEntry(cid, raw && raw.block));
+        // 阵亡区对象条目进除外区保留格挡/随牌永久加成
+        p.exile.push(zoneEntry(raw));
         this.fireCard(pid, cid, 'onExile');
         if (k % 2 === 1) {
           pairs += 1;
@@ -188,8 +188,8 @@ module.exports = function (pid, source, e, ctx, t) {
       const raw = p.exile.pop();
       const cid = cidOf(raw);
       if (!cid) { this.log('除外区没有可以召回的单位。'); break; }
-      // 除外区对象条目回手保留格挡标记
-      p.hand.push(handEntry(cid, raw && raw.block));
+      // 除外区对象条目回手保留格挡/随牌永久加成
+      p.hand.push(handEntry(raw));
       p.pendingExile.push(cid);
       this.log(`${p.name} 召回 ${CARDS[cid] ? CARDS[cid].name : cid}，下回合结束时除外。`);
       break;

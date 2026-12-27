@@ -33,19 +33,19 @@ module.exports = {
     if (idx < 0) return;
     p.devices.splice(idx, 1);
     dev.dead = true;
-    // 装置身上的装备按装备主人进弃牌区，并保留各自的格挡标记
-    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e.cid, '装备随装置离场', e.block));
+    // 装置身上的装备按装备主人进弃牌区，并保留各自的格挡/随牌永久加成
+    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e, '装备随装置离场', e.block));
     dev.equip = [];
     // 古兰吉涅尔：己方装置耐久耗尽时召回
     const recaller = p.field.find((u) => u && !u.dead && u.kw && u.kw.recallDeviceOnDurLoss);
     if (recaller) {
       // 离场到非弃牌区（召回手牌）：满开标记消除，不触发
       this.clearDiscardPenalty(dev);
-      p.hand.push(handEntry(dev.cardId, dev.blockGranted));
+      p.hand.push(handEntry(dev));
       this.log(`${dev.name} 耐久耗尽，被 ${recaller.name} 召回手牌。`);
       return;
     }
-    p.discard.push(zoneEntry(dev.cardId, dev.blockGranted));
+    p.discard.push(zoneEntry(dev));
     this.log(`${dev.name} 耐久耗尽，进入弃牌区。`);
     this.triggerDiscardPenalty(dev);
     this.fireCard(dev.owner, dev.cardId, 'onDiscard');

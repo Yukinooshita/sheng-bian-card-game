@@ -124,8 +124,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (p.hand.length) {
         const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
-        // 手牌进墓地保留格挡标记
-        this.toGrave(pid, card.cid, null, card.block);
+        // 手牌进墓地保留格挡/随牌永久加成
+        this.toGrave(pid, card);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
       }
       const idxs = [];
@@ -138,10 +138,10 @@ module.exports = function (pid, source, e, ctx, t) {
         break;
       }
       const at = idxs[this.rng.int(idxs.length)];
-      // 墓地对象回手保留格挡标记
+      // 墓地对象回手保留格挡/随牌永久加成
       const raw = p.grave.splice(at, 1)[0];
       const cid = cidOf(raw);
-      p.hand.push(handEntry(cid, raw && raw.block));
+      p.hand.push(handEntry(raw));
       const d = CARDS[cid];
       this.addPermRule(pid, { mode: 'levelEq', level: d.level, atk: 10, hp: 10 });
       this.log(`${p.name} 从墓地选择 ${d.name} 加入手牌；己方等级 ${d.level} 的单位永久 +10/+10（奇迹与魔法）。`);

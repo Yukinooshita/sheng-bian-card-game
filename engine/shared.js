@@ -38,9 +38,32 @@ const capNum = (n, max) => {
 };
 
 // 区域条目助手：弃牌/阵亡/除外/牌库默认仍是 cid 字符串（旧测试与协议不变），
-// 带永久格挡标记时放 { cid, block: true }；手牌条目是对象 { cid, uses }，带标记再加 block: true。
-const cidOf = (x) => (x && typeof x === 'object' ? x.cid : x);
-const zoneEntry = (cid, block) => (block ? { cid, block: true } : cid);
-const handEntry = (cid, block) => (block ? { cid, uses: 0, block: true } : { cid, uses: 0 });
+// 带永久格挡/随牌永久加成标记时才放对象；手牌条目是对象 { cid, uses }，再按需附加 block/permAtk/permHp。
+const cidOf = (x) => (x && typeof x === 'object' ? (x.cid != null ? x.cid : x.cardId) : x);
+const carryOf = (x) => {
+  const out = {};
+  if (!x || typeof x !== 'object') return out;
+  const atk = Number(x.permAtk) || 0;
+  const hp = Number(x.permHp) || 0;
+  if (atk) out.permAtk = atk;
+  if (hp) out.permHp = hp;
+  return out;
+};
+const entryBlock = (x, block) => (block != null ? !!block : !!(x && typeof x === 'object' && (x.block || x.blockGranted)));
+const zoneEntry = (x, block) => {
+  const cid = cidOf(x);
+  const blk = entryBlock(x, block);
+  const carry = carryOf(x);
+  if (!blk && !carry.permAtk && !carry.permHp) return cid;
+  const out = { cid };
+  if (blk) out.block = true;
+  return Object.assign(out, carry);
+};
+const handEntry = (x, block) => {
+  const cid = cidOf(x);
+  const out = { cid, uses: 0 };
+  if (entryBlock(x, block)) out.block = true;
+  return Object.assign(out, carryOf(x));
+};
 
-module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, r5, capNum, cidOf, zoneEntry, handEntry };
+module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, r5, capNum, cidOf, carryOf, zoneEntry, handEntry };

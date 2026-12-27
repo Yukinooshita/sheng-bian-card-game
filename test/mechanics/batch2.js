@@ -279,9 +279,11 @@ module.exports = function run(t) {
     g.me('P1').deck = [];
     g.me('P1').discard = ['u_yan_1'];
     g.draw('P1', 1, '效果');
-    ok(kei.atkMod === 5 && kei.hpMod === 5, '洗牌库后应永久 +5/+5，实际 ' + kei.atkMod);
+    ok(kei.permAtk === 5 && kei.permHp === 5 && kei.atk === 55 && kei.hpMax === 35,
+      '洗牌库后应随牌永久 +5/+5 且面板 +5，实际 ' + kei.permAtk + '/' + kei.permHp + ' 面板 ' + kei.atk + '/' + kei.hpMax);
     g.damagePlayer('P1', 1, null);
-    ok(kei.atkMod === 10, '失去生命后应再 +5/+5，实际 ' + kei.atkMod);
+    ok(kei.permAtk === 10 && kei.permHp === 10 && kei.atk === 60 && kei.hpMax === 40,
+      '失去生命后应再 +5/+5，实际 ' + kei.permAtk + '/' + kei.permHp + ' 面板 ' + kei.atk + '/' + kei.hpMax);
 
     // 弃掉时：只有从手牌被弃才生命 +1；从场上进弃牌区不触发
     const g2 = fresh();

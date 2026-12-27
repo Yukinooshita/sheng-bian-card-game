@@ -61,9 +61,9 @@ module.exports = {
         this.log(`${p.name} 的弃牌区洗回牌库。`);
         p.field.forEach((u) => { if (u) this.fire(u, 'onShuffle', {}); });
       }
-      // 牌库条目可能是 cid 字符串，也可能是 { cid, block:true }：抽到后把格挡标记带进手牌条目
+      // 牌库条目可能是 cid 字符串，也可能是对象：抽到后把格挡与随牌永久加成带进手牌条目
       const entry = p.deck.pop();
-      p.hand.push(handEntry(cidOf(entry), entry && entry.block));
+      p.hand.push(handEntry(entry));
       p.totalDraw++;
     }
     if (reason && n > 0) this.log(`${p.name} 抽 ${n} 张（${reason}），手牌 ${p.hand.length} 张。`);
@@ -86,12 +86,11 @@ module.exports = {
 
 
   // 把一张牌放进弃牌区，并触发它的“进入弃牌区”效果
-  // 第 2 参兼容 cid 字符串或区域条目 { cid, block }；格挡标记优先第 4 参，其次条目自带
+  // 第 2 参兼容 cid 字符串或区域条目/单位对象（保留格挡与随牌永久加成）；格挡标记优先第 4 参
   toDiscard(pid, cidOrEntry, reason, block) {
     const p = this.me(pid);
     const cid = cidOf(cidOrEntry);
-    const blk = block != null ? block : !!(cidOrEntry && typeof cidOrEntry === 'object' && cidOrEntry.block);
-    p.discard.push(zoneEntry(cid, blk));
+    p.discard.push(zoneEntry(cidOrEntry, block));
     this.fireCard(pid, cid, 'onDiscard');
     if (reason) this.log(`${p.name} 的 ${CARDS[cid] ? CARDS[cid].name : cid} 进入弃牌区（${reason}）。`);
   },
@@ -101,8 +100,7 @@ module.exports = {
   toGrave(pid, cidOrEntry, reason, block) {
     const p = this.me(pid);
     const cid = cidOf(cidOrEntry);
-    const blk = block != null ? block : !!(cidOrEntry && typeof cidOrEntry === 'object' && cidOrEntry.block);
-    p.grave.push(zoneEntry(cid, blk));
+    p.grave.push(zoneEntry(cidOrEntry, block));
     this.fireCard(pid, cid, 'onGrave');
     if (reason) this.log(`${p.name} 的 ${CARDS[cid] ? CARDS[cid].name : cid} 进入阵亡区（${reason}）。`);
   },
@@ -213,7 +211,7 @@ module.exports = {
       const card = p.hand.splice(i, 1)[0];
       if (!card) return;
       gone.push(card.cid);
-      p.discard.push(zoneEntry(card.cid, card.block));
+      p.discard.push(zoneEntry(card));
       this.fireCard(pid, card.cid, 'onDiscard');
       this.fireCard(pid, card.cid, 'onDiscarded');
       this.notifyDiscard(pid, card.cid);

@@ -63,8 +63,8 @@ module.exports = {
           u._equipLv = prevEq + (u.level - before);
         }
         const perm = this.permBonus(pid, u.cardId, u.level);
-        u.atk = u.baseAtk + u.atkMod + perm.atk;
-        u.hpMax = u.baseHp + u.hpMod + perm.hp;
+        u.atk = u.baseAtk + u.atkMod + perm.atk + (u.permAtk || 0);
+        u.hpMax = u.baseHp + u.hpMod + perm.hp + (u.permHp || 0);
         u.defBonus = 0;
         u.dieToDiscard = false;
         u.cmdDiscount = 0;
@@ -117,8 +117,8 @@ module.exports = {
           d._equipLv = dPrevEq + (d.level - dBefore);
         }
         const dp = this.permBonus(pid, d.cardId, d.level);
-        d.atk = d.baseAtk + (d.atkMod || 0) + dp.atk;
-        d.hpMax = d.baseHp + (d.hpMod || 0) + dp.hp;
+        d.atk = d.baseAtk + (d.atkMod || 0) + dp.atk + (d.permAtk || 0);
+        d.hpMax = d.baseHp + (d.hpMod || 0) + dp.hp + (d.permHp || 0);
         d.defBonus = 0;
         d.dieToDiscard = false;
         d.cmdDiscount = 0;

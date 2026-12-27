@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { fail, shuffle, r5, zoneEntry, handEntry } = require('../shared');
+const { fail, shuffle, r5, zoneEntry, handEntry, carryOf } = require('../shared');
 
 module.exports = {
 
@@ -43,15 +43,15 @@ module.exports = {
     const idx = p.field.findIndex((x) => x && x.uid === u.uid);
     if (idx < 0) return false;
     p.field[idx] = null;
-    (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e.cid, '装备随主人离场', e.block));
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e, '装备随主人离场', e.block));
     u.equip = [];
     u.dead = true;
     this.clearDiscardPenalty(u);
     if (toDeckTop) {
-      p.deck.push(zoneEntry(u.cardId, u.blockGranted));
+      p.deck.push(zoneEntry(u));
       this.log(`${u.name} 被返回牌库顶。`);
     } else {
-      p.hand.push(handEntry(u.cardId, u.blockGranted));
+      p.hand.push(handEntry(u));
       this.log(`${u.name} 被返回手牌。`);
     }
     this.fire(u, 'onLeaveField', { toDeckTop: !!toDeckTop });
@@ -83,18 +83,18 @@ module.exports = {
     const idx = p.field.findIndex((x) => x && x.uid === u.uid);
     if (idx < 0) return false;
     p.field[idx] = null;
-    (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e.cid, '装备随主人除外', e.block));
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e, '装备随主人除外', e.block));
     u.equip = [];
     u.dead = true;
     this.clearDiscardPenalty(u);
-    p.exile.push(zoneEntry(u.cardId, u.blockGranted));
+    p.exile.push(zoneEntry(u));
     this.fire(u, 'onExile', {});
     this.fireCard(u.owner, u.cardId, 'onExile');
     this.log(`${u.name} 被除外。`);
     if (opts.returnTurn) {
       this.returns = this.returns || [];
-      // 返回队列记录格挡标记，下次入场时由 turn.js 赋给新单位的 blockGranted
-      this.returns.push({ owner: u.owner, cid: u.cardId, slot: idx, turn: opts.returnTurn, block: !!u.blockGranted });
+      // 返回队列记录格挡与随牌永久加成，下次入场时由 turn.js 赋给新单位
+      this.returns.push(Object.assign({ owner: u.owner, cid: u.cardId, slot: idx, turn: opts.returnTurn, block: !!u.blockGranted }, carryOf(u)));
     }
     this.notifyOwnExile(u.owner, u);
     this.recalcAll();
@@ -160,15 +160,15 @@ module.exports = {
       p.devices.splice(di, 1);
     }
     const level = u.level;
-    (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e.cid, '装备随主人被放逐', e.block));
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e, '装备随主人被放逐', e.block));
     u.equip = [];
     u.dead = true;
     this.clearDiscardPenalty(u);
-    p.exile.push(zoneEntry(u.cardId, u.blockGranted));
+    p.exile.push(zoneEntry(u));
     this.fireCard(owner, u.cardId, 'onExile');
     this.log(`${u.name} 被放逐，将在第 ${this.turn + 1} 回合开始时召回。`);
     p.pendingRecall = p.pendingRecall || [];
-    p.pendingRecall.push({ cid: u.cardId, turn: this.turn + 1, level, block: !!u.blockGranted });
+    p.pendingRecall.push(Object.assign({ cid: u.cardId, turn: this.turn + 1, level, block: !!u.blockGranted }, carryOf(u)));
     this.notifyOwnExile(owner, u);
     this.recalcAll();
     return level;
@@ -202,11 +202,11 @@ module.exports = {
     const di = (p.devices || []).findIndex((d) => d && d.uid === u.uid);
     if (di < 0) return false;
     p.devices.splice(di, 1);
-    (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e.cid, '装备随主人离场', e.block));
+    (u.equip || []).forEach((e) => this.toDiscard(e.owner || owner, e, '装备随主人离场', e.block));
     u.equip = [];
     u.dead = true;
     this.clearDiscardPenalty(u);
-    p.grave.push(zoneEntry(u.cardId, u.blockGranted));
+    p.grave.push(zoneEntry(u));
     this.log(`${u.name} 被消灭，进入阵亡区。`);
     this.fireCard(owner, u.cardId, 'onGrave');
     this.recalcAll();
@@ -250,8 +250,8 @@ module.exports = {
   // 把一张手牌放上场：处理手牌累积加成、临时部署加成、迅速/闪击条件
   placeUnit(pid, card, cid) {
     const unit = this.makeUnit(cid, pid);
-    // 手牌条目带永久格挡标记时，新上场的单位恢复一层可用格挡（blockUsed 由 makeUnit 初始为 false）
-    if (card && card.block) unit.blockGranted = true;
+    // 手牌条目带永久格挡/随牌永久加成时，新上场的单位一并带入（blockUsed 由 makeUnit 初始为 false）
+    if (card && card.block) unit.blockGranted = true; unit.permAtk = (card && Number(card.permAtk)) || 0; unit.permHp = (card && Number(card.permHp)) || 0;
     if (card.hAtk) { unit.atkMod += card.hAtk; unit.hpMod += card.hHp || 0; }
     const db = this.me(pid).deployBuff;
     if (db) {
@@ -375,8 +375,8 @@ module.exports = {
     }
     if (info.type === 'return') {
       const unit = this.makeUnit(info.cid, pid);
-      // 除外返回保留格挡标记（已不再有“等级 ≥ Ⅳ 返回即眩晕”）
-      if (info.block) unit.blockGranted = true;
+      // 除外返回保留格挡与随牌永久加成（已不再有“等级 ≥ Ⅳ 返回即眩晕”）
+      if (info.block) unit.blockGranted = true; unit.permAtk = Number(info.permAtk) || 0; unit.permHp = Number(info.permHp) || 0;
       const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽。`;
       this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log });
       return;

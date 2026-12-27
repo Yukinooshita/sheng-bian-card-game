@@ -76,8 +76,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (idx >= 0) {
         const card = fp.hand.splice(idx, 1)[0];
         const cid = card.cid;
-        // 手牌进除外区保留格挡标记
-        fp.exile.push(zoneEntry(cid, card.block));
+        // 手牌进除外区保留格挡/随牌永久加成
+        fp.exile.push(zoneEntry(card));
         this.fireCard(fp.id, cid, 'onExile');
         this.log(`${fp.name} 手牌中的 ${CARDS[cid].name} 被除外。`);
       } else {

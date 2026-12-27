@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry } = require('../shared');
+const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry, carryOf } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -32,8 +32,8 @@ module.exports = function (pid, source, e, ctx, t) {
           if (!qp.hand.length) break;
           const i = this.rng.int(qp.hand.length);
           const card = qp.hand.splice(i, 1)[0];
-          // 手牌进阵亡区保留格挡标记
-          this.toGrave(q, card.cid, null, card.block);
+          // 手牌进阵亡区保留格挡/随牌永久加成
+          this.toGrave(q, card);
         }
         this.log(`${qp.name} 将 ${n} 张手牌放入阵亡区。`);
         this.draw(q, n, '效果');
@@ -110,7 +110,7 @@ module.exports = function (pid, source, e, ctx, t) {
         const d = CARDS[cid];
         target.equip.push({
           cid, atk: d.atk || 0, hp: 0, levelBonus: d.level, perm: true,
-          owner: pid, block: !!(raw && raw.block)
+          owner: pid, block: !!(raw && raw.block), ...carryOf(raw)
         });
         n += 1;
         this.log(`${d.name} 作为装备挂到 ${target.name} 上（攻 +${d.atk || 0}）。`);
@@ -196,8 +196,8 @@ module.exports = function (pid, source, e, ctx, t) {
         for (let i = qp.hand.length - 1; i >= 0; i--) {
           if (qp.hand[i].cid !== e.cid) continue;
           const card = qp.hand.splice(i, 1)[0];
-          // 手牌进弃牌区保留格挡标记
-          qp.discard.push(zoneEntry(card.cid, card.block));
+          // 手牌进弃牌区保留格挡/随牌永久加成
+          qp.discard.push(zoneEntry(card));
           n += 1;
           this.fireCard(q, card.cid, 'onDiscard');
           this.fireCard(q, card.cid, 'onDiscarded');
@@ -207,34 +207,12 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 雏见泽症候群：双方弃掉所有御灶神，每弃 1 张其主人吃 20 伤害（没有单位就掉 1 血）
+    // 雏见泽症候群：施放者先→对方；每人先弃光手牌御灶神，再逐张由主人选己方单位/装置承受伤害（无则失 1 命）
     case 'feast': {
-      ['P1', 'P2'].forEach((q) => {
-        const qp = this.me(q);
-        let n = 0;
-        for (let i = qp.hand.length - 1; i >= 0; i--) {
-          if (qp.hand[i].cid !== e.cid) continue;
-          const card = qp.hand.splice(i, 1)[0];
-          // 手牌进弃牌区保留格挡标记
-          qp.discard.push(zoneEntry(card.cid, card.block));
-          n += 1;
-          this.fireCard(q, card.cid, 'onDiscard');
-          this.fireCard(q, card.cid, 'onDiscarded');
-          this.notifyDiscard(q);
-        }
-        for (let k = 0; k < n; k++) {
-          const list = this.filterCommandTargets(pid, qp.field.filter(Boolean), ctx);
-          if (list.length) {
-            const one = list[this.rng.int(list.length)];
-            this.damageUnit(one, e.value || 20, { defer: true });
-          } else {
-            this.damagePlayer(q, 1, source);
-          }
-        }
-        this.log(`${qp.name} 弃掉 ${n} 张 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}，结算 ${n} 次。`);
+      const res = this.feastStep({
+        cid: e.cid, value: e.value || 20, order: [pid, otherOf(pid)], oi: 0, left: null
       });
-      this.sweepDead();
-      this.recalcAll();
+      if (res === 'done') { this.sweepDead(); this.recalcAll(); }
       break;
     }
     // 对目标造成伤害，并压制它左右相邻的单位（惩罚）

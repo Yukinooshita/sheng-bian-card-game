@@ -31,7 +31,7 @@ module.exports = {
         || a.type === 'handToGravePick' || a.type === 'graveUnitPick'
         || a.type === 'viewHandBottomPick' || a.type === 'addOneOfPick' || a.type === 'slotPick'
         || a.type === 'exilePick' || a.type === 'drawGravePick' || a.type === 'destroyLowPick'
-        || a.type === 'ritualAllyPick' || a.type === 'harmOrLifePick') {
+        || a.type === 'ritualAllyPick' || a.type === 'harmOrLifePick' || a.type === 'feastPick') {
         // 自己回合、对手回合都可以先把这个选择做完
         result = a.type === 'discardPick' ? this.doDiscardPick(pid, a)
           : a.type === 'allyDamagePick' ? this.doAllyDamagePick(pid, a)
@@ -47,9 +47,12 @@ module.exports = {
           : a.type === 'destroyLowPick' ? this.doDestroyLowPick(pid, a)
           : a.type === 'ritualAllyPick' ? this.doRitualAllyPick(pid, a)
           : a.type === 'harmOrLifePick' ? this.doHarmOrLifePick(pid, a)
+          : a.type === 'feastPick' ? this.doFeastPick(pid, a)
           : this.doViewHandBottomPick(pid, a);
       } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
+      } else if (['P1', 'P2'].some((q) => (this.me(q).pending || []).some((x) => x && x.kind === 'feastPick'))) {
+        return { ok: false, error: '请先完成雏见泽症候群的选择' };
       } else if (this.deployBusy()) {
         return { ok: false, error: '入场事务的待选尚未完成，请先完成选择' };
       } else if (pid !== this.active) {
@@ -143,8 +146,8 @@ module.exports = {
     });
     uniq.forEach((i) => {
       const card = p.hand[i];
-      // 换掉的手牌进弃牌区时保留格挡标记
-      if (card) p.discard.push(zoneEntry(card.cid, card.block));
+      // 换掉的手牌进弃牌区时保留格挡标记与随牌永久加成
+      if (card) p.discard.push(zoneEntry(card));
     });
     p.hand = p.hand.filter((c, i) => !uniq.includes(i));
     this.draw(pid, uniq.length, '换牌');
@@ -291,8 +294,8 @@ module.exports = {
     this.log(`${p.name} 使用指令 ${def.name}（第 ${cmdIndex} 张）。`);
     if (skipTarget) this.log(`${p.name} 跳过 ${def.name} 的选目标效果。`);
     const twice = this.ownHasKw(pid, 'doubleZeroCommand') && (def.cost || 0) === 0;
-    // 指令元信息带上手牌条目的格挡标记，暂停恢复后 finishCommandCard 才能保留 {cid, block:true}
-    const cmdMeta = { cid: inst.cid, name: def.name, cmdIndex, skipTarget, block: !!inst.block };
+    // 指令元信息带上格挡标记、施放者与结束回合标记，暂停恢复后 finishCommandCard 才能正确收尾
+    const cmdMeta = { cid: inst.cid, name: def.name, cmdIndex, skipTarget, block: !!inst.block, pid, endTurn: effects.some((e) => e.endTurn) };
     let paused = false;
     const loops = twice ? 2 : 1;
     // 同一张指令的各段效果共用一份结算上下文（例如放逐记录的 banishedLevel 要传给后续效果）
@@ -316,7 +319,7 @@ module.exports = {
             chosenCardId: chosenUnit ? chosenUnit.cardId : null,
             chosenName: chosenUnit ? chosenUnit.name : ''
           }, pauser);
-          this.pushPending(pid, item);
+          this.pushPending(pauser.forPid || pid, item);
           paused = true;
           break outer;
         }
@@ -324,22 +327,7 @@ module.exports = {
     }
     if (paused) return { ok: true };
     this.sweepDead();
-
-    inst.uses += 1;
-    const used = (p.commandUses[inst.cid] = (p.commandUses[inst.cid] || 0) + 1);
-    if (used >= this.cfg.commandUsesBeforeExile || def.once) {
-      p.exile.push(zoneEntry(inst.cid, inst.block));
-      this.fireCard(pid, inst.cid, 'onExile');
-      this.log(`${def.name} ${def.once ? '一次性，使用后除外' : '第 ' + used + ' 次使用，除外'}。`);
-    } else {
-      p.discard.push(zoneEntry(inst.cid, inst.block));
-    }
-    // 指令附带“结束回合”（一切都会结束 / K-ON / 茶）
-    if (effects.some((e) => e.endTurn) && !this.over) {
-      this.log(`${def.name} 的效果让 ${p.name} 结束回合。`);
-      this.endTurn(pid);
-    }
-    return { ok: true };
+    return this.finishCommandCard(pid, cmdMeta);
   },
 
 
@@ -392,7 +380,7 @@ module.exports = {
       });
     }
     this.sweepDead();
-    p.exile.push(zoneEntry(cid, raw && raw.block));
+    p.exile.push(zoneEntry(raw));
     this.log(`${def.name} 发动后除外。`);
     return { ok: true };
   }

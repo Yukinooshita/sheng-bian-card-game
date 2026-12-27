@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5, cidOf, zoneEntry, handEntry } = require('../shared');
+const { otherOf, fail, shuffle, r5, cidOf, zoneEntry, handEntry, carryOf } = require('../shared');
 
 module.exports = {
 
@@ -91,7 +91,7 @@ module.exports = {
       list.forEach((r) => {
         if (!r) return;
         if (this.turn >= r.turn) {
-          out.push({ owner: q, cid: r.cid, turn: r.turn, level: r.level, block: !!r.block });
+          out.push(Object.assign({ owner: q, cid: r.cid, turn: r.turn, level: r.level, block: !!r.block }, carryOf(r)));
         } else {
           rest.push(r);
         }
@@ -128,7 +128,7 @@ module.exports = {
       }
       const raw = ex.splice(ei, 1)[0];
       const block = !!(r.block || (raw && typeof raw === 'object' && raw.block));
-      p.hand.push(handEntry(r.cid, block));
+      p.hand.push(handEntry(r, block));
       const handIdx = p.hand.length - 1;
       const isDev = !!(def.kw && def.kw.device);
       let slot = null;
@@ -187,20 +187,20 @@ module.exports = {
       const r = due[di];
       // 效果入场落点：无空槽进弃牌区；真人有 ≥2 空槽挂 slotPick，选后由 applySlotPick 继续入场
       const pick = this.requestEffectSlot(pid, `除外返回：选择 ${CARDS[r.cid] ? CARDS[r.cid].name : r.cid} 的部署位置`, {
-        type: 'return', cid: r.cid, block: !!r.block
+        type: 'return', cid: r.cid, block: !!r.block, ...carryOf(r)
       });
       if (pick.pending) {
         p.turnStartResume = { pid, turn: this.turn, extraDraw: extraDraw || 0, due: due.slice(di + 1) };
         return 'suspended';
       }
       if (pick.none) {
-        this.toDiscard(pid, r.cid, '除外后没有空槽可回', r.block);
+        this.toDiscard(pid, r, '除外后没有空槽可回', r.block);
         continue;
       }
       const slot = pick.slot;
       const unit = this.makeUnit(r.cid, pid);
-      // 除外返回保留格挡标记（离场后恢复可用）
-      if (r.block) unit.blockGranted = true;
+      // 除外返回保留格挡与随牌永久加成（离场后恢复可用）
+      if (r.block) unit.blockGranted = true; unit.permAtk = Number(r.permAtk) || 0; unit.permHp = Number(r.permHp) || 0;
       const log = `${unit.name} 结束除外，回到第 ${slot + 1} 槽。`;
       this.beginDeploy(pid, unit, { slot, device: false, ascend: false, log });
       if ((p.deploySuspend || []).length) {
@@ -231,7 +231,7 @@ module.exports = {
         ctx.recallDue.forEach((r) => {
           const qp = this.me(r.owner || pid);
           qp.pendingRecall = qp.pendingRecall || [];
-          qp.pendingRecall.push({ cid: r.cid, turn: r.turn, level: r.level, block: !!r.block });
+          qp.pendingRecall.push(Object.assign({ cid: r.cid, turn: r.turn, level: r.level, block: !!r.block }, carryOf(r)));
         });
       }
       return;
@@ -305,16 +305,16 @@ module.exports = {
     units.forEach((u) => {
       p.field[p.field.findIndex((x) => x === u)] = null;
       // 装备按主人进弃牌区并保留格挡标记；单位进牌库保留格挡标记
-      (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e.cid, '漫无止境的八月', e.block));
+      (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e, '漫无止境的八月', e.block));
       u.equip = [];
       u.dead = true;
       this.clearDiscardPenalty(u);
-      p.deck.push(zoneEntry(u.cardId, u.blockGranted));
+      p.deck.push(zoneEntry(u));
     });
     for (let k = 0; k < n; k++) {
       const entry = p.discard.pop();
       if (!entry) break;
-      p.hand.push(handEntry(cidOf(entry), entry && entry.block));
+      p.hand.push(handEntry(entry));
     }
     this.discardRandom(pid, n);
     this.log(`漫无止境的八月：${p.name} 场上 ${n} 个单位回到牌库顶，召回并弃掉 ${n} 张。`);
@@ -385,7 +385,7 @@ module.exports = {
         const hi = p.hand.findIndex((h) => h.cid === cid);
         if (hi < 0) return;
         const h = p.hand.splice(hi, 1)[0];
-        p.exile.push(zoneEntry(h.cid, h.block));
+        p.exile.push(zoneEntry(h));
         this.log(`${CARDS[cid] ? CARDS[cid].name : cid} 到点被除外。`);
       });
       p.pendingExile = [];

@@ -40,7 +40,7 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       const i = this.rng.int(fp.hand.length);
       const card = fp.hand.splice(i, 1)[0];
-      fp.deck.unshift(zoneEntry(card.cid, card.block));
+      fp.deck.unshift(zoneEntry(card));
       this.log(`${fp.name} 的 1 张手牌被放回牌库底（${CARDS[card.cid].name}）。`);
       break;
     }

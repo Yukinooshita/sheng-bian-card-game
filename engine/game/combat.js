@@ -99,8 +99,8 @@ module.exports = {
     unit.dead = true;
     // 默认 toGrave=true 视为阵亡；直接送进阵亡区的“消灭”类传入 { die:false }
     const die = opts.die != null ? !!opts.die : !!toGrave;
-    // 装备回到装备主人的弃牌区，并保留装备自身的格挡标记
-    (unit.equip || []).forEach((e) => this.toDiscard(e.owner || unit.owner, e.cid, '装备随主人阵亡', e.block));
+    // 装备回到装备主人的弃牌区，并保留装备自身的格挡/随牌永久加成
+    (unit.equip || []).forEach((e) => this.toDiscard(e.owner || unit.owner, e, '装备随主人阵亡', e.block));
     unit.equip = [];
     const redirect = die && unit.dieToDiscard;
     const goGrave = toGrave && !redirect;
@@ -108,7 +108,7 @@ module.exports = {
     if (goGrave) {
       // 阵亡进阵亡区：满开标记直接消除，不触发
       this.clearDiscardPenalty(unit);
-      p.grave.push(zoneEntry(unit.cardId, unit.blockGranted));
+      p.grave.push(zoneEntry(unit));
       this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡' : '进入阵亡区'}，进入阵亡区。`);
       if (die) {
         this.fireCard(unit.owner, unit.cardId, 'onDie');
@@ -117,7 +117,7 @@ module.exports = {
       this.fireCard(unit.owner, unit.cardId, 'onGrave');
       if (twice) this.fireCard(unit.owner, unit.cardId, 'onGrave');
     } else {
-      p.discard.push(zoneEntry(unit.cardId, unit.blockGranted));
+      p.discard.push(zoneEntry(unit));
       this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡，进入弃牌区' : '耐久耗尽，进入弃牌区'}。`);
       if (die) {
         this.fireCard(unit.owner, unit.cardId, 'onDie');

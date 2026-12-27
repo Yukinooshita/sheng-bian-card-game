@@ -170,6 +170,8 @@ module.exports = {
       hpMax: (def.hp || 0) + perm.hp,
       atkMod: 0,      // 永久加成（buff 效果累加）
       hpMod: 0,
+      permAtk: 0,     // 随牌实体跨区域的永久加成（carry buff）
+      permHp: 0,
       dmg: 0,          // 累计受到的伤害；血量 = hpMax - dmg
       defBonus: 0,     // 光环给的额外防御
       equip: [],       // 装备在它身上的卡（{cid, atk, hp}）

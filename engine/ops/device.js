@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry } = require('../shared');
+const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry, carryOf } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -37,7 +37,7 @@ module.exports = function (pid, source, e, ctx, t) {
         }
         if (idx < 0) break;
         const raw = p.discard.splice(idx, 1)[0];
-        p.hand.push(handEntry(cidOf(raw), raw && raw.block));
+        p.hand.push(handEntry(raw));
         this.log(`${p.name} 从弃牌区召回 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
       }
       break;
@@ -49,8 +49,8 @@ module.exports = function (pid, source, e, ctx, t) {
       if (idx < 0) { this.log('手里没有装置可以除外。'); break; }
       const card = p.hand.splice(idx, 1)[0];
       const cid = card.cid;
-      // 手牌进除外区保留格挡标记
-      p.exile.push(zoneEntry(cid, card.block));
+      // 手牌进除外区保留格挡/随牌永久加成
+      p.exile.push(zoneEntry(card));
       this.log(`${p.name} 除外手牌中的 ${CARDS[cid].name}。`);
       this.draw(pid, e.value || 2, '首席哥');
       break;
@@ -70,10 +70,10 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       if (!pools.length) { this.log('场上没有可以装备的单位。'); break; }
       const pick = pools.reduce((a, b) => (b.atk > a.atk ? b : a), pools[0]);
-      // 装备条目记录来源主人与来源牌是否带格挡标记
+      // 装备条目记录来源主人、格挡标记与随牌永久加成
       const entry = {
         cid: pick.cardId, atk: pick.atk || 0, hp: pick.hp || 0, level: pick.level,
-        owner: pick.owner, block: !!pick.blockGranted
+        owner: pick.owner, block: !!pick.blockGranted, ...carryOf(pick)
       };
       source.equip.push(entry);
       if (pick.owner === pid) {
@@ -146,8 +146,8 @@ module.exports = function (pid, source, e, ctx, t) {
         const raw = p.discard.pop();
         const cid = cidOf(raw);
         if (!cid) break;
-        // 弃牌区顶对象条目进除外区保留格挡标记
-        p.exile.push(zoneEntry(cid, raw && raw.block));
+        // 弃牌区顶对象条目进除外区保留格挡/随牌永久加成
+        p.exile.push(zoneEntry(raw));
         this.log(`${p.name} 除外弃牌区顶的 ${CARDS[cid] ? CARDS[cid].name : cid}。`);
         this.fireCard(pid, cid, 'onExile');
         if (e.vision) {

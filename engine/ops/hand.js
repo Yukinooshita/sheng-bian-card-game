@@ -59,8 +59,8 @@ module.exports = function (pid, source, e, ctx, t) {
         while (p.hand.length > (e.value || 2)) {
           const i = this.rng.int(p.hand.length);
           const card = p.hand.splice(i, 1)[0];
-          // 手牌进阵亡区保留格挡标记
-          this.toGrave(q, card.cid, null, card.block);
+          // 手牌进阵亡区保留格挡/随牌永久加成
+          this.toGrave(q, card);
           this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
         }
       });
@@ -80,8 +80,8 @@ module.exports = function (pid, source, e, ctx, t) {
         if (!p.hand.length) break;
         const i = this.rng.int(p.hand.length);
         const card = p.hand.splice(i, 1)[0];
-        // 手牌进阵亡区保留格挡标记
-        this.toGrave(pid, card.cid, null, card.block);
+        // 手牌进阵亡区保留格挡/随牌永久加成
+        this.toGrave(pid, card);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
       }
       break;
@@ -94,8 +94,8 @@ module.exports = function (pid, source, e, ctx, t) {
         const d = CARDS[p.hand[i].cid];
         if (d && d.type === 'command') {
           const card = p.hand.splice(i, 1)[0];
-          // 指令手牌进弃牌区保留格挡标记
-          p.discard.push(zoneEntry(card.cid, card.block));
+          // 指令手牌进弃牌区保留格挡/随牌永久加成
+          p.discard.push(zoneEntry(card));
           n += 1;
           this.fireCard(pid, card.cid, 'onDiscard');
           this.fireCard(pid, card.cid, 'onDiscarded');
