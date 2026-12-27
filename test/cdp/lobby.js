@@ -16,6 +16,25 @@ async function run(ctx) {
     throw new Error('等待页面元素超时：' + label);
   };
 
+  // 0. 大厅两栏：左（标题 + 入口面板）| 右（规则速览 2×2），两栏并排不重叠、不横向溢出
+  const home = JSON.parse(await evalJs(`(function(){
+    const R=(e)=>{const r=e.getBoundingClientRect(); return {l:Math.round(r.left),r:Math.round(r.right),t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width)};};
+    const entry=R(document.getElementById('lobbyEntry')), teaser=R(document.getElementById('rulesTeaser'));
+    const items=[...document.querySelectorAll('#rulesTeaser .rt-item')].map((e)=>e.getBoundingClientRect());
+    const cols=[...new Set(items.map((r)=>Math.round(r.left)))].length;
+    const rows=[...new Set(items.map((r)=>Math.round(r.top)))].length;
+    return JSON.stringify({entry:entry, teaser:teaser, items:items.length, cols:cols, rows:rows,
+      heroInLeft: !!document.getElementById('lobbyHero').closest('.lobby-left') && !!document.getElementById('lobbyEntry').closest('.lobby-left'),
+      vw:innerWidth, scrollW:document.documentElement.scrollWidth});
+  })()`));
+  console.log('大厅两栏', home);
+  if (home.items !== 4 || home.cols !== 2 || home.rows !== 2) throw new Error('规则速效应为 2×2：' + JSON.stringify(home));
+  if (!home.heroInLeft) throw new Error('标题与入口面板应在同一左栏');
+  if (home.entry.r > home.teaser.l + 1) throw new Error('入口面板应与规则速览并排不重叠：' + JSON.stringify(home));
+  if (Math.min(home.entry.b, home.teaser.b) - Math.max(home.entry.t, home.teaser.t) < 20) throw new Error('入口面板与规则速览应在同一行：' + JSON.stringify(home));
+  if (home.teaser.w < 120) throw new Error('大厅右栏规则速览宽度异常：' + home.teaser.w);
+  if (home.scrollW > home.vw + 1) throw new Error('大厅不应横向溢出：' + home.scrollW + ' / ' + home.vw);
+
   // 1. 建房后直接进入房间视图：入口区隐藏、房间面板可见；房间码在面板左上，准备按钮在自己座位卡内
   await evalJs(`document.getElementById('nameInput').value='大厅玩家';document.getElementById('createBtn').click();`);
   await waitFor(`!!(window.__sbDebug && window.__sbDebug.S.lobby)`, '房间大厅信息');
@@ -114,28 +133,87 @@ async function run(ctx) {
   const sz = view.size;
   if (Math.abs(sz.hReady - sz.hState) > 1) throw new Error('准备按钮与对手状态块高度差应 ≤1px：' + JSON.stringify(sz));
   if (Math.abs(sz.wReady - sz.wState) > 2) throw new Error('准备按钮与对手状态块宽度差应 ≤2px：' + JSON.stringify(sz));
-  if (sz.dy > 1) throw new Error('准备按钮与对手状态块垂直中心差应 ≤1px：' + JSON.stringify(sz));
+  // 席位改为上下竖排：自己席位在上、对手席位在下，两枚按钮垂直相隔一行而不是并排
+  if (!(sz.dy > 20)) throw new Error('席位竖排后准备按钮应在对手状态块上方：' + JSON.stringify(sz));
   if (Math.abs(sz.rightReady - sz.rightState) > 2) throw new Error('准备按钮与对手状态块距各自座位卡右边缘的距离差应 ≤2px：' + JSON.stringify(sz));
   await shot('shot_lobby_room.png');
 
-  // 2. 房间视图仍可滚动；顶栏不再出现房间码 / 准备按钮
-  await evalJs(`(function(){const l=document.getElementById('lobby'); l.scrollTop=l.scrollHeight;})()`);
-  await sleep(300);
-  const topState = JSON.parse(await evalJs(`(function(){
-    const l=document.getElementById('lobby');
-    const tb=document.querySelector('.topbar');
-    return JSON.stringify({
-      scrollTop:Math.round(l.scrollTop), maxScroll:Math.round(l.scrollHeight-l.clientHeight),
+  // 2. 房间两栏：左房间面板（房间号 + 竖排席位 + 准备）/ 右卡组面板（#deckCount / #deckSearch / #deckList），
+  //    两栏并排不重叠；滚动改在右栏 #deckList 内部；顶栏不再出现房间码 / 准备按钮
+  const room = JSON.parse(await evalJs(`(function(){
+    const R=(e)=>{const r=e.getBoundingClientRect(); return {l:Math.round(r.left),r:Math.round(r.right),t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height)};};
+    const q=(s)=>document.querySelector(s);
+    const qa=(s)=>[...document.querySelectorAll(s)];
+    const left=q('#roomPanel .room-left'), right=q('#roomPanel .room-right');
+    const dl=document.getElementById('deckList');
+    const tb=q('.topbar');
+    const seats=qa('#roomPanel .room-left .seats .seat').map((e)=>e.getBoundingClientRect());
+    // 24 套全收起时刚好排满，展开第一套卡表让右栏溢出，才测得到内部滚动
+    const caret=dl.querySelector('.deck-item .deck-caret');
+    if(caret) caret.click();
+    const expanded=dl.scrollHeight>dl.clientHeight+4;
+    dl.scrollTop=120;
+    const scrolled=Math.round(dl.scrollTop);
+    const lobby=document.getElementById('lobby');
+    const out={
+      expanded: expanded,
+      left:R(left), right:R(right),
+      leftHasCode: !!q('#roomPanel .room-left #roomCode'),
+      seats: seats.length,
+      seatsVertical: seats.length===2 && seats[1].top>=seats[0].bottom-1,
+      leftHasReady: !!q('#roomPanel .room-left #readyBtn'),
+      rightHasCount: !!q('#roomPanel .room-right #deckCount'),
+      rightHasSearch: !!q('#roomPanel .room-right #deckSearch'),
+      rightHasList: !!q('#roomPanel .room-right #deckList'),
+      scrollable: expanded && scrolled>0,
+      overflowY: getComputedStyle(dl).overflowY,
+      lobbyScroll: Math.round(lobby.scrollHeight-lobby.clientHeight),
       topRoomCode: !!tb.querySelector('#roomCode'),
       topReady: !!tb.querySelector('#readyBtn'),
       topRoom: !!tb.querySelector('.top-room')
-    });
+    };
+    dl.scrollTop=0;
+    // 收起第一套卡表，恢复“初始无展开”的状态
+    const caret2=dl.querySelector('.deck-item .deck-caret');
+    if(caret2) caret2.click();
+    return JSON.stringify(out);
   })()`));
-  console.log('房间视图滚动与顶栏', topState);
-  if (!(topState.maxScroll > 0 && topState.scrollTop > 0)) throw new Error('房间视图应仍可滚动：' + JSON.stringify(topState));
-  if (topState.topRoomCode || topState.topReady || topState.topRoom) throw new Error('顶栏不应再出现房间码 / 准备按钮：' + JSON.stringify(topState));
-  await evalJs(`document.getElementById('lobby').scrollTop = 0`);
-  await sleep(200);
+  console.log('房间两栏', room);
+  if (!(room.left.r <= room.right.l + 1 && room.left.l < room.right.l)) throw new Error('房间面板应左右两栏且不重叠：' + JSON.stringify(room));
+  if (Math.min(room.left.b, room.right.b) - Math.max(room.left.t, room.right.t) < 100) throw new Error('房间左右两栏应在同一行：' + JSON.stringify(room));
+  if (!room.leftHasCode || room.seats !== 2 || !room.seatsVertical || !room.leftHasReady) throw new Error('左栏应含房间号 + 竖排两个席位 + 准备按钮：' + JSON.stringify(room));
+  if (!room.rightHasCount || !room.rightHasSearch || !room.rightHasList) throw new Error('右栏应含卡组数量 / 搜索框 / 卡组列表：' + JSON.stringify(room));
+  if (!room.scrollable || (room.overflowY !== 'auto' && room.overflowY !== 'scroll')) throw new Error('右栏 #deckList 应内部可滚动：' + JSON.stringify(room));
+  if (room.lobbyScroll > 1) throw new Error('房间视图不应再出主滚动条：' + room.lobbyScroll);
+  if (room.topRoomCode || room.topReady || room.topRoom) throw new Error('顶栏不应再出现房间码 / 准备按钮：' + JSON.stringify(room));
+
+  // 2.1 弹层宽度符合方案 §6：卡组一览≈860 / 卡组说明≈900 / 规则速查≈820，且不超过视口
+  const overlayW = JSON.parse(await evalJs(`(function(){
+    const ov=document.getElementById('overlay'), card=document.getElementById('overlayCard');
+    const w=()=>Math.round(card.getBoundingClientRect().width);
+    const hidden=()=>ov.classList.contains('hidden');
+    const close=()=>{const b=[...card.querySelectorAll('.btn')].find((x)=>x.textContent.trim()==='关闭'); if(b) b.click();};
+    const out={vw:innerWidth};
+    document.getElementById('catalogBtn').click();
+    out.catalog={mode:ov.dataset.mode, w:w(), hidden:hidden(), rows:card.querySelectorAll('.cat-row').length};
+    const row=card.querySelector('.cat-row'); if(row) row.click();
+    out.deck={mode:ov.dataset.mode, w:w(), hidden:hidden()};
+    close();
+    const rb=[...document.querySelectorAll('.top-right .btn')].find((b)=>b.textContent.trim()==='规则');
+    if(rb) rb.click();
+    out.rules={mode:ov.dataset.mode, w:w(), hidden:hidden()};
+    close();
+    out.closed=hidden();
+    return JSON.stringify(out);
+  })()`));
+  console.log('弹层宽度', overlayW);
+  if (overlayW.catalog.hidden || overlayW.catalog.mode !== 'catalog' || overlayW.catalog.rows !== 24) throw new Error('卡组一览弹层没打开：' + JSON.stringify(overlayW.catalog));
+  if (overlayW.deck.hidden || overlayW.deck.mode !== 'deck') throw new Error('点卡组行应进入卡组说明：' + JSON.stringify(overlayW.deck));
+  if (overlayW.rules.hidden || overlayW.rules.mode !== 'rules') throw new Error('规则速查弹层没打开：' + JSON.stringify(overlayW.rules));
+  if (Math.abs(overlayW.catalog.w - 860) > 8 || overlayW.catalog.w > overlayW.vw) throw new Error('卡组一览弹层宽度应约 860：' + overlayW.catalog.w);
+  if (Math.abs(overlayW.deck.w - 900) > 8 || overlayW.deck.w > overlayW.vw) throw new Error('卡组说明弹层宽度应约 900：' + overlayW.deck.w);
+  if (Math.abs(overlayW.rules.w - 820) > 8 || overlayW.rules.w > overlayW.vw) throw new Error('规则速查弹层宽度应约 820：' + overlayW.rules.w);
+  if (!overlayW.closed) throw new Error('弹层关闭后 #overlay 应隐藏');
 
   // 3. 卡组单选条：24 个 .deck-item，初始无展开卡片；每行只有卡组名；单列排布
   const decks = JSON.parse(await evalJs(`(function(){
@@ -325,6 +403,23 @@ async function run(ctx) {
   if (!left.hero || !left.entry || !left.teaser) throw new Error('返回大厅后入口区应恢复显示：' + JSON.stringify(left));
   if (left.lobby) throw new Error('返回大厅后 S.lobby 应为空');
   if (left.deckOpen !== null || left.logOpen) throw new Error('离开房间应重置 deckOpen / logOpen：' + JSON.stringify(left));
+
+  // 8. 大厅入口恢复后：单机设置弹层宽度≈620，点「取消」关闭
+  await evalJs(`document.getElementById('soloBtn').click()`);
+  await sleep(250);
+  const soloW = JSON.parse(await evalJs(`(function(){
+    const ov=document.getElementById('overlay'), card=document.getElementById('overlayCard');
+    const out={mode:ov.dataset.mode, w:Math.round(card.getBoundingClientRect().width), hidden:ov.classList.contains('hidden'),
+      vw:innerWidth, selects:card.querySelectorAll('.solo-select').length};
+    const cancel=[...card.querySelectorAll('.btn')].find((b)=>b.textContent.trim()==='取消');
+    if(cancel) cancel.click();
+    out.closed=ov.classList.contains('hidden');
+    return JSON.stringify(out);
+  })()`));
+  console.log('单机设置弹层', soloW);
+  if (soloW.hidden || soloW.mode !== 'solo' || soloW.selects !== 2) throw new Error('单机设置弹层没打开：' + JSON.stringify(soloW));
+  if (Math.abs(soloW.w - 620) > 8 || soloW.w > soloW.vw) throw new Error('单机设置弹层宽度应约 620：' + soloW.w);
+  if (!soloW.closed) throw new Error('点「取消」后单机设置弹层应关闭');
   foe.sock.destroy();
 }
 

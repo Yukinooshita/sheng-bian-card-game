@@ -36,6 +36,10 @@ async function main() {
     await ws.connect(page.webSocketDebuggerUrl);
     await ws.call('Runtime.enable');
     await ws.call('Page.enable');
+    // 收集浏览器日志里的 error（资源 404 / CSS 错误也能抓到）
+    await ws.call('Log.enable');
+    // 统一按标准横屏 1280×900 起跑；场景里改过视口必须恢复
+    await ws.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 
     const errors = [];
     ws.on((m) => {

@@ -121,15 +121,17 @@ async function run(ctx) {
   await sleep(350);
   const opBar = JSON.parse(await eval3(`(function(){
     const btns=[...document.querySelectorAll('#midActions .btn')].map(b=>({t:b.textContent,dis:!!b.disabled}));
-    return JSON.stringify({btns:btns, hint:document.getElementById('hintBar').textContent});
+    return JSON.stringify({btns:btns, hint:document.getElementById('hintBar').textContent,
+      drops:document.querySelectorAll('#myField .slot.empty.drop').length});
   })()`));
   console.log('装备型单位选中后', opBar);
-  const opDeploy = opBar.btns.find((b) => b.t.indexOf('放到空槽') >= 0);
-  if (!opDeploy) throw new Error('带装备的单位选中后没有“放到空槽”按钮（海贼王出不了解）');
-  if (opDeploy.dis) throw new Error('带装备的单位“放到空槽”按钮不应禁用');
+  // 横屏后去掉重复入口「放到空槽」：选中 Ⅰ 级单位后直接点空部署槽落位
+  if (opBar.btns.some((b) => b.t.indexOf('放到空槽') >= 0)) throw new Error('中栏不应再出现重复的“放到空槽”按钮');
+  if (!(opBar.drops >= 1)) throw new Error('带装备的单位选中后应有可点的空部署槽落点（海贼王出不了解）');
   const opEquip = opBar.btns.find((b) => b.t.indexOf('装备') >= 0);
   if (opEquip) throw new Error('手牌选中后不应再出现装备按钮（装备只能由场上单位发动）');
   if (opBar.hint.indexOf('装备') >= 0) throw new Error('手牌提示不应再引导手牌装备：' + opBar.hint);
+  if (opBar.hint.indexOf('空部署槽') < 0) throw new Error('手牌提示应引导点空部署槽：' + opBar.hint);
   await shot3('shot_hybrid_unit.png');
 
   // 回归（2026-12-17）：装备入口只在场上单位详情弹层，点按钮后进入选目标模式并高亮宿主。
@@ -151,7 +153,7 @@ async function run(ctx) {
     S.view = fake; S.sel = null; S.cmd = null; S.mats = []; d.renderTable();
     const srcCard = document.querySelector('#myField .card[data-uid="probe_src"]');
     if (srcCard) srcCard.click();
-    const btn = [...document.querySelectorAll('#unitFloat .btn')].find((b) => b.textContent.indexOf('装备到') >= 0);
+    const btn = [...document.querySelectorAll('#infoRail .btn')].find((b) => b.textContent.indexOf('装备到') >= 0);
     const hasBtn = !!btn;
     if (btn) btn.click();
     const res = {
