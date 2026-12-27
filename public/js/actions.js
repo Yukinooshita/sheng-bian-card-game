@@ -175,11 +175,16 @@
     }
     if (v.phase !== 'play') return;
 
-    // 效果让玩家自己弃牌：这时才允许同时选中多张
+    // 效果让玩家自己弃牌：这时才允许同时选中多张；放入墓地则是点一张直接发
     const pend = pendingList()[0];
     if (pend) {
-      if (pend.kind !== 'discard') { toast('先完成上面的选择', true); return; }
-      togglePickCard(i, pend);
+      if (pend.kind === 'discard') { togglePickCard(i, pend); return; }
+      if (pend.kind === 'handToGravePick') {
+        S.detailOff = false;
+        send({ t: 'action', action: { type: 'handToGravePick', hand: i } });
+        return;
+      }
+      toast('先完成上面的选择', true);
       return;
     }
 
@@ -348,6 +353,21 @@
     send({ t: 'action', action: { type: 'slotPick', slot } });
   }
 
+  /* 场上直选发动作：待选种类 → 动作类型（immediateAttackPick 带 target 包装） */
+  function fieldPickSend(item, uid) {
+    if (!item) return;
+    let action = null;
+    if (item.kind === 'allyDamage') action = { type: 'allyDamagePick', uid };
+    else if (item.kind === 'suppress') action = { type: 'suppressPick', uid };
+    else if (item.kind === 'immediateAttackPick') action = { type: 'immediateAttackPick', target: { kind: 'unit', uid } };
+    else if (item.kind === 'repairPick' || item.kind === 'exilePick' || item.kind === 'destroyLowPick' ||
+             item.kind === 'ritualAllyPick' || item.kind === 'feastPick' || item.kind === 'harmOrLifePick') {
+      action = { type: item.kind, uid };
+    }
+    if (!action) return;
+    send({ t: 'action', action });
+  }
+
   function doEquip(hostUid, canHost, isSelf) {
     if (!S.sel || S.sel.type !== 'equipUnit') return;
     const srcUid = S.sel.uid;
@@ -446,5 +466,5 @@
   }
 
 
-  Object.assign(SB, { clearSel, selectedMats, matchRecipe, deployCost, commandCost, canAttackNow, canAttackPlayer, handSelectBlock, togglePickCard, onHandClick, castCommand, playCommand, tryDeploy, toggleMat, upgradeDestSlots, doUpgrade, trySpecialUpgradeSlot, sendSlotPick, doEquip, onMyUnit, onFoeUnit, attackPlayer });
+  Object.assign(SB, { clearSel, selectedMats, matchRecipe, deployCost, commandCost, canAttackNow, canAttackPlayer, handSelectBlock, togglePickCard, onHandClick, castCommand, playCommand, tryDeploy, toggleMat, upgradeDestSlots, doUpgrade, trySpecialUpgradeSlot, sendSlotPick, fieldPickSend, doEquip, onMyUnit, onFoeUnit, attackPlayer });
 })(window.SB = window.SB || {});

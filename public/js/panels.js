@@ -1,25 +1,40 @@
 'use strict';
-/** 待选择面板（弃牌 / 扣己方血 / 寒蝉新待选） */
+/** 待选面板：中线选择条（#pickPanel）、右栏候选列表（#infoRail）与场上直选过滤 */
 (function (SB) {
   const { $, ROMAN, S } = SB;
 
   // core 已先加载，可直接解构基础函数
-  const { E, def, playerKws, buildCard } = SB;
+  const { E, def } = SB;
 
   // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
   const send = function () { return SB.send.apply(this, arguments); };
-  const renderTable = function () { return SB.renderTable.apply(this, arguments); };
-  const unitDef = function () { return SB.unitDef.apply(this, arguments); };
-  const soleOnField = function () { return SB.soleOnField.apply(this, arguments); };
-  const clearSel = function () { return SB.clearSel.apply(this, arguments); };
-  const selectedMats = function () { return SB.selectedMats.apply(this, arguments); };
-  const matchRecipe = function () { return SB.matchRecipe.apply(this, arguments); };
-  const deployCost = function () { return SB.deployCost.apply(this, arguments); };
-  const togglePickCard = function () { return SB.togglePickCard.apply(this, arguments); };
-  const commandCost = function () { return SB.commandCost.apply(this, arguments); };
-  const sendSlotPick = function () { return SB.sendSlotPick.apply(this, arguments); };
 
-  /* ---------------- 需要玩家自己选：弃牌 / 扣己方血 ---------------- */
+  // 右栏候选列表承接的 4 种待选（非公开 / 非场上来源）
+  const RAIL_KINDS = ['addOneOfPick', 'drawGravePick', 'graveUnitPick', 'viewHandBottomPick'];
+  // 场上单位 / 装置直选的 9 种待选（点牌桌上的合法目标即发动作）
+  const FIELD_KINDS = ['allyDamage', 'suppress', 'repairPick', 'immediateAttackPick', 'exilePick',
+    'destroyLowPick', 'ritualAllyPick', 'feastPick', 'harmOrLifePick'];
+
+  const TITLES = {
+    discard: '选择要弃掉的牌',
+    allyDamage: '选择承受伤害的单位',
+    suppress: '选择要压制的单位',
+    repairPick: '选择要修复的单位',
+    immediateAttackPick: '选择立即攻击的目标',
+    handToGravePick: '选择要放入墓地的手牌',
+    graveUnitPick: '从墓地选择单位',
+    viewHandBottomPick: '查看敌方手牌',
+    exilePick: '选择要放逐的单位',
+    slotPick: '选择部署位置',
+    ritualAllyPick: '选择要立即攻击的己方单位',
+    harmOrLifePick: '选择御灶神的效果',
+    feastPick: '选择承受雏见泽症候群伤害的单位',
+    addOneOfPick: '选择要加入手牌的卡',
+    drawGravePick: '选择 1 张抽到的牌加入墓地',
+    destroyLowPick: '选择要消灭的单位'
+  };
+
+  /* ---------------- 待选：列表 / 过滤 ---------------- */
 
   function pendingList() {
     const v = S.view;
@@ -35,6 +50,259 @@
     return true;
   }
 
+  function isFieldPick(item) {
+    return !!(item && FIELD_KINDS.indexOf(item.kind) >= 0);
+  }
+
+  /* 一方场上的单位 + 装置（去掉空槽） */
+  function sidePool(pl) {
+    return (pl.field || []).concat(pl.devices || []).filter(Boolean);
+  }
+
+  /* 这一方还有非隐匿的牌时，隐匿牌不可被选中 */
+  function stealthHidden(pl, u) {
+    if (!(u.kw && u.kw.stealth)) return false;
+    return sidePool(pl).some((x) => x.uid !== u.uid && !(x.kw && x.kw.stealth));
+  }
+
+  /* 一个单位 / 装置是不是当前场上直选的合法目标；不是则给出原因（只用本地状态预判，判定在服务器） */
+  function fieldPickCand(item, u, own) {
+    const v = S.view;
+    if (!v || !item || !u) return { ok: false, why: '' };
+    const kind = item.kind;
+    const pl = own ? v.me : v.foe;
+    const isDev = !!(u.kw && u.kw.device);
+    const uid = String(u.uid);
+    if (kind === 'repairPick') {
+      return isDev ? { ok: false, why: '只能选择场上的单位（不含装置）' } : { ok: true, why: '' };
+    }
+    if (kind === 'ritualAllyPick') {
+      if (!own) return { ok: false, why: '这个效果只能选择己方场上的单位' };
+      return isDev ? { ok: false, why: '只能选择己方场上的非装置单位' } : { ok: true, why: '' };
+    }
+    if (kind === 'immediateAttackPick') {
+      if (own) return { ok: false, why: '这个效果只能选择敌方单位' };
+      return isDev ? { ok: false, why: '只能选择敌方场上的单位（不含装置）' } : { ok: true, why: '' };
+    }
+    if (kind === 'suppress') {
+      const pressure = item.status === 'pressure';
+      if (pressure && own) return { ok: false, why: '遏制只能选择敌方场上的单位与装置' };
+      if (!pressure && u.kw && u.kw.unsuppressible) return { ok: false, why: '该单位不可被压制' };
+      if (stealthHidden(pl, u)) return { ok: false, why: '该单位处于隐匿状态，无法被选中' };
+      return { ok: true, why: '' };
+    }
+    if (kind === 'exilePick') {
+      if (own && uid === String(item.sourceUid || '')) return { ok: false, why: '不能放逐来源自身' };
+      if (u.kw && u.kw.noExile) return { ok: false, why: '该单位不能被放逐' };
+      if (!own && stealthHidden(pl, u)) return { ok: false, why: '该单位处于隐匿状态，无法被选中' };
+      return { ok: true, why: '' };
+    }
+    if (kind === 'destroyLowPick') {
+      const maxLv = item.maxLevel == null ? 2 : item.maxLevel;
+      if (own && uid === String(item.sourceUid || '')) return { ok: false, why: '不能消灭来源自身' };
+      if (!own && stealthHidden(pl, u)) return { ok: false, why: '该单位处于隐匿状态，无法被选中' };
+      if (u.level > maxLv) return { ok: false, why: '该单位当前等级高于 ' + (ROMAN[maxLv] || maxLv) + '，不能被消灭' };
+      return { ok: true, why: '' };
+    }
+    if (kind === 'allyDamage') {
+      if (!own) return { ok: false, why: '这次伤害只能选择己方单位或装置' };
+      const uids = Array.isArray(item.uids) && item.uids.length ? item.uids.map(String) : null;
+      if (uids) return uids.indexOf(uid) >= 0 ? { ok: true, why: '' } : { ok: false, why: '这个单位不在可选范围内' };
+      return isDev ? { ok: false, why: '这次伤害只能落在己方场上单位上' } : { ok: true, why: '' };
+    }
+    if (kind === 'feastPick' || kind === 'harmOrLifePick') {
+      if (!own) return { ok: false, why: '这个效果只能选择己方单位或装置' };
+      const uids = Array.isArray(item.uids) ? item.uids.map(String) : null;
+      if (uids && uids.indexOf(uid) < 0) return { ok: false, why: '这个单位不在可选范围内' };
+      return { ok: true, why: '' };
+    }
+    return { ok: false, why: '' };
+  }
+
+  /* 当前待选的全部合法场上目标（用于“场上没有可选的…”提示） */
+  function pickTargets(item) {
+    const v = S.view;
+    if (!v) return { me: [], foe: [] };
+    const keep = (pl, own) => sidePool(pl).filter((u) => fieldPickCand(item, u, own).ok);
+    return { me: keep(v.me, true), foe: keep(v.foe, false) };
+  }
+
+  /* ---------------- 选择条的标题 / 提示 / 规则 ---------------- */
+
+  function pickTitleOf(item) {
+    if (item.kind === 'suppress' && item.status === 'pressure') return '选择要遏制的单位';
+    return TITLES[item.kind] || '选择';
+  }
+
+  function pickRuleOf(item) {
+    const v = S.view;
+    switch (item.kind) {
+      case 'discard':
+        return '规则：弃牌由你自己挑' + (item.filter ? '（只能选符合条件的牌）' : '') +
+          (v.yourTurn ? '' : '（对手的效果，轮到你也能先选）');
+      case 'suppress':
+        return item.status === 'pressure'
+          ? '规则：只能选敌方场上单位与装置；不可压制不挡遏制；不能跳过'
+          : '规则：可选双方场上任意单位（含装置）；不可压制与按隐匿规则不可选的目标不能选；也可以跳过本次压制';
+      case 'slotPick':
+        return '规则：选一个空的部署槽让入场的单位落位（不占槽的单位不会让你选）';
+      case 'exilePick':
+        return '规则：可选双方场上任意单位与装置（不含来源自身）；隐匿与不可被放逐的目标不能选，不能跳过';
+      case 'repairPick':
+        return '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1';
+      case 'immediateAttackPick':
+        return '规则：必须完成这次立即攻击，不能跳过或做其它操作';
+      case 'handToGravePick':
+      case 'graveUnitPick':
+        return '规则：每一步都不能取消或撤回';
+      case 'viewHandBottomPick':
+        return '规则：选中的牌加入敌方牌库底；选定后不可撤回，也可以放弃此步';
+      case 'harmOrLifePick':
+        return '规则：失去 1 点生命，或让 1 个己方单位/装置承受 ' + (item.value || 0) + ' 伤害；二选一，不能跳过或取消';
+      case 'feastPick':
+        return '规则：选择一个己方单位或装置承受 ' + (item.value || 0) + ' 伤害；不能跳过';
+      case 'allyDamage':
+        return '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的己方单位或装置上；不能跳过';
+      case 'addOneOfPick':
+        return '规则：从下面的卡中选 1 张加入手牌' + (item.canSkip ? '，也可以跳过' : '，不能跳过');
+      case 'ritualAllyPick':
+        return '规则：只能选己方场上 1 张非装置单位；它会立即攻击 1 次、本回合无法升变、回合结束阵亡；不能跳过';
+      case 'drawGravePick':
+        return '规则：只能从刚抽到的这几张里选 1 张放入阵亡区（保留格挡）；不能跳过';
+      case 'destroyLowPick':
+        return '规则：可选双方场上当前等级不大于Ⅱ的单位与装置（不含来源自身）；敌方隐匿单位按隐匿规则不可选，不能跳过';
+      default:
+        return '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
+    }
+  }
+
+  function pickTipOf(item) {
+    const v = S.view;
+    switch (item.kind) {
+      case 'discard':
+        return (item.reason || '弃牌') + ' · 已选 ' + S.pickSel.size + '/' + item.n;
+      case 'repairPick': {
+        const t = pickTargets(item);
+        return (t.me.length + t.foe.length) ? (item.reason || '选择要修复的单位') : '场上没有单位：跳过修复，生命 +1。';
+      }
+      case 'immediateAttackPick':
+        return (item.reason || '选择立即攻击的目标') + ' · 还需攻击 ' + (item.remaining || 1) + ' 次（必须完成）';
+      case 'handToGravePick':
+        return (item.reason || '选择 1 张手牌放入墓地') + '（不可取消）';
+      case 'graveUnitPick':
+        return (item.reason || '从己方阵亡区选择 1 张单位加入手牌') + '（不可取消）';
+      case 'viewHandBottomPick':
+        return (item.reason || '查看敌方手牌') + '（选定后不可撤回）';
+      case 'slotPick': {
+        const empty = (v.me.field || []).filter((u) => !u).length;
+        return empty ? ((item.reason || '选择部署位置') + ' · 点一个空部署槽') : '没有空的部署槽。';
+      }
+      case 'suppress':
+      case 'exilePick': {
+        const pressure = item.status === 'pressure';
+        const exile = item.kind === 'exilePick';
+        const t = pickTargets(item);
+        const n = pressure ? t.foe.length : (t.me.length + t.foe.length);
+        if (n) return item.reason || (exile ? '选择要放逐的单位' : pressure ? '选择要遏制的单位' : '选择要压制的单位');
+        return exile ? '场上没有可以放逐的单位。' : pressure ? '场上没有可以遏制的单位。' : '场上没有可以压制的单位。';
+      }
+      case 'harmOrLifePick':
+        return item.reason || '御灶神：失去 1 点生命，或让一个己方单位/装置承受伤害';
+      case 'feastPick': {
+        const t = pickTargets(item);
+        return t.me.length ? (item.reason || '雏见泽症候群：选择 1 个己方单位或装置承受伤害') : '没有可以承受伤害的己方单位或装置。';
+      }
+      case 'ritualAllyPick': {
+        const t = pickTargets(item);
+        return t.me.length ? ((item.reason || '选择要立即攻击的己方单位') + '（不可取消）') : '没有可以立即攻击的己方单位。';
+      }
+      case 'destroyLowPick': {
+        const t = pickTargets(item);
+        return (t.me.length + t.foe.length) ? (item.reason || '选择要消灭的单位') : '场上没有符合条件的单位。';
+      }
+      case 'addOneOfPick':
+        return (item.reason || '选择 1 张加入手牌') + (item.canSkip ? '（可跳过）' : '（不可跳过）');
+      case 'drawGravePick':
+        return (item.reason || '选择 1 张抽到的牌加入墓地') + '（不可取消）';
+      case 'allyDamage': {
+        const t = pickTargets(item);
+        return t.me.length ? ((item.reason || '') + '（' + item.value + ' 伤害）') : '没有可以承受伤害的单位，伤害落空。';
+      }
+      default:
+        return item.reason || '';
+    }
+  }
+
+  /* 选择条里的按钮：确认 / 跳过 / 打玩家 / 失去生命（直选类不放 pill） */
+  function fillPickBody(item, body) {
+    const skipBtn = (text, title, action) => {
+      const b = E('button', 'btn ghost small pick-confirm', text);
+      b.title = title;
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        send({ t: 'action', action });
+      };
+      body.appendChild(b);
+      return b;
+    };
+    if (item.kind === 'discard') {
+      const btn = E('button', 'btn primary pick-confirm',
+        S.pickSel.size === item.n ? '确认弃掉这 ' + item.n + ' 张' : '还要再选 ' + (item.n - S.pickSel.size) + ' 张');
+      btn.disabled = S.pickSel.size !== item.n;
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const cards = [...S.pickSel];
+        S.pickSel.clear();
+        S.pickOrder = [];
+        // 先让选中的牌“飞走”，再发请求，避免刚点确认画面就整块刷新
+        const hand = $('myHand');
+        if (hand) hand.querySelectorAll('.card.selected').forEach((el) => el.classList.add('dropping'));
+        btn.disabled = true;
+        setTimeout(() => send({ t: 'action', action: { type: 'discardPick', cards } }), 150);
+      };
+      body.appendChild(btn);
+      return;
+    }
+    if (item.kind === 'repairPick') {
+      skipBtn('跳过（生命 +1）', '不修复任何单位，获得生命 +1', { type: 'repairPick', skip: true });
+      return;
+    }
+    if (item.kind === 'immediateAttackPick') {
+      // 敌方场上没有单位：中线给“攻击敌方玩家”按钮
+      if (!(S.view.foe.field || []).some(Boolean)) {
+        const btn = E('button', 'btn primary pick-confirm', '攻击敌方玩家');
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          send({ t: 'action', action: { type: 'immediateAttackPick', target: { kind: 'player' } } });
+        };
+        body.appendChild(btn);
+      }
+      return;
+    }
+    if (item.kind === 'suppress') {
+      if (item.status !== 'pressure') skipBtn('跳过效果', '不压制任何单位，结束本次选择', { type: 'suppressPick', skip: true });
+      return;
+    }
+    if (item.kind === 'addOneOfPick') {
+      if (item.canSkip) skipBtn('跳过加入手牌', '不加入任何牌，继续结算这张指令', { type: 'addOneOfPick', skip: true });
+      return;
+    }
+    if (item.kind === 'viewHandBottomPick') {
+      skipBtn('放弃此步', '不移动敌方手牌，直接结束这张指令', { type: 'viewHandBottomPick', skip: true });
+      return;
+    }
+    if (item.kind === 'harmOrLifePick') {
+      const b = E('button', 'btn ghost small pick-confirm', '失去 1 点生命');
+      b.title = '不让单位承受伤害，改为自己失去 1 点生命';
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        send({ t: 'action', action: { type: 'harmOrLifePick', life: true } });
+      };
+      body.appendChild(b);
+    }
+  }
+
+  /* 中线选择条：标题 / 提示 / 规则写进 #pickPanel（与 #hintBar 互斥），#pickBody 只放按钮 */
   function renderPick() {
     const wrap = $('pickPanel');
     if (!wrap) return;
@@ -48,330 +316,73 @@
     if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); S.pickOrder = []; }
 
     wrap.classList.remove('hidden');
-    const titles = {
-      discard: '选择要弃掉的牌',
-      allyDamage: '选择承受伤害的单位',
-      suppress: '选择要压制的单位',
-      repairPick: '选择要修复的单位',
-      immediateAttackPick: '选择立即攻击目标',
-      handToGravePick: '选择要放入墓地的手牌',
-      graveUnitPick: '从墓地选择单位',
-      viewHandBottomPick: '查看敌方手牌',
-      exilePick: '选择要放逐的单位',
-      slotPick: '选择部署位置', ritualAllyPick: '选择要立即攻击的己方单位',
-      harmOrLifePick: '选择御灶神的效果',
-      feastPick: '选择承受雏见泽症候群伤害的单位'
-    };
-    $('pickTitle').textContent = item.kind === 'suppress' && item.status === 'pressure'
-      ? '选择要遏制的单位'
-      : (titles[item.kind] || '选择');
-    $('pickRule').textContent =
-      item.kind === 'discard'
-        ? '规则：弃牌由你自己挑' + (item.filter ? '（只能选符合条件的牌）' : '') + (S.view.yourTurn ? '' : '（对手的效果，轮到你也能先选）')
-        : item.kind === 'suppress'
-          ? (item.status === 'pressure'
-            ? '规则：只能选敌方场上单位与装置；不可压制不挡遏制；不能跳过'
-            : '规则：可选双方场上任意单位（含装置）；不可压制与按隐匿规则不可选的目标不能选；也可以跳过本次压制')
-          : item.kind === 'slotPick'
-              ? '规则：选一个空的部署槽让入场的单位落位（不占槽的单位不会让你选）'
-              : item.kind === 'exilePick' ? '规则：可选双方场上任意单位与装置（不含来源自身）；隐匿与不可被放逐的目标不能选，不能跳过'
-            : item.kind === 'repairPick'
-              ? '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1'
-              : item.kind === 'immediateAttackPick'
-                ? '规则：必须完成这次立即攻击，不能跳过或做其它操作'
-                : item.kind === 'handToGravePick' || item.kind === 'graveUnitPick'
-                  ? '规则：每一步都不能取消或撤回'
-                  : item.kind === 'viewHandBottomPick'
-                    ? '规则：选中的牌加入敌方牌库底；选定后不可撤回，也可以放弃此步'
-                    : item.kind === 'harmOrLifePick'
-                      ? '规则：失去 1 点生命，或让 1 个己方单位/装置承受 ' + (item.value || 0) + ' 伤害；二选一，不能跳过或取消'
-                      : item.kind === 'feastPick'
-                        ? '规则：选择一个己方单位或装置承受 ' + (item.value || 0) + ' 伤害；不能跳过'
-                        : item.kind === 'allyDamage'
-                          ? '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的己方单位或装置上；不能跳过'
-                          : '规则：这 ' + (item.value || 0) + ' 点伤害落在你选的单位上';
+    $('pickTitle').textContent = pickTitleOf(item);
+    $('pickRule').textContent = pickRuleOf(item);
+    $('pickTip').textContent = pickTipOf(item);
     const body = $('pickBody');
     body.innerHTML = '';
-    // 额外待选（抽牌选 1 进墓地 / 选 1 个低等级单位消灭）由 mid.js 扩展渲染，命中则直接返回
-    if (SB.renderExtraPick && SB.renderExtraPick(item, body)) return;
-    if (item.kind === 'discard') {
-      const hand = S.view.me.hand || [];
-      $('pickTip').textContent = (item.reason || '弃牌') + ' · 已选 ' + S.pickSel.size + '/' + item.n;
-      hand.forEach((hc, i) => {
-        const cd = def(hc.cid);
-        const legal = matchPickFilter(cd, item.filter);
-        const pill = E('button', 'pick-pill' + (S.pickSel.has(i) ? ' on' : ''));
-        pill.disabled = !legal;
-        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
-        pill.appendChild(E('span', 'pp-name', cd.name));
-        if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
-        else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
-        if (legal) {
-          pill.onclick = (ev) => {
-            ev.stopPropagation();
-            togglePickCard(i, item);
-          };
-        }
-        body.appendChild(pill);
-      });
-      const btn = E('button', 'btn primary pick-confirm', S.pickSel.size === item.n ? '确认弃掉这 ' + item.n + ' 张' : '还要再选 ' + (item.n - S.pickSel.size) + ' 张');
-      btn.disabled = S.pickSel.size !== item.n;
-      btn.onclick = () => {
-        const cards = [...S.pickSel];
-        S.pickSel.clear();
-        S.pickOrder = [];
-        // 先让选中的牌“飞走”，再发请求，避免刚点确认画面就整块刷新
-        body.querySelectorAll('.pick-pill.on').forEach((el) => el.classList.add('dropping'));
-        btn.disabled = true;
-        setTimeout(() => send({ t: 'action', action: { type: 'discardPick', cards } }), 150);
-      };
-      body.appendChild(btn);
-      return;
-    }
-    // 沙耶香：选择任意场上单位修复，或跳过（生命 +1）
-    if (item.kind === 'repairPick') {
-      $('pickTip').textContent = item.reason || '选择要修复的单位';
-      const all = [];
-      (S.view.me.field || []).forEach((u) => { if (u) all.push(u); });
-      (S.view.foe.field || []).forEach((u) => { if (u) all.push(u); });
-      all.forEach((u) => {
-        const pill = E('button', 'pick-pill targetable');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
-        pill.appendChild(E('span', 'pp-name', u.name + (u.owner === S.view.me.id ? '' : '（敌）')));
-        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + '（' + u.hpMax + '）'));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'repairPick', uid: u.uid } });
-        };
-        body.appendChild(pill);
-      });
-      if (!all.length) $('pickTip').textContent = '场上没有单位：跳过修复，生命 +1。';
-      const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过（生命 +1）');
-      skipBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        send({ t: 'action', action: { type: 'repairPick', skip: true } });
-      };
-      body.appendChild(skipBtn);
-      return;
-    }
-    // 碎裂 / 巴麻美：选择立即攻击的目标（必须完成）
-    if (item.kind === 'immediateAttackPick') {
-      $('pickTip').textContent = (item.reason || '选择立即攻击的目标') +
-        ' · 还需攻击 ' + (item.remaining || 1) + ' 次（必须完成）';
-      const foes = (S.view.foe.field || []).filter(Boolean);
-      if (foes.length) {
-        foes.forEach((u) => {
-          const pill = E('button', 'pick-pill targetable');
-          pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
-          pill.appendChild(E('span', 'pp-name', u.name));
-          pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp));
-          pill.onclick = (ev) => {
-            ev.stopPropagation();
-            send({ t: 'action', action: { type: 'immediateAttackPick', target: { kind: 'unit', uid: u.uid } } });
-          };
-          body.appendChild(pill);
-        });
-      } else {
-        const btn = E('button', 'btn primary pick-confirm', '攻击敌方玩家');
-        btn.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'immediateAttackPick', target: { kind: 'player' } } });
-        };
-        body.appendChild(btn);
-      }
-      return;
-    }
-    // 奇迹与魔法第 1 步：选 1 张手牌放入墓地
-    if (item.kind === 'handToGravePick') {
-      $('pickTip').textContent = (item.reason || '选择 1 张手牌放入墓地') + '（不可取消）';
-      const hand = S.view.me.hand || [];
-      hand.forEach((hc, i) => {
-        const cd = def(hc.cid);
-        const pill = E('button', 'pick-pill');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
-        pill.appendChild(E('span', 'pp-name', cd.name));
-        if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
-        else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'handToGravePick', hand: i } });
-        };
-        body.appendChild(pill);
-      });
-      return;
-    }
-    // 奇迹与魔法第 2 步：从己方阵亡区选 1 张单位牌加入手牌
-    if (item.kind === 'graveUnitPick') {
-      $('pickTip').textContent = (item.reason || '从己方阵亡区选择 1 张单位加入手牌') + '（不可取消）';
-      const grave = S.view.me.grave || [];
-      grave.forEach((cid, idx) => {
-        const cd = def(cid);
-        if (!cd || cd.type !== 'unit') return;
-        const pill = E('button', 'pick-pill');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level] || ''));
-        pill.appendChild(E('span', 'pp-name', cd.name));
-        pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'graveUnitPick', index: idx } });
-        };
-        body.appendChild(pill);
-      });
-      return;
-    }
-    // 见闻色：查看敌方手牌，点 1 张放回其牌库底，或放弃此步
-    if (item.kind === 'viewHandBottomPick') {
-      $('pickTip').textContent = (item.reason || '查看敌方手牌') + '（选定后不可撤回）';
-      const cards = Array.isArray(item.cards) ? item.cards : [];
-      cards.forEach((c, i) => {
-        const cd = def(c.cid);
-        const pill = E('button', 'pick-pill targetable');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[cd.level || 1] || ''));
-        pill.appendChild(E('span', 'pp-name', cd.name));
-        if (cd.type === 'command') pill.appendChild(E('span', 'pp-cost', '费 ' + (cd.cost || 0)));
-        else pill.appendChild(E('span', 'pp-num', (cd.atk || 0) + '/' + (cd.hp || 0)));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'viewHandBottomPick', index: i } });
-        };
-        body.appendChild(pill);
-      });
-      const skipBtn = E('button', 'btn ghost small pick-confirm', '放弃此步');
-      skipBtn.title = '不移动敌方手牌，直接结束这张指令';
-      skipBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        send({ t: 'action', action: { type: 'viewHandBottomPick', skip: true } });
-      };
-      body.appendChild(skipBtn);
-      return;
-    }
-    // 效果入场：选择空部署槽（衍生物 / 免费部署 / 除外返回）
-    if (item.kind === 'slotPick') {
-      const slots = (S.view.me.field || []).map((u, i) => (u ? -1 : i)).filter((i) => i >= 0);
-      $('pickTip').textContent = slots.length ? ((item.reason || '选择部署位置') + ' · 点一个空部署槽') : '没有空的部署槽。';
-      slots.forEach((slot) => body.appendChild(E('button', 'pick-pill targetable', '第 ' + (slot + 1) + ' 槽')));
-      Array.from(body.children).forEach((pill, k) => {
-        pill.onclick = (ev) => { ev.stopPropagation(); sendSlotPick(slots[k]); };
-      });
-      return;
-    }
-    // 压制（虹夏）/ 遏制（黑金锯手，status:'pressure'）/ 放逐：候选 = 场上单位 + 装置并按隐匿规则过滤
-    if (item.kind === 'suppress' || item.kind === 'exilePick') {
-      const pressure = item.status === 'pressure';
-      const exile = item.kind === 'exilePick';
-      $('pickTip').textContent = item.reason || (exile ? '选择要放逐的单位' : pressure ? '选择要遏制的单位' : '选择要压制的单位');
-      const v = S.view;
-      // 压制排除不可压制；遏制不排除不可压制；放逐排除 noExile 与来源自身。该方还有非隐匿单位时隐匿单位不可选
-      const sidePicks = (pl, own) => {
-        const list = (pl.field || []).concat(pl.devices || []).filter(Boolean);
-        const anyPublic = list.some((x) => !(x.kw && x.kw.stealth));
-        return list.filter((u) => {
-          if (exile) return !(u.kw && u.kw.noExile) && !(own && String(u.uid) === String(item.sourceUid || '')) && (own || !(u.kw && u.kw.stealth) || !anyPublic);
-          return (pressure || !(u.kw && u.kw.unsuppressible)) && (!(u.kw && u.kw.stealth) || !anyPublic);
-        });
-      };
-      const picks = pressure
-        ? sidePicks(v.foe, false).map((u) => ({ u, own: false }))
-        : sidePicks(v.me, true).map((u) => ({ u, own: true })).concat(sidePicks(v.foe, false).map((u) => ({ u, own: false })));
-      picks.forEach(({ u, own }) => {
-        const pill = E('button', 'pick-pill targetable');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
-        pill.appendChild(E('span', 'pp-name', u.name + (own ? '（己方）' : '（敌方）') + (u.kw && u.kw.device ? '（装置）' : '')));
-        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + (u.suppress ? ' · 压制 ' + u.suppress : '') + (u.pressure ? ' · 遏制 ' + u.pressure : '')));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: exile ? 'exilePick' : 'suppressPick', uid: u.uid } });
-        };
-        body.appendChild(pill);
-      });
-      if (!picks.length) $('pickTip').textContent = exile ? '场上没有可以放逐的单位。' : pressure ? '场上没有可以遏制的单位。' : '场上没有可以压制的单位。';
-      if (!pressure && !exile) {
-        const skipBtn = E('button', 'btn ghost small pick-confirm', '跳过效果');
-        skipBtn.title = '不压制任何单位，结束本次选择';
-        skipBtn.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'suppressPick', skip: true } });
-        };
-        body.appendChild(skipBtn);
-      }
-      return;
-    }
-
-    // 御灶神：失去 1 点生命，或让 1 个己方单位/装置承受伤害（二选一，不可跳过/取消）
-    if (item.kind === 'harmOrLifePick') {
-      $('pickTip').textContent = item.reason || '御灶神：失去 1 点生命，或让一个己方单位/装置承受伤害';
-      const me = S.view.me;
-      const all = (me.field || []).concat(me.devices || []).filter(Boolean);
-      const uids = Array.isArray(item.uids) ? item.uids.map(String) : null;
-      const cands = uids ? all.filter((u) => uids.indexOf(String(u.uid)) >= 0) : all;
-      const lifeBtn = E('button', 'pick-pill targetable');
-      lifeBtn.appendChild(E('span', 'pp-name', '失去 1 点生命'));
-      lifeBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        send({ t: 'action', action: { type: 'harmOrLifePick', life: true } });
-      };
-      body.appendChild(lifeBtn);
-      cands.forEach((u) => {
-        const pill = E('button', 'pick-pill targetable');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
-        pill.appendChild(E('span', 'pp-name', u.name + (u.kw && u.kw.device ? '（装置）' : '')));
-        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'harmOrLifePick', uid: u.uid } });
-        };
-        body.appendChild(pill);
-      });
-      return;
-    }
-
-    // 雏见泽症候群：御灶神的主人选择己方单位/装置承受伤害（不可跳过；非当前回合玩家也可选）
-    if (item.kind === 'feastPick') {
-      $('pickTip').textContent = item.reason || '雏见泽症候群：选择 1 个己方单位或装置承受伤害';
-      const me = S.view.me;
-      const all = (me.field || []).concat(me.devices || []).filter(Boolean);
-      const uids = Array.isArray(item.uids) ? item.uids.map(String) : null;
-      const cands = uids ? all.filter((u) => uids.indexOf(String(u.uid)) >= 0) : all;
-      cands.forEach((u) => {
-        const pill = E('button', 'pick-pill targetable');
-        pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
-        pill.appendChild(E('span', 'pp-name', u.name + (u.kw && u.kw.device ? '（装置）' : '')));
-        pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          send({ t: 'action', action: { type: 'feastPick', uid: u.uid } });
-        };
-        body.appendChild(pill);
-      });
-      if (!cands.length) $('pickTip').textContent = '没有可以承受伤害的己方单位或装置。';
-      return;
-    }
-
-    // 扣己方血：有 uids 时只列这些候选（己方单位 + 装置），否则退回部署槽单位；不可跳过
-    $('pickTip').textContent = (item.reason || '') + '（' + item.value + ' 伤害）';
-    const me = S.view.me;
-    const allMine = (me.field || []).concat(me.devices || []).filter(Boolean);
-    const uids = Array.isArray(item.uids) && item.uids.length ? item.uids.map(String) : null;
-    const field = uids
-      ? allMine.filter((u) => uids.indexOf(String(u.uid)) >= 0)
-      : (me.field || []).filter(Boolean);
-    if (!field.length) {
-      $('pickTip').textContent = '没有可以承受伤害的单位，伤害落空。';
-      return;
-    }
-    field.forEach((u) => {
-      const pill = E('button', 'pick-pill targetable');
-      pill.appendChild(E('span', 'pp-lv', ROMAN[u.level] || ''));
-      pill.appendChild(E('span', 'pp-name', u.name + (u.kw && u.kw.device ? '（装置）' : '')));
-      pill.appendChild(E('span', 'pp-num', u.atk + '/' + u.hp + ' · 耐 ' + u.dur));
-      pill.onclick = (ev) => {
-        ev.stopPropagation();
-        send({ t: 'action', action: { type: 'allyDamagePick', uid: u.uid } });
-      };
-      body.appendChild(pill);
-    });
+    fillPickBody(item, body);
   }
 
+  /* ---------------- 右栏候选列表（4 种非公开 / 非场上来源待选） ---------------- */
 
-  Object.assign(SB, { pendingList, renderPick, matchPickFilter });
+  function railPickActive() {
+    const item = pendingList()[0];
+    return !!(item && RAIL_KINDS.indexOf(item.kind) >= 0);
+  }
+
+  /* 候选行：等级/指令 + 名称 + 攻血/费用 + › */
+  function candRow(cd, onPick) {
+    const row = E('button', 'cand-row');
+    if (cd.type === 'command') {
+      row.appendChild(E('span', 'cr-lv', '指令'));
+      row.appendChild(E('span', 'cr-name', cd.name));
+      row.appendChild(E('span', 'cr-meta', '费 ' + (cd.cost || 0)));
+      if (cd.text) row.title = cd.text;
+    } else {
+      row.appendChild(E('span', 'cr-lv', ROMAN[cd.level || 1] || ''));
+      row.appendChild(E('span', 'cr-name', cd.name));
+      row.appendChild(E('span', 'cr-meta', (cd.atk || 0) + '/' + (cd.hp || 0)));
+    }
+    row.appendChild(E('span', 'cr-arrow', '›'));
+    row.onclick = (ev) => {
+      ev.stopPropagation();
+      onPick();
+    };
+    return row;
+  }
+
+  /* 把当前待选的候选卡写进右栏信息栏；点击发原有动作 */
+  function renderPickRail(box) {
+    const item = pendingList()[0];
+    if (!box || !item || !S.view) return;
+    box.innerHTML = '';
+    if (item.kind === 'addOneOfPick') {
+      (item.cids || []).forEach((cid) => {
+        box.appendChild(candRow(def(cid), () => send({ t: 'action', action: { type: 'addOneOfPick', cid } })));
+      });
+      return;
+    }
+    if (item.kind === 'drawGravePick') {
+      (item.cards || []).forEach((c, idx) => {
+        box.appendChild(candRow(def(c.cid), () => send({ t: 'action', action: { type: 'drawGravePick', index: idx } })));
+      });
+      return;
+    }
+    if (item.kind === 'graveUnitPick') {
+      (S.view.me.grave || []).forEach((cid, idx) => {
+        const cd = def(cid);
+        if (!cd || cd.type !== 'unit') return;
+        box.appendChild(candRow(cd, () => send({ t: 'action', action: { type: 'graveUnitPick', index: idx } })));
+      });
+      return;
+    }
+    if (item.kind === 'viewHandBottomPick') {
+      (Array.isArray(item.cards) ? item.cards : []).forEach((c, idx) => {
+        box.appendChild(candRow(def(c.cid), () => send({ t: 'action', action: { type: 'viewHandBottomPick', index: idx } })));
+      });
+    }
+  }
+
+  Object.assign(SB, { pendingList, matchPickFilter, isFieldPick, fieldPickCand, railPickActive, renderPickRail, renderPick });
 })(window.SB = window.SB || {});

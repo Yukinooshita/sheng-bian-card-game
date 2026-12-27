@@ -115,19 +115,18 @@
       (ok ? '，可以升变' + (upCost ? '（消耗 ' + upCost + ' 行动点）' : '（不消耗行动点）') + '：点一个空部署槽（材料腾出的槽也可选）完成。' : '。');
   }
 
+  /* 把卡牌详情画进右栏信息栏 #infoRail；返回是否渲染了内容（false = 让出信息栏） */
   function renderCardDetail() {
-    const box = $('cardDetail');
-    if (!box) return;
+    const box = $('infoRail');
+    if (!box) return false;
     const raw = detailSource();
     const key = raw ? (raw.cd.id + '|' + (raw.unit ? raw.unit.uid : '') + '|' + raw.mode) : '';
     if (key !== S.detailKey) { S.detailKey = key; S.detailOff = false; }
     const src = S.detailOff ? null : raw;
     if (!src) {
-      box.classList.add('hidden');
       box.innerHTML = '';
-      return;
+      return false;
     }
-    box.classList.remove('hidden');
     box.innerHTML = '';
 
     const prev = E('div', 'cd-preview');
@@ -181,6 +180,7 @@
     body.appendChild(E('div', 'cd-text', src.cd.text || '这张牌没有额外说明。'));
     body.appendChild(E('div', 'cd-act', detailAction(src)));
     box.appendChild(body);
+    return true;
   }
 
   Object.assign(SB, { kwDescOf, detailSource, detailAction, renderCardDetail });

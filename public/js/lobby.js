@@ -7,7 +7,7 @@
   const { E, toast, def, playerKws } = SB;
 
   // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
-  const closeUnitFloat = function () { return SB.closeUnitFloat.apply(this, arguments); };
+  const closeUnitInfo = function () { return SB.closeUnitInfo.apply(this, arguments); };
   const send = function () { return SB.send.apply(this, arguments); };
   const kwDescOf = function () { return SB.kwDescOf.apply(this, arguments); };
   const closeOverlay = function () { return SB.closeOverlay.apply(this, arguments); };
@@ -41,7 +41,7 @@
   }
 
   function showLobby() {
-    closeUnitFloat();
+    closeUnitInfo();
     $('table').classList.add('hidden');
     $('lobby').classList.remove('hidden');
     if ($('catalogBtn')) $('catalogBtn').classList.remove('hidden');
@@ -248,7 +248,7 @@
 
   function openCatalog() {
     if (!S.decks.length) { toast('卡池还没加载完，等一下再点', true); return; }
-    closeUnitFloat();
+    closeUnitInfo();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, '全部卡组'));
@@ -275,6 +275,7 @@
     row.appendChild(close);
     box.appendChild(row);
     S.overlayMode = 'catalog';
+    $('overlay').dataset.mode = 'catalog';
     $('overlay').classList.add('wide');
     $('overlay').classList.remove('hidden');
   }
@@ -287,7 +288,7 @@
     const deck = S.decks.find((d) => d.id === id);
     if (!deck) { toast('这一局没有卡组信息', true); return; }
 
-    closeUnitFloat();
+    closeUnitInfo();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, deck.name));
@@ -305,6 +306,7 @@
     box.appendChild(row);
 
     S.overlayMode = 'deck';
+    $('overlay').dataset.mode = 'deck';
     $('overlay').classList.add('wide');
     $('overlay').classList.remove('hidden');
   }

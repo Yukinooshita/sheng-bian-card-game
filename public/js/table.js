@@ -8,11 +8,12 @@
 
   // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
   const unitInfo = function () { return SB.unitInfo.apply(this, arguments); };
-  const openUnitInfo = function () { return SB.openUnitInfo.apply(this, arguments); };
-  const renderUnitFloat = function () { return SB.renderUnitFloat.apply(this, arguments); };
+  const renderInfoRail = function () { return SB.renderInfoRail.apply(this, arguments); };
+  const isFieldPick = function () { return SB.isFieldPick.apply(this, arguments); };
+  const fieldPickCand = function () { return SB.fieldPickCand.apply(this, arguments); };
+  const fieldPickSend = function () { return SB.fieldPickSend.apply(this, arguments); };
   const pendingList = function () { return SB.pendingList.apply(this, arguments); };
   const renderPick = function () { return SB.renderPick.apply(this, arguments); };
-  const renderCardDetail = function () { return SB.renderCardDetail.apply(this, arguments); };
   const renderMid = function () { return SB.renderMid.apply(this, arguments); };
   const renderHintAndBar = function () { return SB.renderHintAndBar.apply(this, arguments); };
   const renderLog = function () { return SB.renderLog.apply(this, arguments); };
@@ -50,8 +51,7 @@
     if (!v) return;
     if (v.spectator) S.watch = true;
     if (!v.yourTurn && v.phase === 'play') { if (S.sel || S.cmd) clearSel(); }
-    if (S.sel && ['equipUnit', 'specialUpgrade', 'specialUpgradeSlot'].indexOf(S.sel.type) >= 0 &&
-        !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
+    if (S.sel && ['equipUnit', 'specialUpgrade', 'specialUpgradeSlot'].indexOf(S.sel.type) >= 0 && !v.me.field.some((x) => x && x.uid === S.sel.uid)) clearSel();
     const prev = S.prev;
 
     $('myName').textContent = v.me.name;
@@ -76,12 +76,11 @@
     renderDevices('me');
     renderHand();
     renderPick();
-    renderCardDetail();
+    renderInfoRail();
     renderMid();
     renderHintAndBar();
     renderLog();
     renderOverlay();
-    renderUnitFloat();
     $('deckInfoBtn').classList.toggle('hidden', !!v.spectator);
     popFeedback(prev, v);
   }
@@ -111,24 +110,19 @@
   function popFeedback(prev, v) {
     if (prev && prev.phase === 'play') {
       [].concat(v.me.field || [], v.foe.field || []).forEach((u) => {
-        if (!u || !u.uid) return;
-        const old = prev.units[u.uid];
-        if (!old) return;
-        const card = document.querySelector('.field .card[data-uid="' + u.uid + '"]');
+        const old = u && u.uid ? prev.units[u.uid] : null;
+        const card = old ? document.querySelector('.field .card[data-uid="' + u.uid + '"]') : null;
         if (!card) return;
         const dHp = (old.hp || 0) - (u.hp || 0);
         if (dHp > 0) floatAt(card.parentElement || card, '-' + dHp, 'dmg');
         else if (dHp < 0) floatAt(card.parentElement || card, '+' + (-dHp), 'heal');
       });
       const lives = [['myLife', (prev.life.me || 0) - (v.me.life || 0)], ['foeLife', (prev.life.foe || 0) - (v.foe.life || 0)]];
-      lives.forEach(([id, d]) => {
-        if (d) floatAt($(id).parentElement, (d > 0 ? '-' : '+') + Math.abs(d), d > 0 ? 'dmg' : 'heal');
-      });
+      lives.forEach(([id, d]) => { if (d) floatAt($(id).parentElement, (d > 0 ? '-' : '+') + Math.abs(d), d > 0 ? 'dmg' : 'heal'); });
       // 弃牌 / 阵亡：让“弃”“墓”的数字亮一下，告诉玩家牌去哪了
       const z = prev.zones || {};
       const pulse = (id, d, label) => {
-        if (!d) return;
-        const n = $(id);
+        const n = d ? $(id) : null;
         if (!n) return;
         const chip = n.closest('.zone-box') || n.parentElement;
         chip.classList.remove('pulse');
@@ -225,6 +219,7 @@
     const specialSlot = S.sel && S.sel.type === 'specialUpgradeSlot' ? S.sel.uid : null;
     const pend0 = pendingList()[0];
     const slotPickMode = !!(pend0 && pend0.kind === 'slotPick');
+    const fieldPick = !!(pend0 && isFieldPick(pend0));
 
     for (let slot = 0; slot < v.slots; slot++) {
       const u = data[slot];
@@ -256,6 +251,14 @@
 
       if (v.spectator) {
         card.onclick = (ev) => { ev.stopPropagation(); unitInfo(u); };
+      } else if (fieldPick) {
+        // 场上直选：合法目标橙色高亮可点，其余变暗并 toast 原因
+        const pc = fieldPickCand(pend0, u, isMe);
+        card.classList.add(pc.ok ? 'targetable' : 'dim');
+        card.onclick = (ev) => {
+          ev.stopPropagation();
+          if (pc.ok) fieldPickSend(pend0, u.uid); else toast(pc.why || '先完成上面的选择', true);
+        };
       } else if (!isMe) {
         if (equipMode && equipAnySide) {
           const canHost = !!equipSrc && u.level >= equipMin;
@@ -350,8 +353,7 @@
   function levelOfHand() {
     if (!S.sel || S.sel.type !== 'hand' || !S.view) return 0;
     const card = S.view.me.hand[S.sel.i];
-    if (!card) return 0;
-    return def(card.cid).level || 1;
+    return card ? (def(card.cid).level || 1) : 0;
   }
 
   // 己方场上是不是“唯一单位”状态：含己方装置、忽略其它隐匿单位（下北泽的暑假会让全场都算唯一）
@@ -387,11 +389,7 @@
       Object.keys(rec).forEach((lv) => { for (let k = 0; k < rec[lv]; k++) need.push(Number(lv)); });
       need.sort();
       const rest = pool.slice();
-      for (const lv of need) {
-        const at = rest.indexOf(lv);
-        if (at < 0) return false;
-        rest.splice(at, 1);
-      }
+      for (const lv of need) { const at = rest.indexOf(lv); if (at < 0) return false; rest.splice(at, 1); }
       return true;
     });
   }
@@ -448,9 +446,10 @@
     if (!v.me.hand) return;
 
     const pend = pendingList()[0];
-    const pickMode = !!(pend && pend.kind === 'discard');
-    // 对局中堆叠；换牌 / 弃牌多选时临时平铺
-    const flat = v.phase === 'mulligan' || pickMode;
+    // 手牌直选：弃牌（可多选）与放入墓地（点一张直接发）时都临时平铺
+    const handPick = !!(pend && (pend.kind === 'discard' || pend.kind === 'handToGravePick'));
+    // 对局中堆叠；换牌 / 手牌直选时临时平铺
+    const flat = v.phase === 'mulligan' || handPick;
     wrap.classList.toggle('flat', flat);
     wrap.classList.toggle('stacked', !flat && v.phase === 'play');
 
@@ -462,7 +461,7 @@
     rows.forEach(({ hc, i, cd }) => {
       const extra = {};
       if (S.view.phase === 'mulligan' && S.mulliganSel.has(i)) { extra.mull = true; extra.dim = true; }
-      else if (pickMode && S.pickSel.has(i)) {
+      else if (pend && pend.kind === 'discard' && S.pickSel.has(i)) {
         extra.selected = true;
       } else if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd') && S.sel.i === i) {
         extra.selected = true;

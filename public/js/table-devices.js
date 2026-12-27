@@ -10,6 +10,9 @@
   const unitDef = function () { return SB.unitDef.apply(this, arguments); };
   const openUnitInfo = function () { return SB.openUnitInfo.apply(this, arguments); };
   const pendingList = function () { return SB.pendingList.apply(this, arguments); };
+  const isFieldPick = function () { return SB.isFieldPick.apply(this, arguments); };
+  const fieldPickCand = function () { return SB.fieldPickCand.apply(this, arguments); };
+  const fieldPickSend = function () { return SB.fieldPickSend.apply(this, arguments); };
   const cmdCard = function () { return SB.cmdCard.apply(this, arguments); };
   const cmdTargetBlock = function () { return SB.cmdTargetBlock.apply(this, arguments); };
   const onMyUnit = function () { return SB.onMyUnit.apply(this, arguments); };
@@ -41,6 +44,8 @@
     // 隐匿可见性按整方场上（含装置）算：对方还有非隐匿单位时，隐匿装置不可被选中
     // 槽位数组里可能有空槽（null），先滤掉再按 uid 比对
     const sideList = (isMe ? v.me.field : v.foe.field).concat(list).filter(Boolean);
+    const pend0 = pendingList()[0];
+    const devFieldPick = !!(pend0 && isFieldPick(pend0));
 
     list.forEach((u) => {
       const card = buildCard(unitDef(u), u, {});
@@ -48,7 +53,17 @@
       card.dataset.uid = u.uid;
       card.appendChild(E('span', 'dev-dur', '耐 ' + u.dur));
 
-      if (equipMode && equipAnySide) {
+      if (devFieldPick) {
+        // 场上直选：合法目标橙色高亮可点，其余变暗并 toast 原因
+        const pc = fieldPickCand(pend0, u, isMe);
+        if (pc.ok) {
+          card.classList.add('targetable');
+          card.onclick = (ev) => { ev.stopPropagation(); fieldPickSend(pend0, u.uid); };
+        } else {
+          card.classList.add('dim');
+          card.onclick = (ev) => { ev.stopPropagation(); toast(pc.why || '先完成上面的选择', true); };
+        }
+      } else if (equipMode && equipAnySide) {
         const canHost = !!equipSrc && u.level >= equipMin && u.uid !== equipSrc.uid;
         if (canHost) card.classList.add('targetable');
         else card.classList.add('dim');

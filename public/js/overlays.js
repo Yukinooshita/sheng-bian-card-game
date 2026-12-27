@@ -7,8 +7,10 @@
   const { E, toast, def } = SB;
 
   // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
-  const closeUnitFloat = function () { return SB.closeUnitFloat.apply(this, arguments); };
+  const closeUnitInfo = function () { return SB.closeUnitInfo.apply(this, arguments); };
   const send = function () { return SB.send.apply(this, arguments); };
+  const renderMid = function () { return SB.renderMid.apply(this, arguments); };
+  const renderTable = function () { return SB.renderTable.apply(this, arguments); };
 
   /* ---------------- 区域查看 / 弹层 ---------------- */
 
@@ -22,6 +24,7 @@
       case 'myExile': return { title: '你的除外区', cids: v.me.exile };
       case 'foeDiscard': return { title: v.foe.name + ' 的弃牌区', cids: v.foe.discard };
       case 'foeGrave': return { title: v.foe.name + ' 的阵亡区', cids: v.foe.grave };
+      case 'foeExile': return { title: v.foe.name + ' 的除外区', cids: v.foe.exile || [] };
       case 'foeDeck': return { title: v.foe.name + ' 的牌库', cids: null, count: v.foe.deckCount };
       default: return null;
     }
@@ -30,7 +33,7 @@
   function openZone(key) {
     const z = zoneData(key);
     if (!z) return;
-    closeUnitFloat();
+    closeUnitInfo();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, z.title));
@@ -71,6 +74,7 @@
     row.appendChild(close);
     box.appendChild(row);
     S.overlayMode = 'zone';
+    $('overlay').dataset.mode = 'zone';
     $('overlay').classList.remove('wide');
     $('overlay').classList.remove('hidden');
   }
@@ -78,6 +82,7 @@
   function closeOverlay() {
     $('overlay').classList.add('hidden');
     $('overlay').classList.remove('wide');
+    $('overlay').dataset.mode = '';
     S.overlayMode = '';
   }
 
@@ -90,7 +95,7 @@
       return;
     }
     if (S.overlayMode) return;
-    closeUnitFloat();
+    closeUnitInfo();
     const box = $('overlayCard');
     box.innerHTML = '';
     const title = v.winner === 'draw' ? '平局'
@@ -107,10 +112,14 @@
     close.onclick = () => {
       S.overlayMode = 'overDismissed';
       $('overlay').classList.add('hidden');
+      $('overlay').dataset.mode = '';
+      renderMid();
+      renderTable();
     };
     row.appendChild(close);
     box.appendChild(row);
     S.overlayMode = 'over';
+    $('overlay').dataset.mode = 'over';
     $('overlay').classList.remove('hidden');
   }
 
@@ -120,7 +129,7 @@
   function openSoloSetup() {
     if (S.watch) { toast('观战中，不能开单机', true); return; }
     if (!S.decks.length) { toast('卡池还没加载完，等一下再开', true); return; }
-    closeUnitFloat();
+    closeUnitInfo();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, '单机 · 自己打自己'));
@@ -165,6 +174,7 @@
     box.appendChild(row);
 
     S.overlayMode = 'solo';
+    $('overlay').dataset.mode = 'solo';
     $('overlay').classList.remove('wide');
     $('overlay').classList.remove('hidden');
   }
@@ -172,7 +182,7 @@
   /* ---------------- 规则速查 ---------------- */
 
   function openRules() {
-    closeUnitFloat();
+    closeUnitInfo();
     const box = $('overlayCard');
     box.innerHTML = '';
     box.appendChild(E('h2', null, '规则速查'));
@@ -202,8 +212,19 @@
     row.appendChild(close);
     box.appendChild(row);
     S.overlayMode = 'rules';
+    $('overlay').dataset.mode = 'rules';
     $('overlay').classList.remove('hidden');
   }
+
+  /* 结算弹层不被 Esc 关闭：本模块先于 app.js 加载，用捕获监听先吃掉这次按键，
+   * 避免 app.js 的全局 Esc 兜底关掉弹层；战报展开时不拦，仍按“战报 → 弹层”的优先级 */
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || S.overlayMode !== 'over' || S.logOpen) return;
+    const box = $('overlay');
+    if (!box || box.classList.contains('hidden')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
 
   Object.assign(SB, { zoneData, openZone, closeOverlay, renderOverlay, openSoloSetup, openRules });
 })(window.SB = window.SB || {});

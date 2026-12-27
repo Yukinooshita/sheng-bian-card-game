@@ -185,7 +185,7 @@
         try { localStorage.removeItem('sb_room'); } catch (e) { /* ignore */ }
         $('roomPanel').classList.add('hidden');
         if (SB.closeOverlay) SB.closeOverlay();
-        if (SB.closeUnitFloat) SB.closeUnitFloat();
+        if (SB.closeUnitInfo) SB.closeUnitInfo();
         if (SB.clearSel) SB.clearSel();
         showLobby();
         renderLobby();

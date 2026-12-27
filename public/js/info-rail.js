@@ -1,5 +1,5 @@
 'use strict';
-/** 单位悬浮详情窗（非模态、可拖动） */
+/** 右栏信息栏：单位 / 装置详情（点击单位时停靠在 #infoRail，不再用悬浮窗） */
 (function (SB) {
   const { $, ROMAN, S } = SB;
 
@@ -9,67 +9,25 @@
   // 其它模块统一经 SB 转发，调用时再取，避免循环依赖与加载顺序问题
   const send = function () { return SB.send.apply(this, arguments); };
   const renderTable = function () { return SB.renderTable.apply(this, arguments); };
-  const handCard = function () { return SB.handCard.apply(this, arguments); };
   const clearSel = function () { return SB.clearSel.apply(this, arguments); };
   const canAttackNow = function () { return SB.canAttackNow.apply(this, arguments); };
   const closeOverlay = function () { return SB.closeOverlay.apply(this, arguments); };
+  const railPickActive = function () { return !!(SB.railPickActive && SB.railPickActive()); };
+  const renderPickRail = function () { return SB.renderPickRail.apply(this, arguments); };
+  const renderCardDetail = function () { return SB.renderCardDetail.apply(this, arguments); };
 
-  /* ---------------- 单位悬浮详情窗（非模态、可拖动） ---------------- */
+  /* ---------------- 信息栏（右内带唯一详情区） ---------------- */
 
-  const FLOAT_POS_KEY = 'sb_float_pos';
+  function infoRail() { return $('infoRail'); }
 
-  function floatOpen() {
-    const box = $('unitFloat');
-    return !!(box && !box.classList.contains('hidden'));
-  }
+  /* 信息栏当前是不是显示着单位详情 */
+  function infoOpen() { return !!S.float; }
 
-  function readFloatPos() {
-    const raw = localStorage.getItem(FLOAT_POS_KEY);
-    if (!raw) return null;
-    let p = null;
-    try { p = JSON.parse(raw); } catch (e) { return null; }
-    if (!p || typeof p.left !== 'number' || typeof p.top !== 'number') return null;
-    return p;
-  }
-
-  /* 把悬浮窗放到 (left, top)，限制在视口内 */
-  function moveUnitFloat(left, top) {
-    const box = $('unitFloat');
-    if (!box || box.classList.contains('hidden')) return null;
-    const pad = 6;
-    const w = box.offsetWidth || 320;
-    const h = box.offsetHeight || 160;
-    const maxL = Math.max(pad, window.innerWidth - w - pad);
-    const maxT = Math.max(pad, window.innerHeight - h - pad);
-    const l = Math.min(Math.max(pad, left), maxL);
-    const t = Math.min(Math.max(pad, top), maxT);
-    box.style.left = l + 'px';
-    box.style.top = t + 'px';
-    box.style.right = 'auto';
-    return { left: l, top: t };
-  }
-
-  /* keep=true 保持当前位置（只做视口 clamp）；否则读记住的位置，没记录过就放右上角 */
-  function placeUnitFloat(keep) {
-    const box = $('unitFloat');
-    if (!box || box.classList.contains('hidden')) return;
-    if (keep) {
-      const r = box.getBoundingClientRect();
-      moveUnitFloat(r.left, r.top);
-      return;
-    }
-    const saved = readFloatPos();
-    if (saved) { moveUnitFloat(saved.left, saved.top); return; }
-    moveUnitFloat(window.innerWidth - (box.offsetWidth || 320) - 12, 60);
-  }
-
-  function closeUnitFloat() {
-    const box = $('unitFloat');
-    if (!box) return;
-    box.classList.add('hidden');
-    const body = $('unitFloatBody');
-    if (body) body.innerHTML = '';
+  /* 收起单位详情并清空信息栏（下一次重绘会按优先级补回候选 / 卡牌详情 / 留空） */
+  function closeUnitInfo() {
     S.float = null;
+    const box = infoRail();
+    if (box) box.innerHTML = '';
   }
 
   /* 按 uid 在最新 view 里找这个单位，并判断是不是己方（观战一律按对方算） */
@@ -90,7 +48,7 @@
     return null;
   }
 
-  /* 点击单位卡时展示它的悬浮详情（手机上卡片太小，文字看不全） */
+  /* 点击单位卡时展示它的详情（手机上卡片太小，文字看不全） */
   function unitInfo(u) {
     openUnitInfo(u);
   }
@@ -135,31 +93,39 @@
     return '';
   }
 
-  /* 打开悬浮详情窗：先关掉遮罩弹层（全局单弹窗），再按最新 view 画面 */
+  /* 打开单位详情：先关掉遮罩弹层（信息栏与弹层互斥），再按最新 view 重画信息栏 */
   function openUnitInfo(u) {
     if (!u) return;
     closeOverlay();
     S.float = { uid: u.uid };
-    renderUnitFloat();
+    renderInfoRail();
   }
 
-  /* 按最新 view 重画悬浮窗内容；单位不在了 / 对局结束就自动收起 */
-  function renderUnitFloat() {
-    const box = $('unitFloat');
-    const body = $('unitFloatBody');
-    if (!box || !body) return;
-    if (!S.float) { closeUnitFloat(); return; }
+  /* 信息栏总入口：右栏候选 > 主动点击的单位详情 > 当前选中手牌 / 攻击中单位 / 查看手牌 > 留空 */
+  function renderInfoRail() {
+    const box = infoRail();
+    if (!box) return;
+    if (railPickActive()) { renderPickRail(box); return; }
+    if (S.float) {
+      const v = S.view;
+      const loc = locateUnit(S.float.uid);
+      if (v && v.phase !== 'over' && loc) { renderUnitDetail(box, loc); return; }
+      S.float = null;
+    }
+    if (renderCardDetail()) return;
+    box.innerHTML = '';
+  }
+
+  /* 单位 / 装置详情（原悬浮窗内容、条件与文案原样迁入信息栏） */
+  function renderUnitDetail(box, loc) {
     const v = S.view;
-    const loc = locateUnit(S.float.uid);
-    if (!v || v.phase === 'over' || !loc) { closeUnitFloat(); return; }
     const u = loc.u;
     const own = loc.own;
     const d = def(u.cardId);
     const isDevice = !!(d.kw && d.kw.device);
-    const wasOpen = floatOpen();
 
-    body.innerHTML = '';
-    body.appendChild(E('h2', 'uf-title', d.name + ' ' + (ROMAN[u.level] || '')));
+    box.innerHTML = '';
+    box.appendChild(E('h2', 'uf-title', d.name + ' ' + (ROMAN[u.level] || '')));
     const wrap = E('div', 'unit-info');
     const pv = E('div', 'cd-preview');
     pv.appendChild(buildCard(d, u, {}));
@@ -195,14 +161,15 @@
     if (d.text) info.appendChild(E('div', 'ui-text', d.text));
     wrap.appendChild(pv);
     wrap.appendChild(info);
-    body.appendChild(wrap);
+    box.appendChild(wrap);
 
     const inPlay = !!v.yourTurn && v.phase === 'play';
     const row = E('div', 'row uf-actions');
     if (isDevice && own && d.kw.attach && inPlay) {
       const b = E('button', 'btn primary small', '装备到己方单位');
-      b.onclick = () => {
-        closeUnitFloat();
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        closeUnitInfo();
         S.sel = { type: 'attachDev', uid: u.uid };
         S.cmd = null;
         renderTable();
@@ -226,7 +193,7 @@
       b.onclick = (ev) => {
         ev.stopPropagation();
         if (!hasHost) { toast('需要场上另有 ' + minLv + ' 级及以上的单位才能装备', true); return; }
-        closeUnitFloat();
+        closeUnitInfo();
         clearSel();
         S.sel = { type: 'equipUnit', uid: u.uid };
         renderTable();
@@ -247,7 +214,7 @@
       b.onclick = (ev) => {
         ev.stopPropagation();
         if (spWhy) { toast(spWhy, true); return; }
-        closeUnitFloat();
+        closeUnitInfo();
         clearSel();
         S.sel = { type: 'specialUpgrade', uid: u.uid };
         renderTable();
@@ -262,9 +229,10 @@
         u.inherentUsed ? '本回合已发动固有' : (cost ? '发动固有（' + cost + ' 行动点）' : '发动固有'));
       b.title = inhWhy || '手动发动这个单位的固有（每回合 1 次）';
       b.disabled = !!inhWhy;
-      b.onclick = () => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
         if (inhWhy) { toast(inhWhy, true); return; }
-        closeUnitFloat();
+        closeUnitInfo();
         clearSel();
         send({ t: 'action', action: { type: 'inherent', uid: u.uid } });
       };
@@ -272,8 +240,9 @@
     }
     if (!isDevice && own && !attacking && inPlay && canAttackNow(u)) {
       const b = E('button', 'btn primary small', '用这个单位攻击');
-      b.onclick = () => {
-        closeUnitFloat();
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        closeUnitInfo();
         S.sel = { type: 'attack', uid: u.uid };
         S.cmd = null;
         S.mats = [];
@@ -282,14 +251,14 @@
       row.appendChild(b);
     }
     const close = E('button', 'btn small', '关闭');
-    close.onclick = closeUnitFloat;
+    close.onclick = (ev) => {
+      ev.stopPropagation();
+      closeUnitInfo();
+      renderTable();
+    };
     row.appendChild(close);
-    body.appendChild(row);
-
-    box.classList.remove('hidden');
-    placeUnitFloat(wasOpen);
+    box.appendChild(row);
   }
 
-
-  Object.assign(SB, { FLOAT_POS_KEY, floatOpen, readFloatPos, moveUnitFloat, placeUnitFloat, closeUnitFloat, locateUnit, unitInfo, inherentBlock, specialUpgradeBlock, openUnitInfo, renderUnitFloat });
+  Object.assign(SB, { infoOpen, closeUnitInfo, locateUnit, unitInfo, inherentBlock, specialUpgradeBlock, openUnitInfo, renderInfoRail });
 })(window.SB = window.SB || {});
