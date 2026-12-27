@@ -28,8 +28,8 @@ module.exports = function run(t) {
   console.log('— 少女乐队：己方冲击伤害 +10 —');
   {
     const g = fresh();
-    put(g, 'P1', 'x_kessoku_2', 0);            // 小智：光环 冲击 +10
-    const anwa = put(g, 'P1', 'x_kessoku_3', 1); // 安和卯：冲击额外 30
+    put(g, 'P1', 'x_kessoku_2', 0);            // 海老冢智：光环 冲击 +10、冲击抽牌
+    const anwa = put(g, 'P1', 'x_kessoku_3', 1); // 安和昴：冲击额外 30
     const foe = put(g, 'P2', 'u_yan_1', 0, 200);
     g.me('P1').ap = 5;
     const r = g.action('P1', { type: 'attack', uid: anwa.uid, target: { kind: 'unit', uid: foe.uid } });

@@ -283,10 +283,13 @@ module.exports = {
     // 反击
     if ((def.kw.counter || def.equipCounter) && !def.dead) {
       const cv = (def.kw.counter || 0) + (def.equipCounter || 0);
-      this.damageUnit(atk, cv, { defer: true });
+      const dealt = this.damageUnit(atk, cv, { defer: true });
       this.log(`${def.name} 反击 ${atk.name} ${cv}。`);
-      // “己方触发反击时抽 1 张”
-      if (def.counterDraw) this.draw(def.owner, 1, '反击');
+      // 桃香光环：每次实际反击事件 × 在场每张光环各抽 1 张
+      const draws = def.counterDraw && cv > 0 && dealt > 0
+        ? this.fieldUnits(foe.id).reduce((n, u) => n + ((CARDS[u.cardId] && CARDS[u.cardId].aura) || []).filter((a) => a.counterDraw).length, 0)
+        : 0;
+      if (draws > 0) this.draw(foe.id, draws, '反击');
     }
 
     this.sweepDead();
