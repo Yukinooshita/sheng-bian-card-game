@@ -76,6 +76,14 @@ module.exports = {
         this.drainThen();
         // 入场事务被待选打断后，待选完成的这一步继续把没入场的单位送入场
         this.resumeDeploys();
+        // 强制结束回合被待选打断：待选清零后带剩余 uid 队列续跑 onTurnForcedEnd（仍待选/入场未收尾时先不动）
+        ['P1', 'P2'].forEach((q) => {
+          const p = this.me(q), ctx = p.forcedEndResume;
+          if (!ctx || ctx.pid !== q || ctx.turn !== this.turn || this.active !== q) return;
+          if ((this.me('P1').pending || []).length || (this.me('P2').pending || []).length || this.deployBusy()) return;
+          delete p.forcedEndResume;
+          this.forcedEndTurn(q, ctx.queue || []);
+        });
       }
     } catch (err) {
       // 任何意外都整局回滚，避免“扣了行动点但效果没发生”

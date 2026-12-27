@@ -16,7 +16,8 @@ const batches = [
   require('./mechanics/higurashi_b2'),
   require('./mechanics/higurashi_b3'),
   require('./mechanics/higurashi_b5'),
-  require('./mechanics/kessoku')
+  require('./mechanics/kessoku'),
+  require('./mechanics/keion')
 ];
 const t = createHarness({ deckSize: 30 });
 batches.forEach((run) => run(t));

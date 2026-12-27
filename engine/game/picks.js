@@ -336,10 +336,10 @@ module.exports = {
     } else {
       p.discard.push(zoneEntry(cmd.cid, cmd.block));
     }
-    // 指令附带“结束回合”：对局已结束不换
+    // 指令附带“结束回合”：走强制结束入口（触发 onTurnForcedEnd）；对局已结束不换
     if (cmd.endTurn && this.phase !== 'over') {
       this.log(`${def.name} 的效果让 ${p.name} 结束回合。`);
-      this.endTurn(cmdPid);
+      this.forcedEndTurn(cmdPid);
     }
     return { ok: true };
   },

@@ -377,5 +377,23 @@ module.exports = {
     this.recalcAll();
     this.log(`${p.name} 把装置 ${dev.name} 装备到 ${host.name}（+${dev.atk || 0}/+${dev.hp || 0}${b.defense ? '，+' + b.defense + ' 防御' : ''}${b.counter ? '，+' + b.counter + ' 反击' : ''}）。`);
     return { ok: true };
+  },
+
+  /* 强制结束回合（茶 / K-ON / 平泽唯）：按己方 fieldUnits 顺序结算 onTurnForcedEnd，真人手选挂 pending 时不换人，
+   * 选完/跳过后带剩余 uid 队列再入续跑，全部触发完才调 endTurn 常规收尾；钩子链里对局已结束（phase=over）立即返回不换人。 */
+  forcedEndTurn(pid, queue) {
+    const p = this.me(pid);
+    if (this.phase === 'over' || this.active !== pid) return 'done';
+    const q = queue || this.fieldUnits(pid).filter((u) => u && !u.dead).map((u) => u.uid);
+    const busy = () => ['P1', 'P2'].some((x) => (this.me(x).pending || []).length) || this.deployBusy();
+    if (busy()) { p.forcedEndResume = { pid, turn: this.turn, queue: q }; return 'suspended'; }
+    for (let i = 0; i < q.length; i++) {
+      const u = this.unitOnField(q[i]); if (!u || u.dead || u.owner !== pid) continue;
+      this.fire(u, 'onTurnForcedEnd', {});
+      if (this.phase === 'over') { delete p.forcedEndResume; return 'done'; }
+      if (busy()) { p.forcedEndResume = { pid, turn: this.turn, queue: q.slice(i + 1) }; return 'suspended'; }
+    }
+    delete p.forcedEndResume;
+    if (this.phase !== 'over') this.endTurn(pid); return 'done';
   }
 };

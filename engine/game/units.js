@@ -285,7 +285,7 @@ module.exports = {
     this.sweepDead();
     if (def.kw && def.kw.endTurnAfterDeploy && !this.over) {
       this.log(`${def.name} 的效果让 ${p.name} 结束回合。`);
-      this.endTurn(pid);
+      this.forcedEndTurn(pid);
     }
   },
 

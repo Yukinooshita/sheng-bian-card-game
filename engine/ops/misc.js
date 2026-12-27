@@ -236,19 +236,20 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 压制所有攻击力低于来源的敌方单位（秋山澪）
+    // 压制所有攻击力低于来源的敌方单位与装置（秋山澪）；不可压制、隐匿不可选者跳过
     case 'suppressLowerAtk': {
       const base = source && source.uid ? source.atk : 0;
-      this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx).forEach((u) => {
+      this.filterCommandTargets(pid, this.fieldUnits(foe.id), ctx).forEach((u) => {
         if (u.atk >= base || (u.kw && u.kw.unsuppressible)) return;
+        if (!this.targetable(pid, u)) return;
         this.addSuppress(u, 1, pid);
         this.log(`${u.name} 攻击低于 ${source ? source.name : '来源'}，被压制 ${u.suppress} 层。`);
       });
       break;
     }
-    // 按己方场上“等级 ≥ N 的单位数”给目标乘算加成（平泽唯 / K-ON）
+    // 按己方场上“等级 ≥ N 的单位与装置数”给目标乘算加成（平泽唯 / K-ON）
     case 'scaledBuff': {
-      const n = this.me(pid).field.filter((u) => u && u.level >= (e.minLevel || 3) && !(e.excludeSelf && u === source)).length;
+      const n = this.fieldUnits(pid).filter((u) => u && u.level >= (e.minLevel || 3) && !(e.excludeSelf && u === source)).length;
       if (!n) { this.log('没有满足等级条件的己方单位，加成不结算。'); break; }
       const add = (e.value || 10) * n;
       t.units.forEach((u) => { u.atkMod += add; u.hpMod += add; });
@@ -256,9 +257,9 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`己方有 ${n} 张 ${e.minLevel || 3} 级及以上单位，${t.units.length} 个单位 +${add}/+${add}。`);
       break;
     }
-    // 按“等级 ≥ N 的单位数”抽牌（律）
+    // 按“等级 ≥ N 的单位与装置数”抽牌（律）
     case 'scaledDraw': {
-      const n = this.me(pid).field.filter((u) => u && u.level >= (e.minLevel || 3) && !(e.excludeSelf && u === source)).length;
+      const n = this.fieldUnits(pid).filter((u) => u && u.level >= (e.minLevel || 3) && !(e.excludeSelf && u === source)).length;
       if (!n) { this.log('没有满足等级条件的己方单位，不抽牌。'); break; }
       this.draw(pid, n * (e.per || 2), '效果');
       break;
