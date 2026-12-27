@@ -215,6 +215,8 @@ module.exports = {
       this.draw(foe.id, this.cfg.drawWhenAttacked, '被攻击');
       this.fire(atk, 'onAttack', { attackIndex });
       this.sweepDead();
+      // “己方单位攻击后”（忧）：攻击玩家后同样触发（含攻击者自己；阵亡的忧不触发）
+      p.field.forEach((u) => { if (u && !u.dead) this.fire(u, 'onAllyAttack', {}); });
       return;
     }
     const def = target.unit;
@@ -299,10 +301,8 @@ module.exports = {
       if (!foe.field.some((u) => u && u.uid === uid)) killed.push(uid);
     });
     killed.forEach(() => this.fireCard(atk.owner, atk.cardId, 'onKill', {}));
-    // “己方单位攻击后”（忧）
-    if (!atk.dead) {
-      p.field.forEach((u) => { if (u && u.uid !== atk.uid && !u.dead) this.fire(u, 'onAllyAttack', {}); });
-    }
+    // “己方单位攻击后”（忧）：含攻击者自己；攻击者同归于尽阵亡仍触发（只要忧仍在场）；阵亡的忧不触发
+    p.field.forEach((u) => { if (u && !u.dead) this.fire(u, 'onAllyAttack', {}); });
   },
 
 

@@ -372,7 +372,7 @@
     const cd = def(hc.cid);
     if (cd.type !== 'unit') return false;
     const kw = cd.kw || {};
-    if (cd.level === 1 || kw.freeSlot || kw.directDeploy) return true;
+    if (cd.level === 1 || kw.directDeploy) return true;
     return (!!kw.directDeployIfSole && soleOnField()) || (!!kw.directDeployIfNotSoleHighest && allyLevelOnField(cd.level || 1));
   }
 
@@ -412,7 +412,7 @@
       return true;
     }
     const lv = cd.level || 1;
-    if (lv === 1 || (cd.kw && (cd.kw.freeSlot || cd.kw.directDeploy))) return ap >= deployCost(cd);
+    if (lv === 1 || (cd.kw && cd.kw.directDeploy)) return ap >= deployCost(cd);
     if (cd.kw && ((cd.kw.directDeployIfSole && soleOnField()) || (cd.kw.directDeployIfNotSoleHighest && allyLevelOnField(cd.level || 1)))) return ap >= deployCost(cd);
     return ap >= (S.cfg.upgradeCost || 0) && recipeReady(cd);
   }

@@ -24,6 +24,7 @@ module.exports = {
     ['P1', 'P2'].forEach((q) => { before[q] = (this.me(q).pending || []).length; });
     // 升变时的触发仍与原先一致：先升变时，再部署时；onDeploy 带“手牌直出”标记，直出另触发 onDirectDeploy
     if (pl.ascend) this.fire(unit, 'onAscend', {});
+    const swiftDef = CARDS[unit.cardId]; if (swiftDef && swiftDef.kw && swiftDef.kw.swiftIfTop && unit.kw.swift !== true && this.isUniqueTopLevel(unit.owner, swiftDef.level)) unit.kw.swift = true; // 唯一最高迅速：部署时点判定一次
     this.fire(unit, 'onDeploy', { direct: !!pl.direct });
     if (pl.direct) this.fire(unit, 'onDirectDeploy', {});
     // 本次效果链里新挂起的待选都记在入场事务名下，等它们全部完成才续跑
@@ -57,7 +58,7 @@ module.exports = {
     if (isDev) {
       p.devices.push(unit);
     } else {
-      let slot = Number(pl.slot);
+      let slot = def.kw && def.kw.freeSlot ? p.field.length : Number(pl.slot); // 不占槽单位（忧）追加右侧
       // 落点被占用（例如等待待选期间槽位被改写）时顺延到第一个空槽，避免覆盖其它单位
       if (!(slot >= 0) || (slot < p.field.length && p.field[slot])) {
         const free = p.field.findIndex((x) => !x);
@@ -122,7 +123,7 @@ module.exports = {
     if (!card) fail('手牌不存在');
     const def = CARDS[card.cid];
     if (def.type !== 'unit') fail('指令牌不能部署');
-    const free = !!(def.kw && def.kw.freeSlot) || !!(p.limitBreak && p.limitBreak.turns > 0);
+    const freeSlot = !!(def.kw && def.kw.freeSlot), limitFree = !!(p.limitBreak && p.limitBreak.turns > 0), noSlot = freeSlot || limitFree;
     const isDev = !!(def.kw && def.kw.device);
     // “可以直接部署”：不要求升变材料（和）
     // “唯一时可直出”（山田凉）／“不具有唯一最高等级时可直出”（真锅和：部署时点己方在场有当前等级不小于它的）
@@ -130,14 +131,14 @@ module.exports = {
     const notTopNow = this.fieldUnits(pid).some((u) => u.level >= def.level);
     const directTop = !!(def.kw && def.kw.directDeploy) || (!!(def.kw && def.kw.directDeployIfSole) && soleNow)
       || (!!(def.kw && def.kw.directDeployIfNotSoleHighest) && notTopNow);
-    if (def.level !== 1 && !directTop && !free && !isDev) {
+    if (def.level !== 1 && !directTop && !limitFree && !isDev) {
       fail(def.kw && def.kw.directDeployIfSole ? `${def.name} 只有在己方场上没有其它单位时才能直接部署，否则请用升变`
-        : def.kw && def.kw.directDeployIfNotSoleHighest ? `${def.name} 只有在己方场上存在等级不小于 ${def.level} 的其它单位或装置时才能直接部署，否则请用升变` : '只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
+        : def.kw && def.kw.directDeployIfNotSoleHighest ? `${def.name} 只有在己方场上存在等级不小于 ${def.level} 的其它单位或装置时才能直接部署，否则请用升变` : freeSlot ? `${def.name} 不能从手牌直接部署，请用升变或效果部署` : '只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
     }
     if (def.level !== 1 && isDev) fail('装置不能直接部署，请用升变把它放上场');
     if (isDev) {
       // 装置不占部署槽
-    } else if (free) {
+    } else if (noSlot) {
       // 不占部署槽：直接追加到最右边
       slot = p.field.length;
     } else if (!(slot >= 0 && slot <= p.field.length)) {
@@ -152,7 +153,7 @@ module.exports = {
     const unit = this.placeUnit(pid, card, card.cid);
     const log = isDev
       ? `${p.name} 部署装置 ${def.name}（不占部署槽）。`
-      : `${p.name} 部署 ${def.name} 到第 ${slot + 1} 槽${free ? '（不占部署槽）' : ''}。`;
+      : `${p.name} 部署 ${def.name} 到第 ${slot + 1} 槽${noSlot ? '（不占部署槽）' : ''}。`;
     // 统一走入场事务：先「部署时/部署前」，再入场重算，最后「部署后」与己方单位部署后
     return this.beginDeploy(pid, unit, { slot, device: isDev, ascend: false, direct: directTop, log });
   },
@@ -203,9 +204,8 @@ module.exports = {
 
     const extra = Math.max(0, ...mats.map((u) => u.pressure || 0));
     const isDev = !!(def.kw && def.kw.device);
-    // 落点在新单位入场时定：材料先离场，空出的槽也可选；装置直接进装置区不选槽；
-    // 真人必须传 slot，非交互取第一个空槽
-    const slot = isDev ? this.upgradeSlotIdx(pid, mats)[0] : this.pickUpgradeSlot(pid, mats, a.slot);
+    // 落点在新单位入场时定：材料先离场，空出的槽也可选；装置直接进装置区不选槽；不占槽单位追加右侧（真人必须传 slot）
+    const slot = isDev ? this.upgradeSlotIdx(pid, mats)[0] : (def.kw && def.kw.freeSlot ? p.field.length : this.pickUpgradeSlot(pid, mats, a.slot));
     this.payAp(p, this.cfg.upgradeCost + extra);
 
     const matNames = mats.map((u) => u.name).join(' + ');

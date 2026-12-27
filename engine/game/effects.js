@@ -252,29 +252,35 @@ module.exports = {
   },
 
 
-  // 手选压制候选：双方部署槽与装置区，排除不可压制单位与按通用隐匿判定不可选者
-  suppressPickTargets(pid) {
+  // 手选压制候选：双方部署槽与装置区，排除不可压制单位与按通用隐匿判定不可选者；
+  // 传 maxAtk 时只保留当前攻击力严格低于该值的单位（中野梓）
+  suppressPickTargets(pid, maxAtk) {
     const all = [];
     ['P1', 'P2'].forEach((q) => {
       this.fieldUnits(q).forEach((u) => { if (u && !u.dead) all.push(u); });
     });
-    return all.filter((u) => !(u.kw && u.kw.unsuppressible) && this.targetable(pid, u));
+    return all.filter((u) => !(u.kw && u.kw.unsuppressible) && this.targetable(pid, u)
+      && (maxAtk == null || u.atk < maxAtk));
   },
 
 
   // 手选压制：交互模式挂起 suppressPick 待选，自动模式从同一候选池随机选
   resolveSuppressPick(pid, source, e) {
-    const list = this.suppressPickTargets(pid);
+    const maxAtk = e && e.lowerAtk ? (source && source.atk != null ? source.atk : 0)
+      : (e && e.maxAtk != null ? Number(e.maxAtk) : null);
+    const list = this.suppressPickTargets(pid, maxAtk);
     if (!list.length) { this.log('场上没有可压制的单位。'); return; }
     const selfHp = source && source.uid ? source.hp : 999;
     if (this.isHuman(pid)) {
-      this.pushPending(pid, {
+      const item = {
         kind: 'suppress',
         sourceUid: source && source.uid ? source.uid : null,
         selfHp,
         followUp: false,
         reason: (e && e.reason) || '选择要压制的单位'
-      });
+      };
+      if (maxAtk != null) item.maxAtk = maxAtk;
+      this.pushPending(pid, item);
       return;
     }
     const pick = list[this.rng.int(list.length)];
@@ -289,9 +295,10 @@ module.exports = {
     if (e.whenAttackIndex && ctx.attackIndex !== e.whenAttackIndex) return;
     // 「也算作冲击」的指令伤害：把标记带进本次效果上下文，不写 impactUsed / 不触发 onAttack
     if (e.impactCommand) ctx = Object.assign({}, ctx, { impactCommand: true, impact: true });
-    // 安和昴 / 手选压制：走 suppressPick 候选池（双方单位与装置）
+    // 安和昴 / 手选压制（含攻击上限，中野梓）：走 suppressPick 候选池（双方单位与装置）
     if (e.op === 'suppressPick'
-      || (source && source.cardId === 'x_kessoku_3' && e.op === 'suppress' && e.target === 'enemyUnitRandom')) {
+      || (source && source.cardId === 'x_kessoku_3' && e.op === 'suppress' && e.target === 'enemyUnitRandom')
+      || (e.op === 'suppress' && (e.lowerAtk || e.pick))) {
       this.resolveSuppressPick(pid, source, e);
       return;
     }

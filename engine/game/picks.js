@@ -38,6 +38,7 @@ module.exports = {
     if (!u) fail('需要选择一个场上单位');
     if (u.kw && u.kw.unsuppressible) fail(`${u.name} 不可被压制`);
     if (!this.targetable(pid, u)) fail(`【${u.name}】处于隐匿状态，无法选择`);
+    if (item.maxAtk != null && u.atk >= item.maxAtk) fail(`${u.name} 攻击力不低于来源，无法选择`);
     p.pending = p.pending.filter((x) => x !== item);
     const src = item.sourceUid ? this.unitOnField(item.sourceUid) : null;
     const selfHp = src ? src.hp : item.selfHp;

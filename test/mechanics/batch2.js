@@ -388,34 +388,37 @@ module.exports = function run(t) {
     const az4 = g4.placeUnit('P1', { cid: 'x_keion_3' }, 'x_keion_3');
     ok(!az4.kw.swift && az4.sick === true, '不是唯一最高等级时梓不应迅速');
     const az2 = put(g4, 'P1', 'x_keion_3', 1);
-    ok(az2.atk === 45, '不是唯一最高等级时梓应 +20/+20，实际 ' + az2.atk);
+    ok(az2.atk === 50, '不是唯一最高等级时中野梓应 +20/+20（30+20），实际 ' + az2.atk);
   }
 
   console.log('— 轻音：律抽牌 / 澪的条件分支 —');
   {
-    const g = fresh();
-    put(g, 'P1', 'x_keion_4', 0); // Ⅲ
-    put(g, 'P1', 'x_keion_5', 1); // Ⅳ
-    const ritsu = put(g, 'P1', 'x_keion_5', 2);
-    const before = g.me('P1').hand.length;
+    const g = fresh(); put(g, 'P1', 'x_keion_4', 0); put(g, 'P1', 'x_keion_5', 1);
+    const ritsu = put(g, 'P1', 'x_keion_5', 2), before = g.me('P1').hand.length;
     g.fire(ritsu, 'onDeploy', {});
     ok(g.me('P1').hand.length === before + 4, '2 张 ≥Ⅲ 应抽 4 张，实际 ' + (g.me('P1').hand.length - before));
-
-    const g2 = fresh();
-    put(g2, 'P1', 'x_keion_4', 0);
-    put(g2, 'P1', 'x_keion_5', 1);
-    const mio = put(g2, 'P1', 'x_keion_6', 2);
-    g2.fire(mio, 'onDeploy', {});
+    const g2 = fresh(); put(g2, 'P1', 'x_keion_4', 0); put(g2, 'P1', 'x_keion_5', 1);
+    const mio = put(g2, 'P1', 'x_keion_6', 2); g2.fire(mio, 'onDeploy', {});
     ok(mio.atkMod === 40, '2 张其它 ≥Ⅲ 应 +40/+40，实际 ' + mio.atkMod);
-
-    const g3 = fresh();
-    const foe = put(g3, 'P2', 'u_yan_1', 0);
-    const mio2 = put(g3, 'P1', 'x_keion_6', 0);
+    const g3 = fresh(); const foe = put(g3, 'P2', 'u_yan_1', 0); const mio2 = put(g3, 'P1', 'x_keion_6', 0);
     g3.fire(mio2, 'onDeploy', {});
     ok(foe.suppress === 1, '没有其它 ≥Ⅲ 时应压制攻击更低的单位');
+    // 装置计入 n（含装置、不含自己）；n≥1 不进入压制分支（两分支互斥）
+    const g4 = fresh(); put(g4, 'P1', 'x_keion_4', 0); const d4 = g4.makeUnit('x_gqux_11', 'P1'), d42 = g4.makeUnit('x_gqux_7', 'P1');
+    g4.me('P1').devices.push(d4, d42); const low4 = put(g4, 'P2', 'u_yan_1', 0), mio4 = put(g4, 'P1', 'x_keion_6', 1);
+    g4.fire(mio4, 'onDeploy', {});
+    ok(mio4.atkMod === 40 && mio4.atk === 90, '装置计入 n（Ⅲ单位+Ⅲ装置=2，Ⅱ装置不计、不含自己）：自身 +40/+40，实际 +' + mio4.atkMod);
+    ok(low4.suppress === 0, 'n≥1 时只走加成分支，不压制更低敌人（两分支互斥）');
+    // n=0：敌方更低单位与装置各压 1；己方/隐匿/不可压制跳过；不获得加成
+    const g5 = fresh(); const own5 = put(g5, 'P1', 'u_yan_1', 0); const low5 = put(g5, 'P2', 'u_yan_1', 0), hid5 = put(g5, 'P2', 'u_ying_1', 1), uns5 = put(g5, 'P2', 'u_yan_1', 2);
+    uns5.kw.unsuppressible = true; const dLow5 = g5.makeUnit('x_gqux_7', 'P2'); g5.me('P2').devices.push(dLow5);
+    const mio5 = put(g5, 'P1', 'x_keion_6', 1); g5.fire(mio5, 'onDeploy', {});
+    ok(low5.suppress === 1 && dLow5.suppress === 1, 'n=0：敌方攻击更低的单位与装置各压 1 层，实际 ' + low5.suppress + '/' + dLow5.suppress);
+    ok(own5.suppress === 0 && hid5.suppress === 0 && uns5.suppress === 0, 'n=0：己方、隐匿不可选、不可压制均跳过');
+    ok(mio5.atkMod === 0, 'n=0 不获得 +20/+20（两分支互斥）');
   }
 
-  console.log('— 轻音：唯的全体加成 / 指令免疫 / 结束回合 —');
+  console.log('— 轻音：唯的全体光环 / 指令免疫 / 强制结束修复 —');
   {
     const g = fresh();
     put(g, 'P1', 'x_keion_4', 0); // Ⅲ
@@ -424,9 +427,8 @@ module.exports = function run(t) {
     g.me('P1').field.push(null);
     g.me('P1').field[2] = wei;
     g.recalcAll();
-    g.fire(wei, 'onAfterDeploy', {});
+    ok(wei.atk === 80 && g.me('P1').field[0].atk === 60, '己方 3 张 ≥Ⅲ（含自己）全体动态 +30/+30（唯 50→80、紬 30→60）');
     g.afterDeploy('P1', wei, DB.cards.x_keion_7);
-    ok(wei.atkMod === 30, '己方 3 张 ≥Ⅲ（含自己）应 +30/+30，实际 ' + wei.atkMod);
     ok(g.active === 'P2', '唯部署后应结束回合');
     const g2 = fresh();
     put(g2, 'P1', 'x_keion_4', 0);
@@ -435,11 +437,14 @@ module.exports = function run(t) {
     const wei2 = put(g2, 'P1', 'x_keion_7', 3);
     ok(g2.me('P1').field.filter(Boolean).every((u) => u.kw.immuneCmd), '≥3 张时己方全体应不受敌方指令影响');
     wei2.dmg = 30;
-    g2.fire(wei2, 'onTurnEnd', {});
-    ok(wei2.hp === wei2.hpMax, '≥3 张时回合结束应修复己方全体');
+    g2.endTurn('P1');
+    ok(wei2.hp !== wei2.hpMax, '自然结束不修复（仍带伤害）');
+    const g3 = fresh(); put(g3, 'P1', 'x_keion_4', 0); put(g3, 'P1', 'x_keion_5', 1);
+    const wei3 = put(g3, 'P1', 'x_keion_7', 2); wei3.dmg = 30; g3.forcedEndTurn('P1');
+    ok(wei3.hp === wei3.hpMax, '≥3 张时强制结束应修复己方全体');
   }
 
-  console.log('— 轻音：忧不占槽 / 攻击回行动点 / 滑滑蛋 —');
+  console.log('— 轻音：忧不占槽 / 禁手牌直出 / 攻击回行动点 —');
   {
     const g = fresh();
     put(g, 'P1', 'u_yan_1', 0);
@@ -448,13 +453,14 @@ module.exports = function run(t) {
     const i = giveHand(g, 'P1', 'x_keion_8');
     g.me('P1').ap = 9;
     const r = g.action('P1', { type: 'deploy', hand: i, slot: 0 });
-    ok(r.ok, '忧应当可以不占槽部署');
+    ok(!r.ok && g.me('P1').ap === 9 && g.me('P1').field[3] == null, '手牌忧不能直接部署且不扣 AP');
+    g.applyEffect('P1', null, { op: 'deployToken', cid: 'x_keion_8' }, {});
     const yu = g.me('P1').field[3];
-    ok(yu && yu.cardId === 'x_keion_8', '忧应追加到第 4 个位置');
+    ok(yu && yu.cardId === 'x_keion_8', '效果部署的忧追加到第 4 个位置（不占槽）');
 
     const g2 = fresh();
     put(g2, 'P2', 'u_yan_1', 0, 100);
-    const yu2 = put(g2, 'P1', 'x_keion_8', 1);
+    put(g2, 'P1', 'x_keion_8', 1);
     const atk = put(g2, 'P1', 'u_yan_1', 0);
     g2.me('P1').ap = 5;
     const ap0 = g2.me('P1').ap;
@@ -478,17 +484,10 @@ module.exports = function run(t) {
 
   console.log('— 轻音：茶与放学后茶会 —');
   {
-    const g = fresh();
-    const u = put(g, 'P1', 'u_yan_1', 0);
-    g.me('P1').ap = 9;
-    const i = giveHand(g, 'P1', 'x_keion_ct1');
-    ok(g.action('P1', { type: 'command', hand: i }).ok, '茶应当可用');
-    ok(u.atkMod === 10, '己方全体应 +10/+10');
+    const g = fresh(); const u = put(g, 'P1', 'u_yan_1', 0); g.me('P1').ap = 9; const i = giveHand(g, 'P1', 'x_keion_ct1');
+    ok(g.action('P1', { type: 'command', hand: i }).ok, '茶应当可用'); ok(u.atkMod === 10, '己方全体应 +10/+10');
     ok(g.me('P1').exile.indexOf('x_keion_ct1') >= 0, '茶是一次性，用后应除外');
-
-    const g2 = fresh();
-    g2.me('P1').ap = 9;
-    const j = giveHand(g2, 'P1', 'x_keion_c1');
+    const g2 = fresh(); g2.me('P1').ap = 9; const j = giveHand(g2, 'P1', 'x_keion_c1');
     ok(g2.action('P1', { type: 'command', hand: j }).ok, '放学后茶会应当可用');
     ok(g2.me('P1').hand.filter((c) => c.cid === 'x_keion_ct1').length === 1, '应拿 1 张茶，且手牌里最多 1 张');
   }

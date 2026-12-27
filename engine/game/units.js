@@ -290,9 +290,9 @@ module.exports = {
   },
 
 
-  // 己方场上这个等级是不是“唯一最高”（没有任何同级或更高的自己人）
+  // 己方场上这个等级是不是“唯一最高”（没有任何同级或更高的自己人/装置，含装置）
   isUniqueTopLevel(pid, level) {
-    return this.me(pid).field.filter(Boolean).every((u) => u.level < level);
+    return this.fieldUnits(pid).every((u) => u.level < level);
   },
 
 
@@ -344,6 +344,8 @@ module.exports = {
    * 真人且有 ≥2 个空槽 → 挂 pending slotPick，选后由 applySlotPick 继续入场，返回 { pending: true }；
    * 其余（仅 1 个空槽 / 机器人 / 非交互）→ 自动第一个空槽，返回 { slot }。 */
   requestEffectSlot(pid, reason, info) {
+    const p = this.me(pid), cid = info && (info.cid || (info.card && info.card.cid)), targetDef = cid ? CARDS[cid] : null;
+    if (targetDef && targetDef.kw && targetDef.kw.freeSlot) return { slot: p.field.length }; // 不占槽单位（忧）效果部署追加右侧
     const free = this.emptySlotIdx(pid);
     if (!free.length) return { none: true };
     if (free.length >= 2 && this.isHuman(pid)) {

@@ -128,7 +128,7 @@
     }
     const lv = cd.level || 1;
     const cost = deployCost(cd);
-    const deployPath = lv === 1 || (cd.kw && (cd.kw.freeSlot || cd.kw.directDeploy)) ||
+    const deployPath = lv === 1 || (cd.kw && cd.kw.directDeploy) ||
       (cd.kw && ((cd.kw.directDeployIfSole && soleOnField()) || (cd.kw.directDeployIfNotSoleHighest && allyLevelOnField(lv))));
     if (deployPath && ap < cost) return '行动点不够（部署需要 ' + cost + '）';
     return '';
