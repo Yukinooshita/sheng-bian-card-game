@@ -14,9 +14,11 @@ module.exports = function (pid, source, e, ctx, t) {
   const foe = this.foe(pid);
   switch (e.op) {
     case 'damage': {
+      // 伤害来源：指令按施放者算，其它按当前效果来源（没有来源则为空）
+      const src = ctx.command ? { owner: pid } : (source || null);
       // “对己方随机一个单位造成伤害”改成由玩家自己挑，避免糊里糊涂打好自己人
       if (e.target === 'allyRandom' && !ctx.impact) {
-        this.needAllyDamage(pid, this.r5(e.value), (source && source.name ? source.name : '效果') + '：选择一个己方单位承受 ' + this.r5(e.value) + ' 伤害');
+        this.needAllyDamage(pid, this.r5(e.value), (source && source.name ? source.name : '效果') + '：选择一个己方单位承受 ' + this.r5(e.value) + ' 伤害', src);
         break;
       }
       t.units.forEach((u) => {
@@ -30,7 +32,7 @@ module.exports = function (pid, source, e, ctx, t) {
         }
         // 己方装置造成的伤害 +N（柴郡猫）
         if (ctx.source && ctx.source.kw && ctx.source.kw.device) v = Number(v) + this.deviceDamageBonus(pid);
-        this.damageUnit(u, v, { defer: true, command: !!ctx.command });
+        this.damageUnit(u, v, { defer: true, command: !!ctx.command, source: src });
       });
       this.sweepDead();
       break;

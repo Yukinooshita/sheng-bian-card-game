@@ -255,16 +255,18 @@ module.exports = {
 
 
   /* 让玩家选一个己方单位承受伤害；非交互时随机 */
-  needAllyDamage(pid, value, reason) {
+  needAllyDamage(pid, value, reason, source) {
     const p = this.me(pid);
     const list = p.field.filter(Boolean);
     if (!list.length) return;
+    // 来源只存 {owner,name}：待选会进快照与回放，不能塞可变单位对象
+    const src = source ? { owner: source.owner, name: source.name } : null;
     if (this.isHuman(pid)) {
-      this.pushPending(pid, { kind: 'allyDamage', value: Number(value) || 0, reason: reason || '己方单位受到伤害' });
+      this.pushPending(pid, { kind: 'allyDamage', value: Number(value) || 0, reason: reason || '己方单位受到伤害', source: src });
       return;
     }
     const one = list[this.rng.int(list.length)];
-    this.damageUnit(one, value, { defer: true });
+    this.damageUnit(one, value, { defer: true, source: src });
     this.sweepDead();
   },
 

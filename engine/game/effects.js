@@ -38,7 +38,10 @@ module.exports = {
     const def = CARDS[unit.cardId];
     const list = def && def.effects && def.effects[hook];
     if (!list) return;
-    list.forEach((e) => this.applyEffect(unit.owner, unit, e, Object.assign({}, ctx || {}, { source: (ctx && ctx.source) || unit })));
+    // 显式带 source 键（含 null）时原样保留，不回落为自身；没带才默认来源是单位本身
+    const c = ctx || {};
+    const src = Object.prototype.hasOwnProperty.call(c, 'source') ? c.source : unit;
+    list.forEach((e) => this.applyEffect(unit.owner, unit, e, Object.assign({}, c, { source: src })));
   },
 
 

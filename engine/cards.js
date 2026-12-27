@@ -528,6 +528,7 @@ Object.keys(wiring.units).forEach((cid) => {
   if (wire.costPerUse) card.costPerUse = wire.costPerUse;
   if (wire.target) card.target = wire.target;
   if (wire.deviceTargets) card.deviceTargets = true;
+  if (wire.allowSkipTarget) card.allowSkipTarget = true;
   if (wire.targetMinLevel != null) card.targetMinLevel = wire.targetMinLevel;
   if (wire.require) card.require = wire.require;
   if (wire.inherentCost != null) card.inherentCost = wire.inherentCost;

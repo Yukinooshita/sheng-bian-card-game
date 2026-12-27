@@ -119,7 +119,7 @@ module.exports = {
     const u = this.owUnit(pid, String(a.uid));
     if (!u) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
-    this.damageUnit(u, item.value, { defer: true });
+    this.damageUnit(u, item.value, { defer: true, source: item.source || null });
     this.sweepDead();
     this.recalcAll();
     return { ok: true };
@@ -177,10 +177,10 @@ module.exports = {
   },
 
 
-  /* 跳过选目标后，至少还要有一个不依赖所选目标的独立效果，才允许跳过 */
+  /* 跳过选目标：卡顶层显式标 allowSkipTarget 的直接放行；否则至少还要有一个不依赖所选目标的独立效果 */
   canSkipCommandTarget(def) {
     const effects = Array.isArray(def.effects) ? def.effects : [];
-    return effects.some((e) => e.target === 'chosen') && effects.some((e) => e.target !== 'chosen');
+    return !!(def && def.allowSkipTarget) || (effects.some((e) => e.target === 'chosen') && effects.some((e) => e.target !== 'chosen'));
   },
 
 

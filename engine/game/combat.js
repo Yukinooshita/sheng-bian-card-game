@@ -90,7 +90,11 @@ module.exports = {
     opts = opts || {};
     const p = this.me(unit.owner);
     const idx = p.field.findIndex((u) => u && u.uid === unit.uid);
-    if (idx < 0) return;
+    if (idx < 0) {
+      // 装置不在部署槽：受到致命伤害按装置规则离场（不触发阵亡时）
+      if ((p.devices || []).some((d) => d === unit)) this.destroyDevice(unit);
+      return;
+    }
     p.field[idx] = null;
     unit.dead = true;
     // 默认 toGrave=true 视为阵亡；直接送进阵亡区的“消灭”类传入 { die:false }
@@ -133,6 +137,10 @@ module.exports = {
     ['P1', 'P2'].forEach((pid) => {
       this.me(pid).field.forEach((u) => {
         if (u && !u.dead && u.hp <= 0) this.killUnit(u, true);
+      });
+      // 装置受到致命伤害同样按装置规则离场（先拷贝，destroyDevice 会改动 devices）
+      this.me(pid).devices.slice().forEach((d) => {
+        if (d && !d.dead && d.hp <= 0) this.destroyDevice(d);
       });
     });
   },
