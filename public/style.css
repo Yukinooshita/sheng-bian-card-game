@@ -202,6 +202,7 @@ html, body {
 /* 卡组单选条：点左侧圆环选中，点右侧箭头展开/收起完整卡表，其它区域不响应 */
 .deck-list { display: flex; flex-direction: column; gap: 8px; }
 .deck-item {
+  flex: 0 0 auto;
   border: 1px solid var(--line); border-radius: 10px;
   background: rgba(0, 0, 0, .2); overflow: hidden;
   transition: border-color .15s, background .15s;

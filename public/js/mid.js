@@ -12,6 +12,7 @@
   const canSkipCommandTarget = function () { return SB.canSkipCommandTarget.apply(this, arguments); };
   const cmdCard = function () { return SB.cmdCard.apply(this, arguments); };
   const levelOfHand = function () { return SB.levelOfHand.apply(this, arguments); };
+  const handDeployMode = function () { return SB.handDeployMode.apply(this, arguments); };
   const handCard = function () { return SB.handCard.apply(this, arguments); };
   const pendingList = function () { return SB.pendingList.apply(this, arguments); };
   const clearSel = function () { return SB.clearSel.apply(this, arguments); };
