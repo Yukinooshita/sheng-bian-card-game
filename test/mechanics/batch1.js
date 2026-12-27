@@ -70,10 +70,10 @@ module.exports = function run(t) {
     const u = put(g, 'P1', 'x_kessoku_2', 0); // 反击 10，无防御
     g.me('P1').ap = 9;
     const i = giveHand(g, 'P1', 'x_kessoku_c1');
-    const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: u.uid } });
+    const r = g.action('P1', { type: 'command', hand: i, target: { kind: 'unit', uid: u.uid, side: 'ally' } });
     ok(r.ok, '不登校应当可用');
     ok(u.atk === 25, '15 攻 + 10 反击 = 25，实际 ' + u.atk);
-    ok(u.kw.impact, '应获得冲击');
+    ok(!u.kw.impact, '不赋予冲击关键词');
     ok(u.attacksLeft === u.maxAttacks, '应恢复攻击次数');
   }
 

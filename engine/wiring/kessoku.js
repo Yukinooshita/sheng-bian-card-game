@@ -58,31 +58,33 @@ module.exports = {
       { scope: 'allAlly', counterDraw: true }
     ]
   },
-  // 芹香仁菜：闪击，反击 60，耐久 1；冲击：对敌方全体造成 20 点伤害
+  // 井芹仁菜：闪击，反击 60，耐久 1；冲击：对敌方全体部署槽单位与装置造成 20 点伤害
+  // 攻击玩家分支直接 fire onAttack 且无 attackTarget，须门控避免误伤敌方装置并提前消耗冲击
   x_kessoku_5: {
-    effects: { onAttack: [{ op: 'damage', value: 20, target: 'allEnemyUnits' }] }
+    effects: { onAttack: [{ op: 'damage', value: 20, target: 'allEnemyUnitsWithDevices', cond: { hasAttackTarget: true } }] }
   },
-  // 不登校：获得“反击 + 防御”的攻击力，攻击也算冲击，恢复冲击与攻击次数
+  // 不登校：双方场上任意 1 张单位或装置获得“反击 + 防御”的攻击力，恢复冲击与攻击次数
+  // （不赋予冲击关键词、不清 tapped）
   x_kessoku_c1: {
-    target: 'allyUnit',
+    target: 'unit',
+    deviceTargets: true,
     effects: [
       { op: 'atkFromCounterDefense', target: 'chosen' },
-      { op: 'kwAdd', key: 'impact', value: 1, target: 'chosen' },
       { op: 'resetImpact', target: 'chosen' }
     ]
   },
-  // 刺有刺无：所有己方单位 +20 防御和反击
+  // 刺有刺无：所有己方单位与装置 +20 防御和反击
   x_kessoku_c2: {
     effects: [
-      { op: 'kwAdd', key: 'defense', value: 20, target: 'allAllies' },
-      { op: 'kwAdd', key: 'counter', value: 20, target: 'allAllies' }
+      { op: 'kwAdd', key: 'defense', value: 20, target: 'allAlliesWithDevices' },
+      { op: 'kwAdd', key: 'counter', value: 20, target: 'allAlliesWithDevices' }
     ]
   },
-  // 熙熙攘攘：对所有敌方单位造成 40 点伤害并压制
+  // 熙熙攘攘：对敌方全体单位与装置造成 40 点伤害（也算作冲击），再各施加 1 层压制
   x_kessoku_c3: {
     effects: [
-      { op: 'damage', value: 40, target: 'allEnemyUnits' },
-      { op: 'suppress', value: 1, target: 'allEnemyUnits' }
+      { op: 'damage', value: 40, target: 'allEnemyUnitsWithDevices', impactCommand: true },
+      { op: 'suppress', value: 1, target: 'allEnemyUnitsWithDevices' }
     ]
   },
 };
