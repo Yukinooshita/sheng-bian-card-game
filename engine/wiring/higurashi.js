@@ -72,12 +72,12 @@ module.exports = {
   x_higurashi_c3: {
     effects: [{ op: 'feast', cid: 'x_higurashi_ct1', value: 20, endTurn: true }]
   },
-  // 御灶神：一次性；抽 1、弃 1，对 1 张己方单位 20 伤害（没有单位则失去 1 生命）
+  // 御灶神：一次性；抽 1、弃 1（真人自选），然后失去 1 生命或对己方单位/装置 20 伤害（没有候选则失 1 命）
   x_higurashi_ct1: {
     once: true,
     effects: [
       { op: 'draw', value: 1 },
-      { op: 'discardRandom', value: 1 },
+      { op: 'discardChoice', value: 1, reason: '御灶神：选择 1 张手牌弃掉' },
       { op: 'damageOrLoseLife', value: 20 }
     ],
     discardEffects: [{ op: 'addCard', cid: 'x_higurashi_ct1', to: 'discard' }]

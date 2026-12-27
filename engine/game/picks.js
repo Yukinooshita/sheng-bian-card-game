@@ -297,6 +297,33 @@ module.exports = {
   },
 
 
+  /* 御灶神：失去 1 点生命，或让己方 1 个单位/装置承受伤害（不可跳过，必选其一） */
+  doHarmOrLifePick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'harmOrLifePick');
+    if (!item) fail('现在没有要选择的御灶神效果');
+    if (a.skip === true) fail('这个效果不能跳过');
+    let u = null;
+    if (a.life !== true) {
+      const uid = String(a.uid);
+      u = this.fieldUnits(pid).find((x) => x && !x.dead && String(x.uid) === uid) || null;
+      if (!u || !Array.isArray(item.uids) || item.uids.indexOf(uid) < 0) fail('选择不合法');
+    }
+    p.pending = p.pending.filter((x) => x !== item);
+    if (u) {
+      const value = item.value == null ? 20 : item.value;
+      this.log(`${p.name} 发动御灶神：${u.name} 承受 ${value} 伤害。`);
+      this.damageUnit(u, value, { defer: true, source: item.source || null });
+      this.sweepDead();
+      this.recalcAll();
+    } else {
+      this.damagePlayer(pid, 1, item.source || null);
+    }
+    // 选完继续结算被暂停指令的后续效果并收尾（一次性用后除外）
+    return this.resumeCommandFromItem(pid, item);
+  },
+
+
   /* 指令收尾：使用次数累计、进弃牌区或第 3 次除外 */
   finishCommandCard(pid, cmd) {
     if (!cmd) return { ok: true };

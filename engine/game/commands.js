@@ -31,7 +31,7 @@ module.exports = {
         || a.type === 'handToGravePick' || a.type === 'graveUnitPick'
         || a.type === 'viewHandBottomPick' || a.type === 'addOneOfPick' || a.type === 'slotPick'
         || a.type === 'exilePick' || a.type === 'drawGravePick' || a.type === 'destroyLowPick'
-        || a.type === 'ritualAllyPick') {
+        || a.type === 'ritualAllyPick' || a.type === 'harmOrLifePick') {
         // 自己回合、对手回合都可以先把这个选择做完
         result = a.type === 'discardPick' ? this.doDiscardPick(pid, a)
           : a.type === 'allyDamagePick' ? this.doAllyDamagePick(pid, a)
@@ -46,6 +46,7 @@ module.exports = {
           : a.type === 'drawGravePick' ? this.doDrawGravePick(pid, a)
           : a.type === 'destroyLowPick' ? this.doDestroyLowPick(pid, a)
           : a.type === 'ritualAllyPick' ? this.doRitualAllyPick(pid, a)
+          : a.type === 'harmOrLifePick' ? this.doHarmOrLifePick(pid, a)
           : this.doViewHandBottomPick(pid, a);
       } else if (this.hasPending(pid)) {
         return { ok: false, error: '请先完成选择：' + this.me(pid).pending[0].reason };
@@ -111,17 +112,16 @@ module.exports = {
   },
 
 
-  /* 玩家选择哪个己方单位承受伤害 */
+  /* 玩家选择哪个己方单位（含装置）承受伤害；候选有 uids 时只能从中选 */
   doAllyDamagePick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'allyDamage');
     if (!item) fail('现在没有要结算的伤害');
-    const u = this.owUnit(pid, String(a.uid));
-    if (!u) fail('选择不合法');
+    const u = this.fieldUnits(pid).find((x) => x && !x.dead && String(x.uid) === String(a.uid));
+    if (!u || (Array.isArray(item.uids) && item.uids.indexOf(String(u.uid)) < 0)) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
     this.damageUnit(u, item.value, { defer: true, source: item.source || null });
-    this.sweepDead();
-    this.recalcAll();
+    this.sweepDead(); this.recalcAll();
     return { ok: true };
   },
 

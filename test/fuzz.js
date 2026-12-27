@@ -35,11 +35,18 @@ function runGame(seedIdx) {
           ? g.action(q, { type: 'suppressPick', uid: list[0].uid })
           : g.action(q, { type: 'suppressPick', skip: true });
         if (!r0.ok) errs.set('pending suppress | ' + r0.error, 1);
+      } else if (it.kind === 'harmOrLifePick') {
+        const cand = g.fieldUnits(q).filter((u) => !Array.isArray(it.uids) || it.uids.indexOf(u.uid) >= 0);
+        const act = Math.random() < 0.5 || !cand.length
+          ? { type: 'harmOrLifePick', life: true }
+          : { type: 'harmOrLifePick', uid: cand[0].uid };
+        const r0 = g.action(q, act);
+        if (!r0.ok) errs.set('pending harmOrLife | ' + r0.error, 1);
       } else {
-        const u = g.me(q).field.filter(Boolean)[0];
+        const u = g.fieldUnits(q).filter((x) => !Array.isArray(it.uids) || it.uids.indexOf(x.uid) >= 0)[0];
         if (!u) return;
         const r0 = g.action(q, { type: 'allyDamagePick', uid: u.uid });
-        if (!r0.ok) errs.set('pending damage | ' + r0.error, 1);
+        if (!r0.ok) errs.set('pending damage | ' + it.kind + ' | ' + r0.error, 1);
       }
     }
   };

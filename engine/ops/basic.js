@@ -18,7 +18,8 @@ module.exports = function (pid, source, e, ctx, t) {
       const src = ctx.command ? { owner: pid } : (source || null);
       // “对己方随机一个单位造成伤害”改成由玩家自己挑，避免糊里糊涂打好自己人
       if (e.target === 'allyRandom' && !ctx.impact) {
-        this.needAllyDamage(pid, this.r5(e.value), (source && source.name ? source.name : '效果') + '：选择一个己方单位承受 ' + this.r5(e.value) + ' 伤害', src);
+        // 候选含己方装置与自己（古手梨花：来源自己也能被打）
+        this.needAllyDamage(pid, this.r5(e.value), (source && source.name ? source.name : '效果') + '：选择一个己方单位承受 ' + this.r5(e.value) + ' 伤害', src, this.fieldUnits(pid));
         break;
       }
       t.units.forEach((u) => {

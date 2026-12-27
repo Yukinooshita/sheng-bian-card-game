@@ -147,15 +147,26 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${one.name} 被遏制 ${one.pressure} 层。`);
       break;
     }
-    // 对己方随机单位造成伤害，若没有单位则失去 1 点生命（御灶神）
+    // 御灶神：失去 1 点生命，或让己方 1 个单位/装置承受伤害（无候选直接失 1 命）
     case 'damageOrLoseLife': {
-      const list = this.me(pid).field.filter(Boolean);
-      if (list.length) {
-        this.needAllyDamage(pid, e.value || 20, '御灶神：选择一个己方单位承受 ' + (e.value || 20) + ' 伤害');
-        this.sweepDead();
-      } else {
-        this.damagePlayer(pid, 1, source);
+      const list = this.fieldUnits(pid);
+      const value = e.value || 20;
+      // 指令伤害来源按施放者算（礼奈受己方御灶神伤害 +20/+20）
+      const src = ctx && ctx.command ? { owner: pid, name: '御灶神' } : (source || null);
+      if (!list.length) {
+        this.damagePlayer(pid, 1, src);
+        break;
       }
+      if (this.isHuman(pid)) {
+        this._pause = {
+          kind: 'harmOrLifePick', value, source: src, uids: list.map((u) => u.uid),
+          reason: '御灶神：失去 1 点生命，或让一个己方单位/装置承受 ' + value + ' 伤害'
+        };
+        break;
+      }
+      const one = list[this.rng.int(list.length)];
+      this.damageUnit(one, value, { defer: true, source: src });
+      this.sweepDead();
       break;
     }
     // 给“刚部署的那个单位”加成（小佐和）
