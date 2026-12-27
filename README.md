@@ -135,7 +135,7 @@ node server.js 8080      # 或 npm start
 | 装置系统：独立装置区、不占部署槽、每回合掉耐久、装备到单位身下加攻血/防御/反击 | ✅ |
 | 格挡：免疫下一次受到的伤害（任意来源，伤害为 0 也消耗；不可叠加；跟牌跨区域保留，离场后恢复） | ✅ |
 | 海贼王重做：新人可装备双方场上单位与装置、超新星 1 行动点直跃 Ⅳ 并继承装备、皇副动态光环、四皇双向眩晕与不受敌方指令影响、见闻色查看敌方手牌选牌放牌库底 | ✅ |
-| 少女乐队：部署加防、己方冲击 +10、压制目标冲击翻倍、反击抽牌 | ✅ |
+| 少女乐队：部署后己方全场含装置加防、己方冲击伤害 +10 且每次冲击事件按光环张数抽牌、受击压制单位冲击伤害翻倍、实际反击后抽牌、安和昴手选压制与一次性冲击 +30、井芹仁菜冲击 AOE 20、不登校按反击 + 防御加攻并恢复冲击、熙熙攘攘也算作冲击 | ✅ |
 | 迷途之子：部署条件分支、削耐久并压制相邻、追击、除外手牌换行动点 | ✅ |
 | Another：进入墓地抽/弃、召回、弹回并抽牌、合宿限 2 次 | ✅ |
 | 黑岩：弃牌联动（弃掉时）、遏制与完全遏制、击杀触发、手牌成长、抽牌封锁、Ⅵ 级升变 | ✅ |
@@ -201,7 +201,7 @@ node server.js 8080      # 或 npm start
 ├─ test/
 │  ├─ rules.js           基础规则 41 条断言
 │  ├─ rules_new.js       新卡组/新机制断言入口（rules_new/part1~part16）
-│  ├─ mechanics.js       24 套卡组机制断言入口（mechanics/batch1~4、blackrock、gakkou、higurashi 等）
+│  ├─ mechanics.js       24 套卡组机制断言入口（mechanics/batch1~4、blackrock、gakkou、higurashi、kessoku 等）
 │  ├─ harness.js         规则/机制断言公共夹具
 │  ├─ legacy_cards.js    已下线卡面的测试夹具（仅测试注入，不进正式卡池）
 │  ├─ arch.js            架构守卫：op 全部有实现、单文件行数上限
@@ -334,7 +334,7 @@ node test/deterministic.js     # 16 条：同种子同指纹、失败回滚不�
 node test/replay.js            # 24 条：整局重放、悔棋前缀、篡改检测、新 pending 动作
 node test/rules.js             # 41 条基础规则
 node test/rules_new.js         # 1351 条新机制
-node test/mechanics.js         # 744 条卡组机制（四批 + 黑岩 + 学院孤岛 + 寒蝉）
+node test/mechanics.js         # 920 条卡组机制（四批 + 黑岩 + 学院孤岛 + 寒蝉 + 少女乐队）
 node test/fixes.js             # 70 条修复断言（含：指令失败不扣行动点）
 node test/commands_smoke.js    # 80 张指令卡逐张使用不报错
 node test/sim.js 100           # 100 局机器人对局，查崩溃/非法状态
@@ -350,7 +350,7 @@ Windows 也可以双击 `自测.bat`。界面改动想看图，跑 `node test/cd
 
 CI：每次 push / PR 都会在 GitHub Actions 里跑 check / arch / deterministic / replay / rules / rules_new / mechanics / fixes / commands_smoke / sim / net / solo / local / relay（`.github/workflows/test.yml`）。
 
-当前状态：`140 项架构检查 + 16 + 24 + 41 + 1351 + 744 + 70 条断言通过`、`80 张指令逐张使用无异常`、`24 套卡组 40 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 24 套卡组（全部正式），243 张卡。
+当前状态：`148 项架构检查 + 16 + 24 + 41 + 1351 + 920 + 70 条断言通过`、`80 张指令逐张使用无异常`、`24 套卡组 40 局机器人对局全部跑完`、`同种子同指纹`、`联机 / 观战 / 单机 / 离线单机 / 公共中继联机 / 浏览器验收通过`。仓库里共 24 套卡组（全部正式），243 张卡。
 
 ---
 
