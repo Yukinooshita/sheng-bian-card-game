@@ -3,7 +3,7 @@
 > 定位：BRT 的基础概念、游戏规则、术语与通用细则的唯一来源；不记录具体卡牌的效果断言。
 > 同级文档：[BRT效果描述语法.md](BRT效果描述语法.md)（通用措辞解读）· [BRT卡牌效果特判.md](BRT卡牌效果特判.md)（单卡 / 场景特判）。
 > 解读优先级：特判 > 语法 > 本文件。
-> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿、2026-12-19 孤独摇滚确认稿、2026-12-19 黑岩射手确认稿、2026-12-25 结城友奈确认稿、2026-12-26 学院孤岛确认稿、2026-12-26 寒蝉鸣泣之时确认稿、2026-12-27 少女乐队的呐喊确认稿与通用裁定；已对照现行规则与引擎校正。
+> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿、2026-12-19 孤独摇滚确认稿、2026-12-19 黑岩射手确认稿、2026-12-25 结城友奈确认稿、2026-12-26 学院孤岛确认稿、2026-12-26 寒蝉鸣泣之时确认稿、2026-12-27 少女乐队的呐喊确认稿、2026-12-27 轻音少女 卡组逐条确认与通用裁定；已对照现行规则与引擎校正。
 > 说明：文末附录是原型实现说明（非规则），改代码时参考。
 
 ---
@@ -132,7 +132,7 @@
 | 关键词 / 规则 | 现状 | 位置 / 备注 |
 | --- | --- | --- |
 | 装备（第 3 条） | 已实现：带 `kw.equip` 的单位可装备到符合条件的宿主（默认己方场上单位；`equipAnySide` 可含敌方与装置，排除自己；被眩晕时不可装备），不消耗行动点；装备条目记录主人 `owner` 与格挡标记 `block`，离场按主人进弃牌区；仅带 `inheritEquipOnUpgrade` 的材料升变时装备由新单位继承 | `engine/game/deploy.js` 的 `doEquip` / `doUpgrade`；`engine/game/recalc.js` |
-| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久。装置区在场：`fieldUnits()`（部署槽 + 装置）驱动 `cond` 条件、光环重算、唯一判定、`suppressChosen` / `suppressAllHighest`、`directDeployIfSole` 与隐匿 `targetable`；但 `resolveTargets` 的 `allEnemyUnits` / `allAllies` / `allUnits` 仍只取部署槽（全场合集用 `allAlliesWithDevices` / `allEnemyUnitsWithDevices`），指令要选装置需卡面 `deviceTargets: true`（武装色、阴暗地爬行、满开、毁坏、学院生活部、紧急状况应对手册、佐仓慈伤害型 / 增益型、忘却、小小鸟、惩罚、不登校；见闻色选己方装置），其余 `target:'unit'` 的 6 张指令（回家！/ 肘击！/ 滑滑蛋 / 腐蚀 / 夺取 / 东京塔）不能选装置 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost`；`engine/game/core.js` 的 `fieldUnits`；`engine/game/effects.js` 的 `resolveTargets`；`engine/game/commands.js` 的 `resolveCommandTarget` |
+| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久。装置区在场：`fieldUnits()`（部署槽 + 装置）驱动 `cond` 条件、光环重算、唯一判定、`suppressChosen` / `suppressAllHighest`、`directDeployIfSole` 与隐匿 `targetable`；但 `resolveTargets` 的 `allEnemyUnits` / `allAllies` / `allUnits` 仍只取部署槽（全场合集用 `allAlliesWithDevices` / `allEnemyUnitsWithDevices`），指令要选装置需卡面 `deviceTargets: true`（武装色、阴暗地爬行、满开、毁坏、学院生活部、紧急状况应对手册、佐仓慈伤害型 / 增益型、忘却、小小鸟、惩罚、不登校、滑滑蛋；见闻色选己方装置），其余 `target:'unit'` 的 5 张指令（回家！/ 肘击！/ 腐蚀 / 夺取 / 东京塔）不能选装置 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost`；`engine/game/core.js` 的 `fieldUnits`；`engine/game/effects.js` 的 `resolveTargets`；`engine/game/commands.js` 的 `resolveCommandTarget` |
 | 压制 / 遏制 | 状态层均已实现（2 层封顶、每层单独计时）；「完全压制」= 施加 2 层压制，「完全遏制」= 施加 2 层遏制；黑岩射手的黑金锯手 / 忘却 / 暴走已按确认稿施加遏制（`addPressure`），迷途之子、中二病等其它卡组目前仍把遏制近似接成压制（既有差距，另开任务） | `engine/game/status.js` 的 `addSuppress` / `addPressure` |
 | 抽牌封锁（力量 / 由宇） | 已实现：由宇在场时封锁双方回合开始阶段的所有抽牌（规则抽牌 + 该阶段卡牌效果抽牌）；力量在场时封锁敌方回合结束后抽牌（未使用行动点抽牌 + 卡面明确写「回合结束后」的抽牌，「回合结束时」触发的抽牌不封锁） | `engine/game/cards.js` 的 `drawBlocked`；`engine/game/turn.js` 的 `beginTurn` / `endTurn` |
 | 放逐（第 24 条） | 已实现为「除外 + 下回合开始召回并部署」：从双方场上单位与装置里选 1 张（不含来源自身、敌方按隐匿、排除 `noExile`），立即移出场上进入所有者除外区并触发 `onExile`，记下放逐前当前等级与格挡；在「当前回合号 + 1」的回合开始阶段召回（早于除外返回、抽牌与耐久衰减），先回手牌再按通用选位部署（装置直接回装置区，无空槽留手牌），不耗行动点、不看等级配方、走完整入场事务、不再眩晕；指令放逐可选中四皇但跳过放逐 | `engine/game/units.js` 的 `banishTargets` / `banishUnit`；`engine/game/banish.js` 的 `banishByCommand`；`engine/game/turn.js` 的 `_advanceRecalls`；`engine/game/picks.js` 的 `doExilePick`；`engine/ops/exile.js` 的 `exileRecall` / `banishThenAttack` / `banishPickCommand` |
@@ -149,7 +149,7 @@
 
 ### C. 扩展卡组（原稿第 2、3、4、5、6、8 页及 7 寒蝉鸣泣之时）
 
-这些页是完整的 24 单位 + 3 指令卡组，已全部录入 `engine/cards.js`，大厅里可以直接选。其中「魔法少女小圆」已按 2026-12-18 确认稿重做，「海贼王」「孤独摇滚」已按 2026-12-19 确认稿重做，「黑岩射手」已按 2026-12-19 确认稿校正，「结城友奈」已按 2026-12-25 确认稿重做，「学院孤岛」已按 2026-12-26 确认稿重做，「寒蝉鸣泣之时」已按 2026-12-26 确认稿校正，「少女乐队的呐喊」已按 2026-12-27 确认稿重做，具体解读见 [BRT卡牌效果特判.md](BRT卡牌效果特判.md)。
+这些页是完整的 24 单位 + 3 指令卡组，已全部录入 `engine/cards.js`，大厅里可以直接选。其中「魔法少女小圆」已按 2026-12-18 确认稿重做，「海贼王」「孤独摇滚」已按 2026-12-19 确认稿重做，「黑岩射手」已按 2026-12-19 确认稿校正，「结城友奈」已按 2026-12-25 确认稿重做，「学院孤岛」已按 2026-12-26 确认稿重做，「寒蝉鸣泣之时」已按 2026-12-26 确认稿校正，「少女乐队的呐喊」「轻音少女」已按 2026-12-27 确认稿重做，具体解读见 [BRT卡牌效果特判.md](BRT卡牌效果特判.md)。
 
 | 页码 | 卡组 | 关键机制 |
 | --- | --- | --- |
@@ -199,6 +199,7 @@
 | 不登校（少女乐队指令） | 旧版卡面把获得的攻击也写作冲击、目标限己方单位并赋予「冲击」关键词 | 已按 2026-12-27 确认稿重做：删去旧冲击文案，目标改为双方场上任意 1 张单位或装置（`deviceTargets`、手动选、不可跳过）；按当前面板反击 + 防御加攻（含光环与装备），恢复冲击与攻击次数，不赋予冲击关键词、不清 `tapped` |
 | 刺有刺无（少女乐队指令） | 旧版只给己方部署槽单位 +20 防御 / 反击 | 已按 2026-12-27 确认稿校正：己方部署槽单位与装置各 +20 防御、+20 反击，持续到离场、可叠加，空场也能打出 |
 | 熙熙攘攘我们的城市（少女乐队指令） | 旧版只打敌方部署槽且按普通伤害、不视为冲击 | 已按 2026-12-27 确认稿校正：先对敌方全体单位与装置造成 40 点伤害（按「也算作冲击」吃冲击加成与压制 ×2、触发一次冲击抽牌、不触发 `onAttack` / 不写 `impactUsed`），再各施加 1 层压制（跳过不可压制与不受敌方指令影响者） |
+| 轻音少女（真锅和 / 中野梓 / 田井中律 / 秋山澪 / 平泽唯 / 平泽忧 / 滑滑蛋等） | 旧版短名与旧数值、部分效果不含装置；「结束回合时」曾被当作自然结束触发；滑滑蛋不能选装置、不召回平泽忧 | 已按 2026-12-27 确认稿重做：全名与确认数值；未限定部署槽的计数 / 条件 / 目标均含装置；「结束回合时」仅在强制结束时触发（语法二·8）；滑滑蛋可眩晕装置，并在己方有Ⅴ在场（含装置）时召回平泽忧立即入场 |
 
 #### 扩展机制实现索引
 
@@ -223,5 +224,6 @@
 | 选目标默认跳过（效果判定） | 效果判定的默认，不是游戏规则：由玩家选目标的效果默认可主动跳过选目标；逐卡「不可跳过」以特判为准，既有卡保留原裁定。引擎由卡顶层 `allowSkipTarget: true` 放行跳过（`engine/cards.js` 从接线合并，`canSkipCommandTarget` 识别，前端同规则）：本卡组仅「惩罚」带此标记（有目标也可跳过、无目标也能打出并只能跳过）；梨花 / 御灶神 / 雏见泽不可跳过。跳过只略去依赖所选目标的部分，费用照付。见 `BRT效果描述语法.md` 三·5 |
 | 寒蝉专用 op 与机制 | `damageAndSuppressAdjacent`（惩罚：目标双方场上单位与装置、装置无相邻、相邻压制跳过不可压制 / 不受敌方指令影响、不跳过隐匿）；`damageOrLoseLife`（御灶神二选一 + 己方场上单位与装置目标、1 个候选自动）；`feast`（雏见泽：施放者先 → 对方、逐张由被弃御灶神主人手动选己方单位与装置、无单位失 1 命、跨玩家待选后正常 `endTurn`）；`needAllyDamage`（候选含己方装置、1 个候选自动、来源透传）；`selfDamage` 条件（按 `damageUnit` 的 `opts.source.owner` 判己方伤害）；永久加成随牌实体跨区域（`permAtk` / `permHp` 与区域条目携带） | `engine/ops/misc.js`、`engine/ops/basic.js`、`engine/game/cards.js`、`engine/game/combat.js`、`engine/game/effects.js`、`engine/game/commands.js`、`engine/game/picks.js`、`engine/game/recalc.js`、`engine/wiring/higurashi.js`、`public/js/panels.js`、`public/js/mid.js` |
 | 少女乐队专用 op 与机制 | 目标 `allEnemyUnitsWithDevices`（敌方部署槽全部单位 + 敌方装置，与 `allAlliesWithDevices` 对称）；`atkFromCounterDefense`（按当前面板反击 + 当前防御加到攻击，含装备与光环，持续到离场）、`resetImpact`（重置 `impactUsed` / `attacksLeft`，不授予冲击、默认不清 `tapped`）；冲击伤害上下文 `impactCommand` / `ctx.impact` / `ctx.impactBonus` / `ctx.impactMult`（逐目标 `(基础 + 加成) × 2`，指令「也算作冲击」不触发 `onAttack`、不写 `impactUsed`）；`damage` 的 `target:'attackTarget'` 与条件 `hasAttackTarget`（攻击玩家不触发）；光环项 `impactBonus` / `impactDraw`（海老冢智：己方冲击伤害 +N，每次冲击事件按在场光环各抽 1 张，部署时不抽）、`impactVsSuppressed`（河原木桃香：受击单位有压制层时冲击伤害 ×2，逐目标）、`counterDraw`（河原木桃香：己方实际反击造成伤害后按在场光环各抽 1 张）；安和昴手选压制走 `resolveSuppressPick` / `doSuppressPick`（双方单位与装置、排除不可压制与隐匿、不可跳过）；`deviceTargets` 指令（不登校）可选双方场上单位与装置 | `engine/ops/basic.js`、`engine/ops/zones.js`、`engine/ops/misc.js`、`engine/game/combat.js`、`engine/game/effects.js`、`engine/game/recalc.js`、`engine/game/commands.js`、`engine/game/picks.js`、`engine/wiring/kessoku.js`、`engine/cards_extra.js` |
+| 轻音少女专用 op 与机制 | 条件 / 光环 `soleHighest` / `notSoleHighest` / `selfIfSoleHighest`（含装置、按当前等级）；`directDeployIfNotSoleHighest`（真锅和直出）与 `onDirectDeploy`（仅手牌直出入场抽牌）；`swiftIfTop`（中野梓部署时点条件迅速）；`suppressLowerAtk`（秋山澪自动压制敌方攻击更低者）、`suppress` 带 `lowerAtk` 走 `resolveSuppressPick`（中野梓强制结束手选双方单位与装置、可跳过）；`scaledBuff` / `scaledDraw`（按己方场上当前等级 ≥N 单位与装置数乘算，含装置）；`onTurnForcedEnd` + `forcedEndTurn`（仅强制结束时按己方场上顺序结算，支持待选挂起续跑）；`deployBuff`（滑滑蛋临时部署加成含装置，到施放者下个己方回合结束撤销）；`recallDeploy`（滑滑蛋召回平泽忧并立即入场，不耗行动点、不看配方、不占槽）；`freeSlot`（平泽忧不占部署槽、不能手牌直出）；`deviceTargets`（滑滑蛋可选装置） | `engine/wiring/keion.js`、`engine/ops/misc.js`、`engine/ops/summon.js`、`engine/ops/board.js`、`engine/game/effects.js`、`engine/game/deploy.js`、`engine/game/units.js`、`engine/game/recalc.js`、`engine/game/turn.js`、`engine/game/status.js`、`engine/cards_extra.js` |
 
 > 这些不是「漏做」，是原型刻意留白；补哪一项按需接线即可。
