@@ -339,11 +339,11 @@ module.exports = {
       p.ap = 0;
       this.draw(pid, n, '未使用行动点');
     }
-    // 临时部署加成（滑滑蛋）：己方两个回合结束后失效
+    // 临时部署加成（滑滑蛋）：己方两个回合结束后失效（部署槽单位与装置一起撤）
     if (p.deployBuff) {
       p.deployBuff.left -= 1;
       if (p.deployBuff.left <= 0) {
-        p.field.forEach((u) => {
+        p.field.concat(p.devices || []).forEach((u) => {
           if (u && u.tempDeploy) {
             u.atkMod -= u.tempDeploy.atk;
             u.hpMod -= u.tempDeploy.hp;

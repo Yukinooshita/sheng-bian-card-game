@@ -74,28 +74,30 @@ module.exports = {
       { op: 'draw', value: 2 }
     ]
   },
-  // K-ON：己方全体按 ≥Ⅲ 数 +10/+10，抽 2 张，结束回合
+  // K-ON：己方场上每有 1 张 ≥Ⅲ 的单位或装置，己方全体（含装置）+10/+10 并抽 2 张，然后强制结束回合
   x_keion_c2: {
     effects: [
-      { op: 'scaledBuff', minLevel: 3, value: 10, target: 'allAllies' },
-      { op: 'draw', value: 2 },
+      { op: 'scaledBuff', minLevel: 3, value: 10, excludeSelf: false, target: 'allAlliesWithDevices' },
+      { op: 'scaledDraw', minLevel: 3, per: 2, excludeSelf: false },
       { op: 'endTurn', endTurn: true }
     ]
   },
-  // 滑滑蛋：眩晕 1 张单位；直到下个己方回合结束前，部署的己方单位 +20/+20；有 Ⅴ 时拿 1 张忧
+  // 滑滑蛋：眩晕 1 张单位或装置；之后部署的己方单位与装置 +20/+20（到下个己方回合结束）；
+  // 己方有 Ⅴ 在场（含装置）时立即召回 1 张“忧”并入场
   x_keion_c3: {
     target: 'unit',
+    deviceTargets: true,
     effects: [
       { op: 'stun', value: 1, target: 'chosen' },
       { op: 'deployBuff', atk: 20, hp: 20, turns: 2 },
-      { op: 'addCard', cid: 'x_keion_8', to: 'hand', cap: 1, cond: { hasLevelAtLeast: 5 } }
+      { op: 'recallDeploy', cid: 'x_keion_8', count: 1, cond: { hasLevelAtLeast: 5 } }
     ]
   },
-  // 茶：一次性；己方全体 +10/+10，结束回合；手牌最多 1 张
+  // 茶：一次性；己方全体（含装置）+10/+10，然后强制结束回合；手牌最多 1 张
   x_keion_ct1: {
     once: true,
     effects: [
-      { op: 'buff', atk: 10, hp: 10, target: 'allAllies' },
+      { op: 'buff', atk: 10, hp: 10, target: 'allAlliesWithDevices' },
       { op: 'endTurn', endTurn: true }
     ]
   },

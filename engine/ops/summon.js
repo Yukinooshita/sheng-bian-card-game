@@ -206,6 +206,29 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
+    // 召回并立即免费入场（滑滑蛋召回“忧”）：生成 N 张后立刻入场
+    // 不耗行动点、不看等级配方、不耗手牌与牌库；不占槽的单位（忧）槽满也入场（requestEffectSlot 追加右侧）；
+    // 走 placeUnit + beginDeploy 完整入场，因此保留临时部署加成、己方单位部署后联动（山中佐和子）与部署后效果
+    case 'recallDeploy': {
+      const d = CARDS[e.cid];
+      if (!d) { this.log('未知的卡牌：' + e.cid); break; }
+      const p = this.me(pid);
+      const n = Math.max(1, Number(e.count || e.value) || 1);
+      const isDev = !!(d.kw && d.kw.device);
+      for (let k = 0; k < n; k++) {
+        const card = { cid: e.cid, uses: 0 };
+        let slot;
+        if (!isDev) {
+          const pick = this.requestEffectSlot(pid, `召回 ${d.name}：选择部署位置`, { type: 'freeDeploy', card });
+          if (pick.pending) return true;
+          if (pick.none) { this.log(`没有空部署槽，召回的 ${d.name} 无法入场。`); break; }
+          slot = pick.slot;
+        }
+        const unit = this.placeUnit(pid, card, e.cid);
+        this.beginDeploy(pid, unit, { slot, device: isDev, ascend: false, log: `${p.name} 召回 ${d.name} 并立即入场。` });
+      }
+      break;
+    }
     default:
       return false;
   }
