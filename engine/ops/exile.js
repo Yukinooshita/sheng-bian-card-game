@@ -146,18 +146,18 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${me.name} 获得 1 点行动点，下一张部署的单位具有闪击。`);
       break;
     }
-    // 让 1 张己方其它单位立即攻击，然后返回手牌（爱城华恋）
+    // 让 1 张己方其它单位/装置立即攻击，然后返回手牌（爱城华恋）
     case 'allyAttackThenBounce': {
-      const list = me.field.filter((u) => u && u !== source);
+      const list = this.fieldUnits(pid).filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以攻击的己方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
       this.forceAttack(pick);
       if (!pick.dead) this.bounceUnit(pick, this.ownHasKw(pid, 'bounceToDeck'));
       break;
     }
-    // 恢复 1 张己方其它单位的冲击并让它立即攻击（神乐光）
+    // 恢复 1 张己方其它单位/装置的冲击并让它立即攻击（神乐光）
     case 'allyImpactAttack': {
-      const list = me.field.filter((u) => u && u !== source);
+      const list = this.fieldUnits(pid).filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以攻击的己方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
       pick.impactUsed = false;

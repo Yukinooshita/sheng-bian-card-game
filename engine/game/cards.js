@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5, cidOf, zoneEntry, handEntry } = require('../shared');
+const { otherOf, fail, shuffle, shuffleThenTake, r5, cidOf, zoneEntry, handEntry } = require('../shared');
 
 module.exports = {
 
@@ -39,7 +39,7 @@ module.exports = {
   },
 
 
-  draw(pid, n, reason) {
+  draw(pid, n, reason, opts) {
     const p = this.me(pid);
     if (p.noDrawTurns > 0) {
       this.log(`${p.name} 本回合无法抽牌（娱乐部！）。`);
@@ -50,12 +50,17 @@ module.exports = {
       this.log(`${p.name} 本回合无法抽牌（${blocked}）。`);
       return;
     }
+    // 额外抽牌：除回合开始自动抽牌与回合结束未用行动点抽牌以外的抽牌事件
+    const isExtra = !!(opts && opts.extra)
+      || (reason && reason !== '回合开始' && reason !== '未使用行动点');
+    let drawn = 0;
     for (let k = 0; k < n; k++) {
       if (p.deck.length === 0) {
         if (p.discard.length === 0) {
           this.log(`${p.name} 牌库与弃牌区均为空，无牌可抽。`);
           break;
         }
+        // 弃牌区洗回牌库：确定性洗牌后从牌库顶顺序取
         p.deck = shuffle(p.discard.slice(), this.rng);
         p.discard = [];
         this.log(`${p.name} 的弃牌区洗回牌库。`);
@@ -65,8 +70,10 @@ module.exports = {
       const entry = p.deck.pop();
       p.hand.push(handEntry(entry));
       p.totalDraw++;
+      drawn++;
     }
     if (reason && n > 0) this.log(`${p.name} 抽 ${n} 张（${reason}），手牌 ${p.hand.length} 张。`);
+    if (drawn > 0) this.fireDrawEvents(pid, drawn, isExtra);
   },
 
 
@@ -172,10 +179,7 @@ module.exports = {
       return 0;
     }
     if (legal.length <= n) return this.discardNow(pid, n, legal, reason);
-    const idxs = [];
-    const pool = legal.slice();
-    for (let k = 0; k < n; k++) idxs.push(pool.splice(this.rng.int(pool.length), 1)[0]);
-    return this.discardNow(pid, n, idxs, reason);
+    return this.discardNow(pid, n, shuffleThenTake(legal, n, this.rng), reason);
   },
 
 
@@ -201,9 +205,7 @@ module.exports = {
       const uniq = new Set(idxs);
       if (uniq.size !== idxs.length || idxs.some((i) => !(i >= 0 && i < p.hand.length))) return this.discardNow(pid, n, null, reason);
     } else {
-      const pool = p.hand.map((c, i) => i);
-      idxs = [];
-      for (let k = 0; k < n; k++) idxs.push(pool.splice(this.rng.int(pool.length), 1)[0]);
+      idxs = shuffleThenTake(p.hand.map((c, i) => i), n, this.rng);
     }
     idxs.sort((a, b) => b - a);
     const gone = [];

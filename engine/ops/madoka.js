@@ -68,7 +68,7 @@ module.exports = function (pid, source, e, ctx, t) {
         break;
       }
       for (let k = 0; k < count; k++) {
-        const live = this.owUnit(pid, unit.uid);
+        const live = this.immediateUnit(pid, unit.uid);
         if (!live || live.dead) break;
         const cand = this.immediateTargets(pid);
         if (cand.units.length) {

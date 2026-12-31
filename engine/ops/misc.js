@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry, carryOf } = require('../shared');
+const { otherOf, fail, shuffle, shuffleThenTake, cidOf, zoneEntry, handEntry, carryOf } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -29,13 +29,13 @@ module.exports = function (pid, source, e, ctx, t) {
       const n = e.value || 1;
       ['P1', 'P2'].forEach((q) => {
         const qp = this.me(q);
-        for (let k = 0; k < n; k++) {
-          if (!qp.hand.length) break;
-          const i = this.rng.int(qp.hand.length);
-          const card = qp.hand.splice(i, 1)[0];
+        shuffleThenTake(qp.hand, n, this.rng).forEach((card) => {
+          const i = qp.hand.indexOf(card);
+          if (i < 0) return;
+          qp.hand.splice(i, 1);
           // 手牌进阵亡区保留格挡/随牌永久加成
           this.toGrave(q, card);
-        }
+        });
         this.log(`${qp.name} 将 ${n} 张手牌放入阵亡区。`);
         this.draw(q, n, '效果');
       });
@@ -100,12 +100,11 @@ module.exports = function (pid, source, e, ctx, t) {
         return CARDS[cid] && CARDS[cid].type === 'unit';
       });
       if (!pool.length) { this.log('阵亡区没有单位。'); break; }
-      let n = 0;
       const take = Math.min(e.value || 2, pool.length);
-      for (let k = 0; k < take; k++) {
-        const raw = pool.splice(this.rng.int(pool.length), 1)[0];
+      let n = 0;
+      shuffleThenTake(pool, take, this.rng).forEach((raw) => {
         const gi = p.grave.indexOf(raw);
-        if (gi < 0) continue;
+        if (gi < 0) return;
         p.grave.splice(gi, 1);
         const cid = cidOf(raw);
         const d = CARDS[cid];
@@ -115,7 +114,7 @@ module.exports = function (pid, source, e, ctx, t) {
         });
         n += 1;
         this.log(`${d.name} 作为装备挂到 ${target.name} 上（攻 +${d.atk || 0}）。`);
-      }
+      });
       this.recalcAll();
       this.repairUnit(target);
       this.log(`${target.name} 被修复${n ? '，并继承 ' + n + ' 张装备' : ''}。`);

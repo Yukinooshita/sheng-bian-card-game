@@ -44,18 +44,19 @@ module.exports = function (pid, source, e, ctx, t) {
       t.units.forEach((u) => {
         const p = this.me(u.owner);
         const idx = p.field.findIndex((x) => x && x.uid === u.uid);
-        if (idx >= 0) {
-          p.field[idx] = null;
-          // 装备随宿主离场：按装备主人进弃牌区并保留格挡/随牌永久加成
-          (u.equip || []).forEach((eq) => this.toDiscard(eq.owner || u.owner, eq, '装备随主人离场', eq.block));
-          u.equip = [];
-          // 返回手牌保留格挡/随牌永久加成
-          p.hand.push(handEntry(u));
-          u.dead = true;
-          this.clearDiscardPenalty(u);
-          this.log(`${u.name} 被返回手牌。`);
-          this.recalcAll();
-        }
+        const di = idx < 0 ? (p.devices || []).findIndex((d) => d && d.uid === u.uid) : -1;
+        if (idx >= 0) p.field[idx] = null;
+        else if (di >= 0) p.devices.splice(di, 1);
+        else return;
+        // 装备随宿主离场：按装备主人进弃牌区并保留格挡/随牌永久加成
+        (u.equip || []).forEach((eq) => this.toDiscard(eq.owner || u.owner, eq, '装备随主人离场', eq.block));
+        u.equip = [];
+        // 返回手牌保留格挡/随牌永久加成与装置等固有关键词
+        p.hand.push(handEntry(u));
+        u.dead = true;
+        this.clearDiscardPenalty(u);
+        this.log(`${u.name} 被返回手牌。`);
+        this.recalcAll();
       });
       break;
     }

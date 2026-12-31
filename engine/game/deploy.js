@@ -135,9 +135,8 @@ module.exports = {
       fail(def.kw && def.kw.directDeployIfSole ? `${def.name} 只有在己方场上没有其它单位时才能直接部署，否则请用升变`
         : def.kw && def.kw.directDeployIfNotSoleHighest ? `${def.name} 只有在己方场上存在等级不小于 ${def.level} 的其它单位或装置时才能直接部署，否则请用升变` : freeSlot ? `${def.name} 不能从手牌直接部署，请用升变或效果部署` : '只有 Ⅰ 级单位可以直接部署，Ⅱ 级及以上要升变');
     }
-    if (def.level !== 1 && isDev) fail('装置不能直接部署，请用升变把它放上场');
     if (isDev) {
-      // 装置不占部署槽
+      // 装置按卡面 kw.device 回装置区，不占部署槽（返回手牌后可直接再部署）
     } else if (noSlot) {
       // 不占部署槽：直接追加到最右边
       slot = p.field.length;

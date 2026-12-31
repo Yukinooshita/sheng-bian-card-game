@@ -248,13 +248,13 @@ module.exports = {
   },
 
 
-  // 回合开始顺序（2026-12-18 确认）：抽牌 -> 耐久 -1 -> 回合开始时效果
+  // 回合开始顺序（2026-12-18 确认）：基础抽牌 -> 同刻额外抽牌（独立事件） -> 耐久 -1 -> 回合开始时效果
   _finishTurnStart(pid, extraDraw) {
     const p = this.me(pid);
     if (this.turn >= this.cfg.drawStartFromTurn) {
-      this.draw(pid, this.cfg.drawPerTurn + extraDraw, '回合开始');
+      this.draw(pid, this.cfg.drawPerTurn, '回合开始');
+      if (extraDraw > 0) this.draw(pid, extraDraw, '回合开始', { extra: true });
     }
-
     // 耐久结算 + 状态恢复（眩晕单位当回合不掉耐久）
     // 装置也是场上单位，排在同方槽位单位之后一起结算
     p.field.forEach((u) => {

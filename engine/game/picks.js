@@ -99,7 +99,7 @@ module.exports = {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'immediateAttackPick');
     if (!item) fail('现在没有要选择的立即攻击目标');
-    const unit = this.owUnit(pid, String(item.unitUid));
+    const unit = this.immediateUnit(pid, String(item.unitUid));
     if (!unit || unit.dead) {
       p.pending = p.pending.filter((x) => x !== item);
       return this.finishImmediateAttackPending(pid, item);
@@ -110,7 +110,7 @@ module.exports = {
       : this.resolveImmediateAttack(pid, unit, { kind: 'unit', uid: tgt.uid });
     if (!res.ok) fail(res.error);
     item.remaining = (item.remaining || 1) - 1;
-    if (item.remaining > 0 && this.owUnit(pid, String(item.unitUid))) return { ok: true };
+    if (item.remaining > 0 && this.immediateUnit(pid, String(item.unitUid))) return { ok: true };
     p.pending = p.pending.filter((x) => x !== item);
     return this.finishImmediateAttackPending(pid, item);
   },

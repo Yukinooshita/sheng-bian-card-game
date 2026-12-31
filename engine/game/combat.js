@@ -55,7 +55,6 @@ module.exports = {
     return dmg;
   },
 
-
   damagePlayer(pid, amount, source) {
     const p = this.me(pid);
     let lost = Number(amount) || 0;
@@ -67,7 +66,6 @@ module.exports = {
     if (lost > 0) p.field.forEach((u) => { if (u) this.fire(u, 'onLoseLife', {}); });
     this.checkWin();
   },
-
 
   checkWin() {
     if (this.phase === 'over') return;
@@ -83,7 +81,6 @@ module.exports = {
       this.phase = 'over';
     }
   },
-
 
   killUnit(unit, toGrave, opts) {
     if (!unit || unit.dead) return;
@@ -131,7 +128,6 @@ module.exports = {
     this.notifyAllyDeath(unit.owner, unit);
     this.recalcAll();
   },
-
 
   sweepDead() {
     ['P1', 'P2'].forEach((pid) => {
@@ -216,7 +212,7 @@ module.exports = {
       this.fire(atk, 'onAttack', { attackIndex });
       this.sweepDead();
       // “己方单位攻击后”（忧）：攻击玩家后同样触发（含攻击者自己；阵亡的忧不触发）
-      p.field.forEach((u) => { if (u && !u.dead) this.fire(u, 'onAllyAttack', {}); });
+      this.fieldUnits(pid).forEach((u) => { if (u && !u.dead) this.fire(u, 'onAllyAttack', {}); });
       return;
     }
     const def = target.unit;
@@ -312,12 +308,18 @@ module.exports = {
   },
 
 
-  // 立即攻击的合法目标（交互 UI 与自动选择共用）
+  // 立即攻击的攻击者/目标查询：部署槽单位与装置共用（按 uid 找己方在场单位）
+  immediateUnit(pid, uid) {
+    const p = this.me(pid), key = String(uid);
+    return p.field.concat(p.devices || []).find((u) => u && !u.dead && String(u.uid) === key) || null;
+  },
+
+
+  // 立即攻击的合法目标（交互 UI 与自动选择共用；含装置与隐匿判定）
   immediateTargets(pid) {
     const foe = this.foe(pid);
-    const units = foe.field.filter((u) => u && !u.dead && this.targetable(pid, u));
-    const anyFoe = foe.field.some(Boolean);
-    const canPlayer = !anyFoe || !this.cfg.playerAttackRequiresEmptyField;
+    const units = this.fieldUnits(foe.id).filter((u) => u && !u.dead && this.targetable(pid, u));
+    const canPlayer = !this.fieldUnits(foe.id).length || !this.cfg.playerAttackRequiresEmptyField;
     return { units, canPlayer };
   },
 
@@ -327,13 +329,13 @@ module.exports = {
     if (!unit || unit.dead) return { ok: false, error: '单位已离场' };
     const foe = this.foe(pid);
     if (target && target.kind === 'player') {
-      if (foe.field.some(Boolean) && this.cfg.playerAttackRequiresEmptyField) {
+      if (this.fieldUnits(foe.id).length && this.cfg.playerAttackRequiresEmptyField) {
         return { ok: false, error: '敌方场上还有单位，不能攻击玩家' };
       }
       this.resolveAttack(pid, unit, { kind: 'player' }, { attackIndex: (unit.attacksUsedThisTurn || 0) + 1 });
       return { ok: true };
     }
-    const def = target ? this.foeUnit(pid, String(target.uid)) : null;
+    const def = target ? this.immediateUnit(foe.id, target.uid) : null;
     if (!def) return { ok: false, error: '目标单位不存在' };
     if (!this.targetable(pid, def)) return { ok: false, error: '该单位处于隐匿状态，无法被攻击' };
     this.resolveAttack(pid, unit, { kind: 'unit', unit: def }, { attackIndex: (unit.attacksUsedThisTurn || 0) + 1 });
@@ -345,7 +347,7 @@ module.exports = {
   autoImmediateAttack(pid, unit, count) {
     const n = Number(count) || 1;
     for (let k = 0; k < n; k++) {
-      const live = this.owUnit(pid, unit.uid);
+      const live = this.immediateUnit(pid, unit.uid);
       if (!live || live.dead) break;
       const cand = this.immediateTargets(pid);
       if (cand.units.length) {
@@ -358,21 +360,19 @@ module.exports = {
   },
 
 
-  // 不消耗行动点的“立即攻击 1 次”（SOS 团 / 爱城华恋 / 神乐光）
+  // 不消耗行动点的“立即攻击 1 次”：无视无法攻击（含装置、眩晕、次数耗尽），走普通攻击结算
   forceAttack(unit) {
-    if (!unit || unit.dead || unit.stunned) return;
-    const foe = this.foe(unit.owner);
-    const list = foe.field.filter((u) => u && this.targetable(unit.owner, u));
+    if (!unit || unit.dead) return;
+    const pid = unit.owner, foe = this.foe(pid);
+    const list = this.fieldUnits(foe.id).filter((u) => u && !u.dead && this.targetable(pid, u));
     if (list.length) {
       const def = list[this.rng.int(list.length)];
       this.log(`${unit.name} 立即攻击 ${def.name}（攻 ${unit.atk}）。`);
-      this.damageUnit(def, unit.atk, { defer: true, source: unit });
-      this.fire(unit, 'onAttack', { attackTarget: def, attackIndex: 1 });
-      this.sweepDead();
+      this.resolveAttack(pid, unit, { kind: 'unit', unit: def }, { attackIndex: 1 });
       return;
     }
     this.log(`${unit.name} 立即攻击 ${foe.name}，造成 ${unit.level} 点生命伤害。`);
-    this.damagePlayer(foe.id, unit.level, unit);
+    this.resolveAttack(pid, unit, { kind: 'player' }, { attackIndex: 1 });
   },
 
 

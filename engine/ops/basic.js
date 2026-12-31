@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, capNum } = require('../shared');
+const { otherOf, fail, shuffle, shuffleThenTake, capNum } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -155,17 +155,23 @@ module.exports = function (pid, source, e, ctx, t) {
       break;
     }
     case 'discardRandom': this.discardRandom(pid, e.value); break;
-    // 随机弃牌，但弃掉的牌进阵亡区（“加入墓地”）
+    // 随机弃牌，但弃掉的牌进阵亡区（“加入墓地”）：先洗牌再从顶顺序取
     case 'discardToGrave': {
       const p = this.me(pid);
-      for (let k = 0; k < (e.value || 1); k++) {
-        if (!p.hand.length) break;
-        const i = this.rng.int(p.hand.length);
-        const card = p.hand.splice(i, 1)[0];
+      shuffleThenTake(p.hand, e.value || 1, this.rng).forEach((card) => {
+        const i = p.hand.indexOf(card);
+        if (i < 0) return;
+        p.hand.splice(i, 1);
         // 手牌进阵亡区保留格挡/随牌永久加成
         this.toGrave(pid, card);
         this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
-      }
+      });
+      break;
+    }
+    // Another 特判「弃掉其余」：余下手牌进弃牌区，不触发「弃掉时」及相关效果
+    case 'discardRestToDiscard': {
+      const p = this.me(pid);
+      p.hand.splice(0, p.hand.length).forEach((card) => this.toDiscard(pid, card, '弃掉其余'));
       break;
     }
     case 'gainAp': {

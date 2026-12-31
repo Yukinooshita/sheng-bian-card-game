@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { fail, shuffle, r5, zoneEntry, handEntry, carryOf } = require('../shared');
+const { fail, shuffle, r5, zoneEntry, zoneEntryWithKw, handEntry, carryOf } = require('../shared');
 
 module.exports = {
 
@@ -28,28 +28,26 @@ module.exports = {
     });
     this.fire(u, 'onRepair', {});
   },
-
-
   // 己方是否有某关键词（光环式全局标记）
   ownHasKw(pid, key) {
     return this.me(pid).field.some((u) => u && !u.dead && u.kw && u.kw[key]);
   },
 
 
-  // 返回手牌 / 牌库顶：统一处理“离场”与“被返回”触发
+  // 返回手牌 / 牌库顶：统一处理“离场”与“被返回”触发（含装置）
   bounceUnit(u, toDeckTop) {
     if (!u || u.dead) return false;
     const p = this.me(u.owner);
     const idx = p.field.findIndex((x) => x && x.uid === u.uid);
-    if (idx < 0) return false;
-    p.field[idx] = null;
+    const di = idx < 0 ? (p.devices || []).findIndex((d) => d && d.uid === u.uid) : -1;
+    if (idx < 0 && di < 0) return false;
+    if (idx >= 0) p.field[idx] = null; else p.devices.splice(di, 1);
     (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e, '装备随主人离场', e.block));
     u.equip = [];
     u.dead = true;
     this.clearDiscardPenalty(u);
     if (toDeckTop) {
-      p.deck.push(zoneEntry(u));
-      this.log(`${u.name} 被返回牌库顶。`);
+      p.deck.push(zoneEntryWithKw(u)); this.log(`${u.name} 被返回牌库顶。`);
     } else {
       p.hand.push(handEntry(u));
       this.log(`${u.name} 被返回手牌。`);
@@ -59,7 +57,6 @@ module.exports = {
     this.recalcAll();
     return true;
   },
-
 
   // 有人被返回时：手牌里的“被返回成长”卡累积（杉浦绫乃）
   notifyReturn(pid) {
@@ -252,6 +249,7 @@ module.exports = {
     const unit = this.makeUnit(cid, pid);
     // 手牌条目带永久格挡/随牌永久加成时，新上场的单位一并带入（blockUsed 由 makeUnit 初始为 false）
     if (card && card.block) unit.blockGranted = true; unit.permAtk = (card && Number(card.permAtk)) || 0; unit.permHp = (card && Number(card.permHp)) || 0;
+    if (card && card.kw) Object.assign(unit.kw, card.kw); // 返回手牌保留装置与固有关键词
     if (card.hAtk) { unit.atkMod += card.hAtk; unit.hpMod += card.hHp || 0; }
     const db = this.me(pid).deployBuff;
     if (db) {

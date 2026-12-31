@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, cidOf, zoneEntry, handEntry } = require('../shared');
+const { otherOf, fail, shuffle, shuffleThenTake, cidOf, zoneEntry, zoneEntryWithKw, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -49,28 +49,37 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 从墓地/弃牌区召回（默认回手牌）
+    // 从墓地/弃牌区召回（默认回手牌）：按区域顶底顺序从顶取，不洗牌
     case 'recall': {
       const p = this.me(pid);
       const zone = e.from === 'discard' ? p.discard : p.grave;
-      const pool = [];
-      zone.forEach((raw, i) => {
-        // 区域条目可能是 cid 字符串或 { cid, block } 对象
+      const picks = [];
+      // 区域条目可能是 cid 字符串或 { cid, block } 对象；顶=最近进入（数组末尾）
+      for (let i = zone.length - 1; i >= 0 && picks.length < (e.value || 1); i--) {
+        const raw = zone[i];
         const cid = cidOf(raw);
         const d = CARDS[cid];
-        if (!d || d.type !== 'unit') return;
-        if (e.levelMax && d.level > e.levelMax) return;
-        pool.push({ cid, i, raw });
+        if (!d || d.type !== 'unit') continue;
+        if (e.levelMax && d.level > e.levelMax) continue;
+        picks.push({ i, raw });
+      }
+      if (!picks.length) { this.log('没有可以召回的卡牌。'); break; }
+      // 索引从大到小移除，保证顶先取且后续索引不偏移
+      picks.forEach((pick) => {
+        zone.splice(pick.i, 1);
+        p.hand.push(handEntry(pick.raw));
+        this.log(`${p.name} 从${e.from === 'discard' ? '弃牌区' : '阵亡区'}召回 ${CARDS[cidOf(pick.raw)].name}。`);
       });
-      if (!pool.length) { this.log('没有可以召回的卡牌。'); break; }
-      for (let k = 0; k < (e.value || 1) && pool.length; k++) {
-        const pick = pool.splice(this.rng.int(pool.length), 1)[0];
-        const at = zone.indexOf(pick.raw);
-        if (at < 0) continue;
-        const raw = zone.splice(at, 1)[0];
-        // 召回手牌保留格挡/随牌永久加成
-        p.hand.push(handEntry(raw));
-        this.log(`${p.name} 从${e.from === 'discard' ? '弃牌区' : '阵亡区'}召回 ${CARDS[cidOf(raw)].name}。`);
+      break;
+    }
+    // 手牌「返回」：加入卡组顶（不洗牌、不去牌库底）
+    case 'returnHandToDeckTop': {
+      const p = this.me(pid);
+      const n = Math.min(e.value || 1, p.hand.length);
+      for (let k = 0; k < n; k++) {
+        const card = p.hand.pop();
+        p.deck.push(zoneEntryWithKw(card));
+        this.log(`${p.name} 将 ${CARDS[card.cid] ? CARDS[card.cid].name : card.cid} 返回牌库顶。`);
       }
       break;
     }
@@ -82,6 +91,7 @@ module.exports = function (pid, source, e, ctx, t) {
         for (let k = 0; k < (e.value || 1); k++) {
           if (e.to === 'discard') qp.discard.push(e.cid);
           else if (e.to === 'grave') qp.grave.push(e.cid);
+          else if (e.to === 'graveBottom') qp.grave.unshift(e.cid);
           else if (e.to === 'deckTop') qp.deck.push(e.cid);
           else {
             // 手牌上限（茶：手牌最多 1 张）
@@ -96,17 +106,17 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 对手随机弃 N 张，进阵亡区
+    // 对手随机弃 N 张，进阵亡区：先洗牌再从顶顺序取
     case 'discardToGraveFoe': {
       const fp = this.foe(pid);
-      for (let k = 0; k < (e.value || 1); k++) {
-        if (!fp.hand.length) break;
-        const i = this.rng.int(fp.hand.length);
-        const card = fp.hand.splice(i, 1)[0];
+      shuffleThenTake(fp.hand, e.value || 1, this.rng).forEach((card) => {
+        const i = fp.hand.indexOf(card);
+        if (i < 0) return;
+        fp.hand.splice(i, 1);
         // 手牌进阵亡区保留格挡/随牌永久加成
         this.toGrave(fp.id, card);
         this.log(`${fp.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
-      }
+      });
       break;
     }
     // 犬吠埼风：抽 N 张，再由玩家从抽到的牌里选 1 张放入阵亡区（保留格挡，只触发进入阵亡区时）

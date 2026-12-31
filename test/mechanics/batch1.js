@@ -207,4 +207,44 @@ module.exports = function run(t) {
     const r3 = g.action('P1', { type: 'command', hand: i3 });
     ok(!r3.ok, '第 3 次合宿应被拒绝');
   }
+
+  console.log('— Another 全局：区域顶底顺序与「弃掉其余」特判 —');
+  {
+    const g = fresh();
+    g.me('P1').grave = ['u_yan_1']; // 底：最老
+    g.toGrave('P1', 'u_yan_2');     // 中间进入
+    g.toGrave('P1', 'u_yan_3');     // 顶：最近进入
+    g.me('P1').hand = [];
+    ['u_yan_3', 'u_yan_2', 'u_yan_1'].forEach((cid, k) => {
+      g.applyEffect('P1', null, { op: 'recall', from: 'grave', value: 1 }, {});
+      ok(g.me('P1').hand[k] && g.me('P1').hand[k].cid === cid, `从墓地顶取第 ${k + 1} 张应为 ${cid}`);
+    });
+    ok(g.me('P1').grave.length === 0, '墓地应能从顶顺序取光');
+  }
+  {
+    const g = fresh();
+    g.me('P1').hand = [{ cid: 'x_blackrock_3', uses: 0 }, { cid: 'u_yan_2', uses: 0 }];
+    g.applyEffect('P1', null, { op: 'discardRestToDiscard' }, {});
+    ok(g.me('P1').hand.length === 0 && g.me('P1').discard.length === 2, '「弃掉其余」应把余下手牌全部送进弃牌区');
+    ok(!g.me('P2').hand.some((h) => h.hAtk), '「弃掉其余」不应触发死亡主宰的弃牌成长');
+  }
+
+  console.log('— Another 全局：随机抽取为洗牌后顺序取 —');
+  {
+    const RNG = require('../../engine/rng');
+    const { shuffleThenTake } = require('../../engine/shared');
+    const r1 = shuffleThenTake(['u_yan_1', 'u_yan_2', 'u_yan_3', 'u_yan_4'], 2, RNG.create(7));
+    const r2 = shuffleThenTake(['u_yan_1', 'u_yan_2', 'u_yan_3', 'u_yan_4'], 2, RNG.create(7));
+    ok(JSON.stringify(r1) === JSON.stringify(r2) && r1.length === 2 && new Set(r1).size === 2, '洗牌后顺序取应确定性且不重复');
+    const run = (seed) => {
+      const g = fresh();
+      g.rng = RNG.create(seed);
+      g.me('P1').hand = ['u_yan_1', 'u_yan_2', 'u_yan_3', 'u_yan_4'].map((cid) => ({ cid, uses: 0 }));
+      g.applyEffect('P1', null, { op: 'discardToGrave', value: 3 }, {});
+      g.applyEffect('P1', null, { op: 'discardToGraveFoe', value: 2 }, {});
+      return JSON.stringify([g.me('P1').grave, g.me('P1').hand.map((h) => h.cid), g.me('P2').grave]);
+    };
+    ok(run(20261231) === run(20261231), '同种子随机抽取应可复现');
+    ok(run(20261231) !== run(99991), '不同种子随机抽取顺序应不同');
+  }
 };

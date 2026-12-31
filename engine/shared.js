@@ -23,6 +23,13 @@ function shuffle(arr, rnd) {
   return arr;
 }
 
+// 随机抽取：先确定性洗牌，再从顶顺序取 n 张（结果按取出顺序排列）
+function shuffleThenTake(arr, n, rnd) {
+  const pool = shuffle(arr.slice(), rnd);
+  const take = Math.max(0, Math.min(Number(n) || 0, pool.length));
+  return pool.splice(pool.length - take, take).reverse();
+}
+
 // 取整（引擎里所有数值都走这个，保证 5 的倍数）
 const r5 = (n) => {
   n = Number(n) || 0;
@@ -59,11 +66,27 @@ const zoneEntry = (x, block) => {
   if (blk) out.block = true;
   return Object.assign(out, carry);
 };
+// 跨区保留装置与固有关键词：装置或相对卡面有改动的关键词需随实体携带
+const kwCarry = (x) => {
+  if (!x || typeof x !== 'object' || !x.kw) return null;
+  const kw = x.kw, defKw = (CARDS[cidOf(x)] && CARDS[cidOf(x)].kw) || {};
+  if (kw.device) return Object.assign({}, kw);
+  const keys = new Set([...Object.keys(kw), ...Object.keys(defKw)]);
+  for (const k of keys) if (kw[k] !== defKw[k]) return Object.assign({}, kw);
+  return null;
+};
+const zoneEntryWithKw = (x, block) => {
+  const kw = kwCarry(x), base = zoneEntry(x, block);
+  if (!kw) return base;
+  return Object.assign(typeof base === 'object' ? base : { cid: base }, { kw });
+};
 const handEntry = (x, block) => {
   const cid = cidOf(x);
   const out = { cid, uses: 0 };
   if (entryBlock(x, block)) out.block = true;
+  const kw = kwCarry(x);
+  if (kw) out.kw = kw;
   return Object.assign(out, carryOf(x));
 };
 
-module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, r5, capNum, cidOf, carryOf, zoneEntry, handEntry };
+module.exports = { CARDS, DECKS: DB.decks, KW_TEXT: DB.KW_TEXT, otherOf, fail, shuffle, shuffleThenTake, r5, capNum, cidOf, carryOf, zoneEntry, zoneEntryWithKw, handEntry };

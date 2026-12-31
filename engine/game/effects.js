@@ -45,6 +45,18 @@ module.exports = {
   },
 
 
+  // 抽牌事件与「额外抽牌时」钩子：双方场上单位与装置各自独立触发，连锁按栈结算
+  fireDrawEvents(pid, count, extra) {
+    const ctx = { drawer: pid, count: Number(count) || 0 };
+    const units = ['P1', 'P2'].reduce((all, q) => all.concat(this.fieldUnits(q)), []);
+    units.forEach((u) => {
+      if (!u || u.dead) return;
+      this.fire(u, 'onDraw', ctx);
+      if (extra) this.fire(u, 'onExtraDraw', ctx);
+    });
+  },
+
+
   resolveTargets(pid, source, target, ctx, e) {
     const me = this.me(pid);
     const foe = this.foe(pid);

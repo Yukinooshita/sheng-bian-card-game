@@ -69,7 +69,7 @@ module.exports = {
   // 入场事务被“入场后立即攻击”的待选打断：选完目标再补上部署后 / 装置部署后 / 己方单位部署后
   resumeEntryAfterAttack(info) {
     if (!info) return { ok: true };
-    const unit = this.owUnit(info.pid, String(info.uid));
+    const unit = this.immediateUnit(info.pid, String(info.uid));
     const def = CARDS[info.cardId || (unit && unit.cardId)] || {};
     const alive = !!(unit && !unit.dead);
     if (alive) {
