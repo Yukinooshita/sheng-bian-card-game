@@ -89,6 +89,7 @@
 23. **战吼**：部署及回合开始后。
 24. **放逐**：将双方场上 1 张单位或装置移出场上、置入其所有者除外区（即除外），并触发其「除外时」效果；到「当前回合号 + 1」的回合开始阶段召回并部署：先回到所有者手牌，再按通用选位由所有者选空槽部署（装置直接回装置区；无空槽时留在手牌），不消耗行动点、不看等级配方，保留放逐前的当前等级与格挡，走完整部署流程（「部署时」「部署后」照常触发）。
 25. **格挡**：免疫下一次受到的伤害。任意来源对该单位的一次伤害事件（即使结算后伤害为 0）都会抵消并立即使格挡消失；不可叠加，不影响其它状态或关键词。格挡跟牌跨区域保留，离场后恢复（再次入场重新可用）。
+26. **耐久 n（指令）**：用于指令卡，卡面写「耐久 n」表示该指令在本局中被使用第 n 次、结算完后进除外区（前 n-1 次进弃牌区）。次数按卡号累计记在施放者身上，洗回牌库或移出弃牌区都不清零。未写耐久的普通指令默认第 3 次使用后除外；「一次性」仍是使用后立即除外（等同耐久 1）。
 
 ---
 
@@ -120,6 +121,7 @@
 | 升变到底吃几张 | 第 9 条说「将场上 1 张单位加入弃牌区」，但配方里出现 Ⅰ×2、Ⅰ×3、Ⅱ×2 | 按配方吃多张，材料等级必须与配方完全吻合，新单位落在第一张材料的位置 | `engine/config.js` 的 `upgradeRecipes`；`engine/game/deploy.js` 的 `doUpgrade` |
 | Ⅳ 的配方 | 原稿写「Ⅰ×3 或 Ⅲ×1 ⇒ Ⅳ」 | 照抄原稿，没有擅自改成 Ⅱ×2 | 同上 |
 | 指令「第 3 次使用后除外」 | 没说是同一张实体卡还是同一卡名 | 按同一卡号累计：一张指令第 3 次被使用时进除外区，防止无限洗回 | `engine/config.js` 的 `commandUsesBeforeExile`；`engine/game/commands.js`、`engine/game/picks.js` |
+| 指令卡面的「耐久 n」 | 原稿在部分指令写「耐久 2 / 耐久 7」，没说明与「第 3 次除外」的关系 | 作为该指令的除外上限：第 n 次使用后进除外区，前 n-1 次进弃牌区；没写耐久 / 一次性的指令仍按默认（3 次 / 1 次），见三·26 | `engine/cards_extra.js` 的 `usesBeforeExile`；`engine/game/picks.js` 的 `finishCommandCard` |
 | 起手能不能全换 | 开局第 3 条「各将数张手牌加入弃牌区，抽等量」 | 可以换 0~全部，换完即进入对局 | `engine/config.js` 的 `mulliganEnabled`；`engine/game/commands.js` 的 `doMulligan` |
 | 死亡时点 | 第 14 条「血量不大于 0 触发」 | 攻击期间允许血量暂时为负，一次攻击的所有伤害结算完再统一阵亡 | `engine/game/combat.js` 的 `sweepDead` |
 | 亡计谁发动、什么时候 | 「仅当处于阵亡区时可触发，一般仅在己方回合使用」 | 做成一个主动操作：己方回合点阵亡区里的亡计牌发动，结算后除外 | `engine/game/commands.js` 的 `doDeathrattle` |
@@ -146,10 +148,11 @@
 | 不受敌方指令影响 | 已实现：仅在场时生效；敌方指令仍可选中该单位并正常施放、扣费、结算，只是跳过它（含非伤害效果）；己方指令与敌方单位 / 非指令效果照常影响 | `engine/game/effects.js` 的 `isCommandImmune` / `filterCommandTargets`；`engine/game/commands.js`；`engine/ops/*` |
 | 格挡 | 已实现：任意来源的一次伤害事件（结算为 0 也消耗）立即被抵消并消耗；不可叠加；玩家生命损失不受影响；跟牌跨区域保留，离场后恢复；光环条件提供（蓝毛）与指令授予（见闻色）共用 `unitHasBlock` | `engine/game/core.js` 的 `unitHasBlock`；`engine/game/combat.js` 的 `damageUnit`；`engine/game/recalc.js`；`engine/ops/onepiece.js` |
 | 防御 n（第 9 条） | 已实现：单位受到的一切伤害（攻击、反击、指令与效果伤害）都先减 `kw.defense` + 光环 `defBonus` + 装备 `equipDefBonus`，最低减到 0；玩家生命损失不受影响 | `engine/game/combat.js` 的 `damageUnit`；`engine/game/recalc.js` 的 `recalcAll` |
+| 指令耐久（第 26 条） | 已实现：指令卡顶层 `usesBeforeExile: n`，上限按 `usesBeforeExile` → `once`（1 次）→ 配置 `commandUsesBeforeExile`（默认 3）取；到上限那次结算完进除外区、其余进弃牌区；次数记在施放者 `commandUses[卡号]`，随快照 / 回放保留，洗回牌库不清零；NOeSIS 红皮书耐久 7、少女终末旅行回忆耐久 2 | `engine/game/picks.js` 的 `finishCommandCard`；`engine/cards_extra.js`；`engine/config.js` 的 `commandUsesBeforeExile` |
 
 ### C. 扩展卡组（原稿第 2、3、4、5、6、8 页及 7 寒蝉鸣泣之时）
 
-这些页是完整的 24 单位 + 3 指令卡组，已全部录入 `engine/cards.js`，大厅里可以直接选。其中「魔法少女小圆」已按 2026-12-18 确认稿重做，「海贼王」「孤独摇滚」已按 2026-12-19 确认稿重做，「黑岩射手」已按 2026-12-19 确认稿校正，「结城友奈」已按 2026-12-25 确认稿重做，「学院孤岛」已按 2026-12-26 确认稿重做，「寒蝉鸣泣之时」已按 2026-12-26 确认稿校正，「少女乐队的呐喊」「轻音少女」已按 2026-12-27 确认稿重做，「Another」已按 2026-12-31 确认稿校正，「未闻花名」已按 2027-01-01 确认稿校正，具体解读见 [BRT卡牌效果特判.md](BRT卡牌效果特判.md)。
+这些页是完整的 24 单位 + 3 指令卡组，已全部录入 `engine/cards.js`，大厅里可以直接选。其中「魔法少女小圆」已按 2026-12-18 确认稿重做，「海贼王」「孤独摇滚」已按 2026-12-19 确认稿重做，「黑岩射手」已按 2026-12-19 确认稿校正，「结城友奈」已按 2026-12-25 确认稿重做，「学院孤岛」已按 2026-12-26 确认稿重做，「寒蝉鸣泣之时」已按 2026-12-26 确认稿校正，「少女乐队的呐喊」「轻音少女」已按 2026-12-27 确认稿重做，「Another」已按 2026-12-31 确认稿校正，「未闻花名」「NOeSIS」已按 2027-01-01 确认稿校正，具体解读见 [BRT卡牌效果特判.md](BRT卡牌效果特判.md)。
 
 | 页码 | 卡组 | 关键机制 |
 | --- | --- | --- |
@@ -201,6 +204,7 @@
 | 熙熙攘攘我们的城市（少女乐队指令） | 旧版只打敌方部署槽且按普通伤害、不视为冲击 | 已按 2026-12-27 确认稿校正：先对敌方全体单位与装置造成 40 点伤害（按「也算作冲击」吃冲击加成与压制 ×2、触发一次冲击抽牌、不触发 `onAttack` / 不写 `impactUsed`），再各施加 1 层压制（跳过不可压制与不受敌方指令影响者） |
 | 轻音少女（真锅和 / 中野梓 / 田井中律 / 秋山澪 / 平泽唯 / 平泽忧 / 滑滑蛋等） | 旧版短名与旧数值、部分效果不含装置；「结束回合时」曾被当作自然结束触发；滑滑蛋不能选装置、不召回平泽忧 | 已按 2026-12-27 确认稿重做：全名与确认数值；未限定部署槽的计数 / 条件 / 目标均含装置；「结束回合时」仅在强制结束时触发（语法二·8）；滑滑蛋可眩晕装置，并在己方有Ⅴ在场（含装置）时召回平泽忧立即入场 |
 | 未闻花名（全卡组） | 旧版卡名有误（波波 / 鹤间知利子 / 宿海仁泰），修复对满血目标也触发联动、修复目标不含装置，装置耐久耗尽进弃牌区，安城鸣子只按「伤害来源在安城一方」加伤，宿海仁太的亡计双倍扩到阵亡时 / 进入阵亡区时，十年后八月的重逢不统计上回合亡计 | 已按 2027-01-01 确认稿校正：卡名改为久川铁道 / 鹤见知利子 / 宿海仁太；修复只对实际受伤生效（三·1）；装置离场默认进阵亡区并算阵亡（三·21）；安城鸣子对敌方已受伤单位任意来源伤害 +20（多张叠加、含装置）；宿海仁太只双倍亡计并按 2 次计数；十年后八月的重逢按上回合己方触发亡计次数加本间芽衣子；逐卡见特判 |
+| NOeSIS（全卡组） | 旧版卡面用「友方」、带「【实验】」标记；指令副作用（耐久）无统一口径，手选任意张入墓、召回衍生牌、亡计成本与屠杀波次未落档 | 已按 2027-01-01 确认稿校正：卡面「友方」改为「己方」并去掉实验标记；新增指令耐久（三·26）、手选任意张手牌入墓与完整召回（语法 三·14 / 三·15）；小夜美的压制按语法三·10；鹰白一夜亡计要求其余阵亡区不少于 25 张才可发动；逐卡见特判 |
 
 #### 扩展机制实现索引
 
@@ -228,5 +232,6 @@
 | 轻音少女专用 op 与机制 | 条件 / 光环 `soleHighest` / `notSoleHighest` / `selfIfSoleHighest`（含装置、按当前等级）；`directDeployIfNotSoleHighest`（真锅和直出）与 `onDirectDeploy`（仅手牌直出入场抽牌）；`swiftIfTop`（中野梓部署时点条件迅速）；`suppressLowerAtk`（秋山澪自动压制敌方攻击更低者）、`suppress` 带 `lowerAtk` 走 `resolveSuppressPick`（中野梓强制结束手选双方单位与装置、可跳过）；`scaledBuff` / `scaledDraw`（按己方场上当前等级 ≥N 单位与装置数乘算，含装置）；`onTurnForcedEnd` + `forcedEndTurn`（仅强制结束时按己方场上顺序结算，支持待选挂起续跑）；`deployBuff`（滑滑蛋临时部署加成含装置，到施放者下个己方回合结束撤销）；`recallDeploy`（滑滑蛋召回平泽忧并立即入场，不耗行动点、不看配方、不占槽）；`freeSlot`（平泽忧不占部署槽、不能手牌直出）；`deviceTargets`（滑滑蛋可选装置） | `engine/wiring/keion.js`、`engine/ops/misc.js`、`engine/ops/summon.js`、`engine/ops/board.js`、`engine/game/effects.js`、`engine/game/deploy.js`、`engine/game/units.js`、`engine/game/recalc.js`、`engine/game/turn.js`、`engine/game/status.js`、`engine/cards_extra.js` |
 | Another 专用 op 与机制 | 顺序抽取 / 洗牌后顺序取（`draw`、`discardRandom`、`discardToGrave`、`discardToGraveFoe`、`recall`、`drawBoth`）；抽牌事件钩子 `onExtraDraw` 与回合开始自动抽牌 / 额外抽牌拆分（`engine/game/cards.js` 的 `draw` 按 `extra` / 来源区分，`fireDrawEvents` 触发）；返回进卡组顶（`returnHandToDeckTop`）、装置返回保留固有关键词（`handEntry` / `zoneEntryWithKw`、`placeUnit` 继承手牌条目 `kw`）；立即攻击无视无法攻击（含装置）；`drawThenReturnRest`（樱木由加利：抽 3 手选 1 张进卡组顶、其余「弃掉其余」）、`foeGraveDiscardDraw`（樱木由加利进墓地：敌方手选 1 张入墓地并抽 1）、`discardChosenToGrave`（赤泽泉美 / 意外：手选 N 张手牌加入墓地）、`deployAttackMark`（赤泽泉美入场并重算后立即攻击 1 次）、`drawThenRecallRest`（风见智彦：抽 3 手选 1 张召回、其余「弃掉其余」）、`bounceAnyDraw`（榊原恒一：双方任意单位 / 装置手选返回并令所有者抽牌）、`graveTopRecallDiscard`（见崎鸣：墓地顶 3 张加入手牌、手选 1 张召回、手选 3 张手牌加入墓地底）、`extraDrawDiscard`（三神怜子：额外抽牌时由实际抽牌方弃 1 张入墓地）、`immediateAttackChosen`（意外：+40/+30 且当前等级 +3 后立即攻击 1 次）、`repeatWithStealthSnapshot`（不存在的人：按隐匿单位与装置数快照重复 1+N 轮并比较本轮入墓地牌等级）、`witherAllWithDevices`（合宿：双方场上单位与装置永久凋亡）、`millEqualDrawEqual`（合宿：双方各手选等量入墓地再按实弃数各抽一次）；`discardRestToDiscard`（「弃掉其余」进弃牌区且不计弃掉时）；三神怜子动态隐匿由 `stealthIfNoOtherStealth` 计算；待选解析 `returnRest` / `recallRest` / `gravePick` / `bouncePick` / `recallGraveTop` / `graveBottomPick` | `engine/wiring/another.js`、`engine/ops/another.js`、`engine/cards.js`（`readyDecks` 去 wip）、`engine/game/cards.js`、`engine/game/turn.js`、`engine/game/combat.js`、`engine/game/effects.js`、`engine/game/units.js`、`engine/game/picks.js`、`engine/game/recalc.js`、`engine/shared.js`、`engine/ops/zones.js`、`engine/ops/basic.js` |
 | 未闻花名专用 op 与机制 | 关键词开关：`woundedBonus`（安城鸣子：敌方已受伤单位受任意来源伤害 +N，多张叠加、含装置；加成在 5 取整之后、扣防御之前加入）、`repairBuff`（鹤见知利子：己方单位被实际修复时 +N/+N，多张各自结算，含被修复者自身与装置，非光环）、`doubleDeathrattle`（宿海仁太：己方每次发动亡计时整体结算 2 次并按 2 次计数，不双倍阵亡时 / 进入阵亡区时）；`repairChoice`（本间芽衣子：部署前手选双方场上单位与装置修复，可跳过、跳过不回血，只对实际受伤生效，无候选自动跳过，真人挂 `repairPick`）、`damageAllUnits`（本间芽衣子亡计 / 冲突：双方场上全部单位与装置）、`damageAllOther`（本间芽衣：除自身外双方全部单位与装置）、`healFull` 配 `allAlliesWithDevices`（本间芽衣亡计：修复己方全体含装置）、`immuneOwnDamage`（本间芽衣亡计：记 `immuneOwnDamageTurn`，本回合己方不再受到己方伤害）、`repairAllBuff`（烟火：按实际被修复张数 n 给己方全体含装置 +10n/+10n、生命 +n，n=0 不结算）、`stunWoundedAndAdd`（十年后八月的重逢：眩晕双方受伤单位与装置后按 `deathrattleTimesLastTurn` 把等量本间芽衣子加入施放者弃牌区）、`recallDeploy`（宿海仁太：部署前召回本间芽衣，完整入场进装置区不占槽）；`deathrattleTimesThisTurn` / `deathrattleTimesLastTurn` 在己方回合开始保存上回合次数并清零（`engine/game/turn.js`） | `engine/wiring/anohana.js`、`engine/ops/madoka.js`、`engine/ops/device.js`、`engine/ops/support.js`、`engine/ops/recover.js`、`engine/ops/summon.js`、`engine/game/combat.js`、`engine/game/units.js`、`engine/game/commands.js`、`engine/game/turn.js`、`engine/game/picks.js` |
+| NOeSIS 专用 op 与机制 | 共享待选：`handToGravePick` 的 `any` 模式（手选任意张手牌入墓，0~上限、可 0 张，`handToGraveAny` / `exact` 必选满）；`fieldPick` 场上目标手选（`side` / `devices` / `skip` / `suppressible` / `uids`，每轮重算候选，候选全离场按无目标跳过结掉，`settleEmptyFieldPicks`）；指令耐久 `usesBeforeExile`（`finishCommandCard`）。卡组 op：`noesisRecall` / `spawnRecall`（生成 1 张牌走完整入场：不读牌库与墓地、不耗行动点、不看配方，装置直接进装置区，无空槽只进手牌）、`bothHandPickGrave`（`advanceTurnEndBoth`：拥有者先、对方后各手选 `pick` 张入墓，选完拥有者拿 `count` 张）、`kizuna` / `durPick`（千夜：任意张入墓后逐次手选场上耐久 -1）、`noesisFinale`（一夜亡计：先离墓后其余墓地 ≥25 才可发动，从墓顶除外 25 张再召回千夜）、`noesisMassacre` / `massacreWaves`（屠杀：按入墓张数逐波全场 30，逐波计阵亡 `m`，生命 +m、拿 2m 人偶）、`dollGrave` / `dollLife`（人偶：抽 1 后手选己方场上 1 张受 10 伤换生命 +1，跳过或无候选生命 -1）、`nayuInherent` / `nayuInherentGain` / `nayuAllyBuff`（那由多固有与入墓 / 受伤加成）、`onoSuppressPick`（小夜美受伤压制 1 层）、`noesisAttackFuelGain` + `kw.attackHandFuel`（小夜美攻击前弃牌每张本次 +30）、`redBook`（红皮书按此前次数 2+2×n 张人偶） | `engine/wiring/noesis.js`、`engine/ops/noesis.js`、`engine/ops/archetype.js`、`engine/game/noesis.js`、`engine/game/picks.js`、`engine/game/commands.js`、`engine/cards_extra.js` |
 
 > 这些不是「漏做」，是原型刻意留白；补哪一项按需接线即可。

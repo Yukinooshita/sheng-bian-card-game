@@ -5,6 +5,7 @@
  *   2. noesis-02 场上目标手选待选（fieldPick）
  *   3. noesis-03 指令耐久上限（usesBeforeExile）
  *   4. noesis-05 迁移自 batch4 的 NOeSIS 旧断言（人偶装置、遥进墓地、小夜美弃手牌加伤）
+ *   5. noesis-15 追杀：8 张那由多进弃牌区（不进墓地、不触发入墓），洗回牌库后仍能抽到并部署
  * 批次 B3（noesis-07..10）的断言在 test/mechanics/noesis_b3.js（本文件超 500 行后拆出）
  */
 const { Game, replay } = require('../../engine/engine');
@@ -321,5 +322,78 @@ module.exports = function run(t) {
     g.fireCard('P1', 'x_noesis_1', 'onGrave');
     ok(g.me('P1').hand.length === handBefore + 1, '遥进墓地应拿 1 张人偶');
 
+  }
+
+  console.log('— noesis-15：追杀（3 费，8 张那由多加入弃牌区，不进墓地、不触发入墓）—');
+  {
+    // 打出：弃牌区新增 8 张那由多（另加指令自身 1 张），墓地不变，没有任何 onGrave 被触发
+    const g = fresh({ interactive: true });
+    const p = g.me('P1');
+    p.ap = 3;
+    p.hand = [{ cid: 'x_noesis_c3', uses: 0 }];
+    const grave0 = p.grave.length;
+    const graveHooks = [];
+    const origFireCard = g.fireCard.bind(g);
+    g.fireCard = (pid, cid, hook, ctx) => {
+      if (hook === 'onGrave') graveHooks.push(cidOf(cid));
+      return origFireCard(pid, cid, hook, ctx);
+    };
+    const r = g.action('P1', { type: 'command', hand: 0 });
+    ok(r.ok, '追杀应能打出：' + (r.error || ''));
+    ok(p.ap === 0, '消耗 3 行动点，实际剩 ' + p.ap);
+    ok(countIn(p.discard, 'x_noesis_7') === 8, '弃牌区新增 8 张那由多，实际 ' + countIn(p.discard, 'x_noesis_7'));
+    ok(countIn(p.discard, 'x_noesis_c3') === 1 && p.discard.length === 9,
+      '指令自身正常收尾进弃牌区（弃牌区共 9 张 = 8 张那由多 + 指令自身），实际 ' + p.discard.length);
+    ok(p.hand.length === 0, '手牌只少掉打出的指令');
+    ok(p.grave.length === grave0 && countIn(p.grave, 'x_noesis_7') === 0, '那由多进的是弃牌区，墓地不变');
+    ok(graveHooks.length === 0, '没有触发任何入墓效果（那由多的 onGrave 未发动）：' + graveHooks.join(','));
+    ok(p.commandUses.x_noesis_c3 === 1, '指令使用次数累计为 1');
+  }
+  {
+    // 费用不足：拒绝、不扣费、不动牌、不累计次数
+    const g = fresh({ interactive: true });
+    const p = g.me('P1');
+    p.ap = 2;
+    p.hand = [{ cid: 'x_noesis_c3', uses: 0 }];
+    const bad = g.action('P1', { type: 'command', hand: 0 });
+    ok(!bad.ok, '行动点只有 2 时打不出 3 费的追杀');
+    ok(p.ap === 2 && p.hand.length === 1 && p.discard.length === 0 && (p.commandUses.x_noesis_c3 || 0) === 0,
+      '被拒绝时不扣费、手牌与弃牌区不变、不计使用次数');
+  }
+  {
+    // 默认第 3 次使用后进除外区：前两次进弃牌区、第三次除外，每次仍生成 8 张那由多
+    const g = fresh({ interactive: true });
+    const p = g.me('P1');
+    p.ap = 9;
+    p.hand = [{ cid: 'x_noesis_c3', uses: 0 }, { cid: 'x_noesis_c3', uses: 0 }, { cid: 'x_noesis_c3', uses: 0 }];
+    ok(g.action('P1', { type: 'command', hand: 0 }).ok, '第 1 次追杀应成功');
+    ok(g.action('P1', { type: 'command', hand: 0 }).ok, '第 2 次追杀应成功');
+    ok(countIn(p.discard, 'x_noesis_c3') === 2 && countIn(p.exile, 'x_noesis_c3') === 0, '前两次使用进弃牌区');
+    const r3 = g.action('P1', { type: 'command', hand: 0 });
+    ok(r3.ok && p.commandUses.x_noesis_c3 === 3, '第 3 次追杀应成功并累计到 3 次：' + (r3.error || ''));
+    ok(countIn(p.exile, 'x_noesis_c3') === 1 && countIn(p.discard, 'x_noesis_c3') === 2,
+      '普通指令默认第 3 次使用后进除外区，弃牌区仍留前两次的 2 张');
+    ok(countIn(p.discard, 'x_noesis_7') === 24, '三次各生成 8 张，共 24 张那由多在弃牌区，实际 ' + countIn(p.discard, 'x_noesis_7'));
+  }
+  {
+    // 弃牌区洗回牌库：那由多是普通弃牌区条目，洗回后能抽到（手牌条目）并正常部署
+    const g = fresh({ interactive: true });
+    const p = g.me('P1');
+    p.ap = 9;
+    p.hand = [{ cid: 'x_noesis_c3', uses: 0 }];
+    ok(g.action('P1', { type: 'command', hand: 0 }).ok, '先打出追杀把 8 张那由多放进弃牌区');
+    p.deck = []; // 牌库抽空，下一步抽牌会走「弃牌区洗回牌库」
+    const graves0 = p.grave.length;
+    g.draw('P1', 9, '效果');
+    ok(p.discard.length === 0 && p.hand.length === 9, '弃牌区 9 张洗回牌库后全部抽到手牌，实际 ' + p.hand.length);
+    ok(countIn(p.hand, 'x_noesis_7') === 8 && countIn(p.hand, 'x_noesis_c3') === 1, '抽到 8 张那由多与 1 张追杀');
+    ok(p.hand.every((h) => h && typeof h === 'object' && typeof h.cid === 'string' && h.uses === 0),
+      '抽到的是正常手牌条目（对象带 cid/uses），不是裸 cid 字符串');
+    const idx = p.hand.findIndex((h) => h.cid === 'x_noesis_7');
+    const dep = g.action('P1', { type: 'deploy', hand: idx, slot: 0 });
+    ok(dep.ok, '抽到的那由多应能正常部署：' + (dep.error || ''));
+    ok(!!p.field[0] && p.field[0].cardId === 'x_noesis_7' && p.field[0].name === '那由多', '第 1 槽站的是那由多');
+    ok(p.field[0].kw && p.field[0].kw.flash === true, '部署后仍带闪击关键词');
+    ok(p.hand.length === 8 && p.grave.length === graves0, '部署消耗 1 张手牌，墓地不变');
   }
 };
