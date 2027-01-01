@@ -30,10 +30,10 @@ module.exports = {
       ]
     }
   },
-  // 宿海仁泰：部署召回本间芽衣子；己方亡计触发 2 次
+  // 宿海仁太：部署前召回本间芽衣（Ⅵ 装置，完整入场、进装置区不占槽）；己方亡计触发 2 次
   x_anohana_6: {
     kw: { doubleDeathrattle: true },
-    effects: { onDeploy: [{ op: 'recallNamed', cids: ['x_anohana_1'], from: 'grave', value: 1 }] }
+    effects: { onDeploy: [{ op: 'recallDeploy', cid: 'x_anohana_7', count: 1 }] }
   },
   // 本间芽衣：装置，部署/回合开始对其它单位 10；亡计修复全体并不吃己方伤害
   x_anohana_7: {
@@ -42,7 +42,7 @@ module.exports = {
       onDeploy: [{ op: 'damageAllOther', value: 10 }],
       onTurnStart: [{ op: 'damageAllOther', value: 10 }],
       onDeath: [
-        { op: 'healFull', target: 'allAllies' },
+        { op: 'healFull', target: 'allAlliesWithDevices' },
         { op: 'immuneOwnDamage' }
       ]
     }

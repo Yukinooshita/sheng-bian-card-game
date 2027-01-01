@@ -77,7 +77,7 @@ const cards = {
   "x_anohana_3": { id: "x_anohana_3", name: "安城鸣子", type: 'unit', level: 3, atk: 30, hp: 30, kw: {}, text: "敌方受伤单位所受伤害+20" },
   "x_anohana_4": { id: "x_anohana_4", name: "鹤见知利子", type: 'unit', level: 3, atk: 30, hp: 30, kw: {}, text: "己方单位修复时，使其+20+20" },
   "x_anohana_5": { id: "x_anohana_5", name: "松雪集", type: 'unit', level: 4, atk: 30, hp: 50, kw: {"impact":true}, effects: {"onAttack":[{"op":"damage","value":50,"target":"attackTarget"}]}, text: "受到伤害时，+10+10，若是己方伤害，恢复攻击次数和冲击 冲击：额外造成50点伤害" },
-  "x_anohana_6": { id: "x_anohana_6", name: "宿海仁泰", type: 'unit', level: 5, atk: 60, hp: 70, kw: {}, text: "部署前，召回1张“本间芽衣”。己方亡计触发2次" },
+  "x_anohana_6": { id: "x_anohana_6", name: "宿海仁太", type: 'unit', level: 5, atk: 60, hp: 70, kw: {}, text: "部署前，召回1张“本间芽衣”。己方亡计触发2次" },
   "x_anohana_7": { id: "x_anohana_7", name: "本间芽衣", type: 'unit', level: 6, atk: 0, hp: 60, kw: {}, text: "装置 部署及回合开始时，对其它所有单位造成10点伤害 亡计：修复所有己方单位，本回合不再受到己方伤害" },
   "x_anohana_c1": { id: "x_anohana_c1", name: "冲突", type: 'command', cost: 1, text: "对场上所有单位造成20点伤害，抽1张牌" },
   "x_anohana_c2": { id: "x_anohana_c2", name: "烟火", type: 'command', cost: 2, text: "修复所有己方单位，每修复1张，所有己方单位+10+10，生命+1。" },

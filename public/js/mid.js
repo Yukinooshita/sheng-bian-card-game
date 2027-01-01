@@ -151,7 +151,7 @@
             : pend.kind === 'exilePick'
               ? ('选择要放逐的单位（' + (pend.reason || '效果') + '）：点下方按钮选择双方场上单位或装置，不能跳过。')
             : pend.kind === 'repairPick'
-            ? ('选择要修复的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择，或跳过获得生命 +1。')
+            ? ('选择要修复的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择，' + (Number(pend.skipHeal) === 0 ? '或跳过不回血。' : '或跳过获得生命 +1。'))
             : pend.kind === 'immediateAttackPick'
               ? ('选择立即攻击目标（' + (pend.reason || '效果') + '）：必须完成这次攻击后才能进行其它操作。')
               : pend.kind === 'handToGravePick'

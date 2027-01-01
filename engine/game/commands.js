@@ -374,6 +374,7 @@ module.exports = {
     p.deathrattleCount = (p.deathrattleCount || 0) + 1;
     p.field.forEach((u) => { if (u && !u.dead) this.fire(u, 'onDeathrattle', { cardId: cid }); });
     const times = this.ownHasKw(pid, 'doubleDeathrattle') ? 2 : 1;
+    p.deathrattleTimesThisTurn = (p.deathrattleTimesThisTurn || 0) + times;
     for (let k = 0; k < times; k++) {
       def.effects.onDeath.forEach((e) => {
         this.applyEffect(pid, { owner: pid, name: def.name }, e, {});

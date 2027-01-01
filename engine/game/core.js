@@ -120,6 +120,8 @@ module.exports = {
       deathsThisTurn: 0,    // 本回合己方阵亡数（里见莲 / 神明）
       deathsLastTurn: 0,
       deathrattleCount: 0,  // 本回合发动亡计次数（少女终末旅行）
+      deathrattleTimesThisTurn: 0,  // 本回合己方触发亡计的次数（双倍按 2 次计）
+      deathrattleTimesLastTurn: 0,  // 上一个己方回合触发亡计的次数（十年后八月的重逢）
       pendingExile: [],     // 到点要除外的牌（不可视境界线）
       pendingRecall: [],    // 被放逐的牌：{ cid, turn, level, block }，到指定回合开始召回展开
       immuneOwnDamageTurn: -1,

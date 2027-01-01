@@ -49,7 +49,7 @@ module.exports = function run(t) {
     ok(aD.dmg === 10 && adD.dmg === 10 && fD.dmg === 10 && fdD.dmg === 10, '亡计应对双方单位与装置各造成 10');
     const gT = fresh(); put(gT, 'P1', 'x_anohana_6', 0); gT.me('P1').grave.push({ cid: 'x_anohana_1' });
     const tT = put(gT, 'P2', 'u_yan_1', 0, 100);
-    ok(gT.action('P1', { type: 'deathrattle', grave: 0 }).ok && tT.dmg === 20, '宿海仁泰在场时亡计触发 2 次应叠加为 20');
+    ok(gT.action('P1', { type: 'deathrattle', grave: 0 }).ok && tT.dmg === 20, '宿海仁太在场时亡计触发 2 次应叠加为 20');
     // 08 久川铁道：受到任意来源实际伤害抽 1；格挡/免疫 0 伤害不抽；致命伤害在阵亡结算前仍抽
     ok(DB.cards['x_anohana_2'].name === '久川铁道', 'x_anohana_2 卡名应为久川铁道');
     const g8 = fresh(), road = put(g8, 'P1', 'x_anohana_2', 0), f8 = put(g8, 'P2', 'u_yan_1', 0, 200); g8.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1']; g8.me('P1').hand = [];

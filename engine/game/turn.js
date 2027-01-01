@@ -53,7 +53,7 @@ module.exports = {
     p.apSpentThisTurn = 0;
     p.deathsLastTurn = p.deathsThisTurn || 0;
     p.deathsThisTurn = 0;
-    p.deathrattleCount = 0;
+    p.deathrattleCount = 0; p.deathrattleTimesLastTurn = p.deathrattleTimesThisTurn || 0; p.deathrattleTimesThisTurn = 0; // 回合开始保存上回合己方触发亡计次数并清零（十年后八月的重逢）
     // 限制解除！：持续期间每个己方回合 +1 行动点、多抽 2 张
     let extraDraw = 0;
     if (p.limitBreak && p.limitBreak.turns > 0) {

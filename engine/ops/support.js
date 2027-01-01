@@ -13,18 +13,18 @@ module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
   const foe = this.foe(pid);
   switch (e.op) {
-    // 眩晕所有受伤单位，并按上回合亡计次数加“本间芽衣子”进弃牌区
+    // 眩晕双方场上所有受伤单位与装置（1 回合），并按施放者上回合己方触发亡计的次数加“本间芽衣子”进弃牌区
     case 'stunWoundedAndAdd': {
       ['P1', 'P2'].forEach((q) => {
-        this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx).forEach((u) => {
-          if (u.hp < u.hpMax) {
+        this.filterCommandTargets(pid, this.fieldUnits(q), ctx).forEach((u) => {
+          if (u && !u.dead && u.hp < u.hpMax) {
             this.addStun(u, e.value || 1, pid);
             this.log(`${u.name} 受伤且被眩晕。`);
           }
         });
       });
       const p = this.me(pid);
-      const n = p.deathsLastTurn || 0;
+      const n = p.deathrattleTimesLastTurn || 0;
       for (let k = 0; k < n; k++) p.discard.push(e.cid || 'x_anohana_1');
       this.log(`上回合触发 ${n} 次亡计，加入 ${n} 张本间芽衣子到弃牌区。`);
       break;
