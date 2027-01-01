@@ -118,7 +118,7 @@ const cards = {
   "x_shoujoend_4": { id: "x_shoujoend_4", name: "千都", type: 'unit', level: 4, atk: 0, hp: 50, kw: {}, text: "部署后，所有敌方单位耐久-1 亡计：本回合每失去1点行动点，敌方弃2张牌" },
   "x_shoujoend_5": { id: "x_shoujoend_5", name: "尤莉", type: 'unit', level: 4, atk: 0, hp: 50, kw: {}, text: "部署后，场上所有耐久不大于2的单位进入弃牌区 亡计：本回合每失去1点行动点，使1张单位耐久-1" },
   "x_shoujoend_6": { id: "x_shoujoend_6", name: "大雪", type: 'unit', level: 5, atk: 0, hp: 100, kw: {}, text: "双方回合开始时失去1点行动点 亡计：将4张“废墟”加入弃牌区。" },
-  "x_shoujoend_c1": { id: "x_shoujoend_c1", name: "回忆", type: 'command', cost: 1, text: "耐久2 触发场上所有己方单位的亡计效果，从弃牌区选1张单位加入手牌" },
+  "x_shoujoend_c1": { id: "x_shoujoend_c1", name: "回忆", type: 'command', cost: 1, usesBeforeExile: 2, text: "耐久2 触发场上所有己方单位的亡计效果，从弃牌区选1张单位加入手牌" },
   "x_shoujoend_c2": { id: "x_shoujoend_c2", name: "都市", type: 'command', cost: 2, text: "将4张“废墟”加入弃牌区，双方下回合开始时失去2点行动点" },
   "x_shoujoend_c3": { id: "x_shoujoend_c3", name: "终末", type: 'command', cost: 3, text: "双方将数张手牌加入墓地，直到手牌数为2。" },
   "x_yuruyuri_1": { id: "x_yuruyuri_1", name: "池田千岁", type: 'unit', level: 1, atk: 15, hp: 10, kw: {}, text: "敌方单位返回手牌时，再返回牌库顶" },

@@ -11,9 +11,9 @@
 
   // 右栏候选列表承接的 4 种待选（非公开 / 非场上来源）
   const RAIL_KINDS = ['addOneOfPick', 'drawGravePick', 'graveUnitPick', 'viewHandBottomPick'];
-  // 场上单位 / 装置直选的 9 种待选（点牌桌上的合法目标即发动作）
+  // 场上单位 / 装置直选的 10 种待选（点牌桌上的合法目标即发动作）
   const FIELD_KINDS = ['allyDamage', 'suppress', 'repairPick', 'immediateAttackPick', 'exilePick',
-    'destroyLowPick', 'ritualAllyPick', 'feastPick', 'harmOrLifePick'];
+    'destroyLowPick', 'ritualAllyPick', 'feastPick', 'harmOrLifePick', 'fieldPick'];
 
   const TITLES = {
     discard: '选择要弃掉的牌',
@@ -31,7 +31,8 @@
     feastPick: '选择承受雏见泽症候群伤害的单位',
     addOneOfPick: '选择要加入手牌的卡',
     drawGravePick: '选择 1 张抽到的牌加入墓地',
-    destroyLowPick: '选择要消灭的单位'
+    destroyLowPick: '选择要消灭的单位',
+    fieldPick: '选择场上的目标'
   };
 
   /* ---------------- 待选：列表 / 过滤 ---------------- */
@@ -122,6 +123,15 @@
       if (uids && uids.indexOf(uid) < 0) return { ok: false, why: '这个单位不在可选范围内' };
       return { ok: true, why: '' };
     }
+    // 通用场上手选：side=ally 只认己方；给了 uids 只认 uids；否则按 devices 与敌方隐匿过滤
+    if (kind === 'fieldPick') {
+      if (item.side === 'ally' && !own) return { ok: false, why: '这个效果只能选择己方场上的单位或装置' };
+      const uids = Array.isArray(item.uids) && item.uids.length ? item.uids.map(String) : null;
+      if (uids) return uids.indexOf(uid) >= 0 ? { ok: true, why: '' } : { ok: false, why: '这个单位不在可选范围内' };
+      if (!item.devices && isDev) return { ok: false, why: '只能选择场上的单位（不含装置）' };
+      if (!own && stealthHidden(pl, u)) return { ok: false, why: '该单位处于隐匿状态，无法被选中' };
+      return { ok: true, why: '' };
+    }
     return { ok: false, why: '' };
   }
 
@@ -160,8 +170,14 @@
       case 'immediateAttackPick':
         return '规则：必须完成这次立即攻击，不能跳过或做其它操作';
       case 'handToGravePick':
+        return item.any
+          ? '规则：点手牌任意多选（最多 ' + item.max + ' 张，可以一张都不选），再点确认；已选的牌再点一次取消'
+          : '规则：每一步都不能取消或撤回';
       case 'graveUnitPick':
         return '规则：每一步都不能取消或撤回';
+      case 'fieldPick':
+        return '规则：只能点场上的合法目标（单位' + (item.devices ? '与装置' : '，不含装置') + '）' +
+          (item.skip ? '；也可以跳过本次选择' : '；不能跳过');
       case 'viewHandBottomPick':
         return '规则：选中的牌加入敌方牌库底；选定后不可撤回，也可以放弃此步';
       case 'harmOrLifePick':
@@ -196,6 +212,7 @@
       case 'immediateAttackPick':
         return (item.reason || '选择立即攻击的目标') + ' · 还需攻击 ' + (item.remaining || 1) + ' 次（必须完成）';
       case 'handToGravePick':
+        if (item.any) return (item.reason || '选择任意张手牌加入墓地') + ' · 已选 ' + S.pickSel.size + '/' + item.max + ' 张';
         return (item.reason || '选择 1 张手牌放入墓地') + '（不可取消）';
       case 'graveUnitPick':
         return (item.reason || '从己方阵亡区选择 1 张单位加入手牌') + '（不可取消）';
@@ -236,6 +253,10 @@
         const t = pickTargets(item);
         return t.me.length ? ((item.reason || '') + '（' + item.value + ' 伤害）') : '没有可以承受伤害的单位，伤害落空。';
       }
+      case 'fieldPick': {
+        const t = pickTargets(item);
+        return (t.me.length + t.foe.length) ? (item.reason || '选择场上的目标') : '场上没有可选的合法目标。';
+      }
       default:
         return item.reason || '';
     }
@@ -269,6 +290,26 @@
         setTimeout(() => send({ t: 'action', action: { type: 'discardPick', cards } }), 150);
       };
       body.appendChild(btn);
+      return;
+    }
+    if (item.kind === 'handToGravePick' && item.any) {
+      // 任意张模式：确认按钮始终可点（0 张也能确认），确认后把手牌下标一并发出
+      const n = S.pickSel.size;
+      const btn = E('button', 'btn primary pick-confirm',
+        n ? '确认放入墓地这 ' + n + ' 张' : '确认（不放入任何手牌）');
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const cards = [...S.pickSel];
+        S.pickSel.clear();
+        S.pickOrder = [];
+        btn.disabled = true;
+        send({ t: 'action', action: { type: 'handToGravePick', cards } });
+      };
+      body.appendChild(btn);
+      return;
+    }
+    if (item.kind === 'fieldPick') {
+      if (item.skip) skipBtn('跳过效果', '不选择任何目标，继续结算', { type: 'fieldPick', skip: true });
       return;
     }
     if (item.kind === 'repairPick') {
@@ -323,7 +364,8 @@
     const item = list[0];
     const key = item.kind + '|' + (item.n || '') + '|' + (item.value || '') + '|' + (item.reason || '') +
       '|' + (item.remaining || '') + '|' + (item.unitUid || '') + '|' + S.view.me.hand.length + '|' + S.view.turn +
-      '|' + (item.status || '') + '|' + (item.cids || []).join(',') + '|' + (item.uids || []).join(',');
+      '|' + (item.status || '') + '|' + (item.cids || []).join(',') + '|' + (item.uids || []).join(',') +
+      '|' + (item.max || '');
     if (key !== S.pickKey) { S.pickKey = key; S.pickSel.clear(); S.pickOrder = []; }
 
     wrap.classList.remove('hidden');

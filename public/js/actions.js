@@ -134,7 +134,7 @@
     return '';
   }
 
-  /* 效果要求弃牌时：手牌本身支持多选，最多 item.n 张 */
+  /* 效果要求弃牌 / 手选任意张入墓时：手牌本身支持多选，最多 n 张（任意张模式没有 n，用 max） */
   function togglePickCard(i, item) {
     if (item && item.filter) {
       const hc = S.view && S.view.me && S.view.me.hand && S.view.me.hand[i];
@@ -145,15 +145,18 @@
       }
     }
     S.detailOff = false;
+    const cap = item.n != null ? item.n : (item.max != null ? item.max : 0);
     if (S.pickSel.has(i)) {
       S.pickSel.delete(i);
       S.pickOrder = S.pickOrder.filter((x) => x !== i);
-    } else if (S.pickSel.size >= item.n) {
+    } else if (S.pickSel.size >= cap) {
       S.handView = null;
       S.handPeek = i;
       S.handFocus = i;
       renderTable();
-      toast('选择已满：这次要选 ' + item.n + ' 张，先取消一张再点', true);
+      toast(item.n != null
+        ? '选择已满：这次要选 ' + item.n + ' 张，先取消一张再点'
+        : '选择已满：最多只能选 ' + cap + ' 张，先取消一张再点', true);
       return;
     } else {
       S.pickSel.add(i);
@@ -176,10 +179,10 @@
     }
     if (v.phase !== 'play') return;
 
-    // 效果让玩家自己弃牌：这时才允许同时选中多张；放入墓地则是点一张直接发
+    // 效果让玩家自己弃牌 / 手选任意张入墓：这时才允许同时选中多张；单张放入墓地则是点一张直接发
     const pend = pendingList()[0];
     if (pend) {
-      if (pend.kind === 'discard') { togglePickCard(i, pend); return; }
+      if (pend.kind === 'discard' || (pend.kind === 'handToGravePick' && pend.any)) { togglePickCard(i, pend); return; }
       if (pend.kind === 'handToGravePick') {
         S.detailOff = false;
         send({ t: 'action', action: { type: 'handToGravePick', hand: i } });
@@ -362,7 +365,8 @@
     else if (item.kind === 'suppress') action = { type: 'suppressPick', uid };
     else if (item.kind === 'immediateAttackPick') action = { type: 'immediateAttackPick', target: { kind: 'unit', uid } };
     else if (item.kind === 'repairPick' || item.kind === 'exilePick' || item.kind === 'destroyLowPick' ||
-             item.kind === 'ritualAllyPick' || item.kind === 'feastPick' || item.kind === 'harmOrLifePick') {
+             item.kind === 'ritualAllyPick' || item.kind === 'feastPick' || item.kind === 'harmOrLifePick' ||
+             item.kind === 'fieldPick') {
       action = { type: item.kind, uid };
     }
     if (!action) return;

@@ -19,6 +19,7 @@
  *    game/status.js    压制/遏制/眩晕的持续时间
  *    game/effects.js   触发与 op 派发（具体 op 在 engine/ops/*）
  *    game/commands.js  客户端动作入口
+ *    game/noesis.js    共享待选：手选任意张手牌入墓 / 场上目标手选
  *    game/state.js     快照回滚
  *    game/view.js      视图过滤
  * ============================================================
@@ -78,6 +79,7 @@ Object.assign(
   require('./game/effects'),
   require('./game/commands'),
   require('./game/picks'),
+  require('./game/noesis'),
   require('./game/view'),
   require('./game/record')
 );

@@ -125,38 +125,7 @@ module.exports = {
   },
 
 
-  /* 奇迹与魔法第 1 步：选 1 张手牌放入墓地；mode=anotherGrave（樱木/赤泽）只入墓地并按需补抽 */
-  doHandToGravePick(pid, a) {
-    const p = this.me(pid);
-    const item = (p.pending || []).find((x) => x.kind === 'handToGravePick');
-    if (!item) fail('现在没有要放进墓地的手牌');
-    const i = Number(a.hand);
-    if (!(i >= 0 && i < p.hand.length)) fail('选择不合法');
-    p.pending = p.pending.filter((x) => x !== item);
-    if (item.mode === 'anotherGrave') return anotherOps.gravePick(this, pid, item, i);
-    if (item.mode === 'anotherGraveBottom') return anotherOps.graveBottomPick(this, pid, item, i); // 见崎鸣：墓地底
-    const card = p.hand.splice(i, 1)[0];
-    this.toGrave(pid, card);
-    this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
-    // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象
-    const hasUnit = p.grave.some((raw) => {
-      const cid = cidOf(raw);
-      return CARDS[cid] && CARDS[cid].type === 'unit';
-    });
-    if (!hasUnit) {
-      this.log('己方墓地没有单位牌，奇迹与魔法后半跳过。');
-      return this.finishCommandCard(pid, item.cmd);
-    }
-    this.pushPending(pid, {
-      kind: 'graveUnitPick',
-      reason: '奇迹与魔法：从己方阵亡区选择 1 张单位加入手牌',
-      cmd: item.cmd
-    });
-    return { ok: true };
-  },
-
-
-  /* 奇迹与魔法第 2 步：从己方阵亡区选 1 张单位牌加入手牌 */
+  /* 奇迹与魔法第 2 步：从己方阵亡区选 1 张单位牌加入手牌（第 1 步手选入墓在 game/noesis.js） */
   doGraveUnitPick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'graveUnitPick');
@@ -330,14 +299,16 @@ module.exports = {
   },
 
 
-  /* 指令收尾：按施放者累计使用次数、进弃牌区或第 3 次除外，并按需结束回合 */
+  /* 指令收尾：按施放者累计使用次数、进弃牌区或到上限后除外，并按需结束回合 */
   finishCommandCard(pid, cmd) {
     if (!cmd) return { ok: true };
     const cmdPid = cmd.pid || pid;
     const p = this.me(cmdPid);
     const def = CARDS[cmd.cid];
     const used = (p.commandUses[cmd.cid] = (p.commandUses[cmd.cid] || 0) + 1);
-    if (used >= this.cfg.commandUsesBeforeExile || (def && def.once)) {
+    // 上限：卡面写 usesBeforeExile（耐久 N）时用它，一次性指令固定 1，其余用配置的默认次数
+    const limit = (def && def.usesBeforeExile) || (def && def.once ? 1 : this.cfg.commandUsesBeforeExile);
+    if (used >= limit) {
       p.exile.push(zoneEntry(cmd.cid, cmd.block));
       this.fireCard(cmdPid, cmd.cid, 'onExile');
       this.log(`${def.name} ${def.once ? '一次性，使用后除外' : '第 ' + used + ' 次使用，除外'}。`);

@@ -155,7 +155,9 @@
             : pend.kind === 'immediateAttackPick'
               ? ('选择立即攻击目标（' + (pend.reason || '效果') + '）：必须完成这次攻击后才能进行其它操作。')
               : pend.kind === 'handToGravePick'
-                ? ('选择 1 张手牌放入墓地（' + (pend.reason || '效果') + '）：这一步不能取消。')
+                ? (pend.any
+                  ? ('选择任意张手牌放入墓地（' + (pend.reason || '效果') + '）：直接点手牌多选（最多 ' + pend.max + ' 张，也可以一张都不选），再点确认。')
+                  : ('选择 1 张手牌放入墓地（' + (pend.reason || '效果') + '）：这一步不能取消。'))
                 : pend.kind === 'graveUnitPick'
                   ? ('从己方阵亡区选择 1 张单位加入手牌（' + (pend.reason || '效果') + '）：这一步不能取消。')
                   : pend.kind === 'viewHandBottomPick'
@@ -166,7 +168,9 @@
                         ? ('选择要消灭的场上单位（' + (pend.reason || '效果') + '）：点下方按钮选择双方场上等级不大于Ⅱ的单位或装置，不能跳过。')
                         : pend.kind === 'ritualAllyPick'
                           ? ('选择 1 张己方场上单位立即攻击（' + (pend.reason || '勇者部') + '）：点下方按钮选择，不能跳过。')
-                          : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
+                          : pend.kind === 'fieldPick'
+                            ? ('选择场上的目标（' + (pend.reason || '效果') + '）：点高亮的单位或装置' + (pend.skip ? '，也可以点“跳过效果”不选。' : '，不能跳过。'))
+                            : ('选择一个己方单位承受 ' + pend.value + ' 伤害（' + (pend.reason || '效果') + '）。');
       $('hintBar').textContent = hint;
       return;
     }

@@ -447,7 +447,7 @@
     if (!v.me.hand) return;
 
     const pend = pendingList()[0];
-    // 手牌直选：弃牌（可多选）与放入墓地（点一张直接发）时都临时平铺
+    // 手牌直选：弃牌与放入墓地（单张点一张直接发、任意张多选后确认）时都临时平铺
     const handPick = !!(pend && (pend.kind === 'discard' || pend.kind === 'handToGravePick'));
     // 对局中堆叠；换牌 / 手牌直选时临时平铺
     const flat = v.phase === 'mulligan' || handPick;
@@ -462,7 +462,7 @@
     rows.forEach(({ hc, i, cd }) => {
       const extra = {};
       if (S.view.phase === 'mulligan' && S.mulliganSel.has(i)) { extra.mull = true; extra.dim = true; }
-      else if (pend && pend.kind === 'discard' && S.pickSel.has(i)) {
+      else if (pend && (pend.kind === 'discard' || (pend.kind === 'handToGravePick' && pend.any)) && S.pickSel.has(i)) {
         extra.selected = true;
       } else if (S.sel && (S.sel.type === 'hand' || S.sel.type === 'cmd') && S.sel.i === i) {
         extra.selected = true;
