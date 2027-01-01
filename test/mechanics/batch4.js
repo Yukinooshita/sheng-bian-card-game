@@ -207,21 +207,6 @@ module.exports = function run(t) {
     g2.fire(sp, 'onGrave', {});
     ok(g2.me('P1').field.filter(Boolean).length === 1, '阵亡触发不应直接移除自己');
   }
-  console.log('— NOeSIS：人偶装置、弃手牌加伤 —');
-  {
-    const g = fresh();
-    const doll = put(g, 'P1', 'x_noesis_6', 0);
-    ok(doll.maxAttacks === 0, '人偶是装置，不能攻击');
-    const handBefore = g.me('P1').hand.length;
-    g.fireCard('P1', 'x_noesis_1', 'onGrave');
-    ok(g.me('P1').hand.length === handBefore + 1, '遥进墓地应拿 1 张人偶');
-    const g2 = fresh();
-    const yoru = put(g2, 'P1', 'x_noesis_4', 0);
-    const hb = g2.me('P1').hand.length;
-    g2.fire(yoru, 'onDeploy', {});
-    g2.fire(yoru, 'onAttack', { attackIndex: 1, attackTarget: put(g2, 'P2', 'u_yan_1', 0, 200) });
-    ok(g2.me('P1').hand.length <= hb, '攻击前应弃手牌换伤害');
-  }
   console.log('— 少女终末旅行：行动点压制、亡计 —');
   {
     const g = fresh();

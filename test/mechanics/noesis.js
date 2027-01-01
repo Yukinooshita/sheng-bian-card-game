@@ -4,6 +4,7 @@
  *   1. noesis-01 手选任意张手牌加入墓地（handToGravePick 的 any 模式）
  *   2. noesis-02 场上目标手选待选（fieldPick）
  *   3. noesis-03 指令耐久上限（usesBeforeExile）
+ *   4. noesis-05 迁移自 batch4 的 NOeSIS 旧断言（人偶装置、遥进墓地、小夜美弃手牌加伤）
  */
 const { Game, replay } = require('../../engine/engine');
 
@@ -308,5 +309,35 @@ module.exports = function run(t) {
     g.finishCommandCard('P1', Object.assign({}, dur1));
     ok(g.me('P1').commandUses.t_noesis_dur1 === 1 && countIn(g.me('P1').exile, 't_noesis_dur1') === 1 && countIn(g.me('P1').discard, 't_noesis_dur1') === 0,
       'usesBeforeExile: 1 的指令第 1 次使用就进除外区');
+  }
+
+  console.log('— noesis-05：NOeSIS 旧断言（自 batch4 迁入：人偶装置、遥进墓地、小夜美弃手牌加伤）—');
+  {
+    const g = fresh();
+    const doll = put(g, 'P1', 'x_noesis_6', 0);
+    ok(doll.maxAttacks === 0, '人偶是装置，不能攻击');
+    const handBefore = g.me('P1').hand.length;
+    g.fireCard('P1', 'x_noesis_1', 'onGrave');
+    ok(g.me('P1').hand.length === handBefore + 1, '遥进墓地应拿 1 张人偶');
+
+    // 小夜美（kw.handFuel）：攻击前自动弃最多 2 张手牌，每弃 1 张 +30 伤害
+    const g2 = fresh();
+    const yoru = put(g2, 'P1', 'x_noesis_4', 0);
+    const hb = g2.me('P1').hand.length;
+    g2.fire(yoru, 'onDeploy', {});
+    g2.fire(yoru, 'onAttack', { attackIndex: 1, attackTarget: put(g2, 'P2', 'u_yan_1', 0, 200) });
+    ok(g2.me('P1').hand.length <= hb, '攻击前应弃手牌换伤害');
+    // 真打一次：手牌 3 张应弃 2 张、攻击 0 + 30×2 = 60 伤害（覆盖 combat.js 的 handFuel 分支）
+    const g3 = fresh();
+    g3.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
+    const yoru3 = put(g3, 'P1', 'x_noesis_4', 0);
+    const def3 = put(g3, 'P2', 'u_yan_1', 0, 200);
+    g3.me('P1').ap = 9;
+    g3.recalcAll();
+    const dmg0 = def3.dmg;
+    const ra = g3.action('P1', { type: 'attack', uid: yoru3.uid, target: { kind: 'unit', uid: def3.uid } });
+    ok(ra.ok, '小夜美应能攻击：' + (ra.error || ''));
+    ok(g3.me('P1').hand.length === 1, 'handFuel 自动弃上限内 2 张手牌（3 张剩 1 张），实际剩 ' + g3.me('P1').hand.length);
+    ok(def3.dmg - dmg0 === 60, '每弃 1 张 +30 伤害（弃 2 张共 60），实际 +' + (def3.dmg - dmg0));
   }
 };
