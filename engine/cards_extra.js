@@ -247,7 +247,7 @@ const decks = [
   },
   {
     id: "another", name: "Another", faction: "A",
-    desc: "【实验】墓地当资源用，隐匿与召回反复进出。", wip: true,
+    desc: "墓地当资源用，隐匿与召回反复进出。",
     units: [["x_another_1",8],["x_another_2",6],["x_another_3",3],["x_another_4",3],["x_another_5",1],["x_another_6",1],["x_another_7",1]],
     commands: ["x_another_c1","x_another_c2","x_another_c3"]
   },

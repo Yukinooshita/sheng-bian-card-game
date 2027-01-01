@@ -3,7 +3,7 @@
 > 定位：BRT 的基础概念、游戏规则、术语与通用细则的唯一来源；不记录具体卡牌的效果断言。
 > 同级文档：[BRT效果描述语法.md](BRT效果描述语法.md)（通用措辞解读）· [BRT卡牌效果特判.md](BRT卡牌效果特判.md)（单卡 / 场景特判）。
 > 解读优先级：特判 > 语法 > 本文件。
-> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿、2026-12-19 孤独摇滚确认稿、2026-12-19 黑岩射手确认稿、2026-12-25 结城友奈确认稿、2026-12-26 学院孤岛确认稿、2026-12-26 寒蝉鸣泣之时确认稿、2026-12-27 少女乐队的呐喊确认稿、2026-12-27 轻音少女 卡组逐条确认与通用裁定；已对照现行规则与引擎校正。
+> 来源：手写笔记 5 页（`IMG_20261004_095151` ~ `095211`）、2026-12-18 确认稿、2026-12-19 海贼王确认稿、2026-12-19 孤独摇滚确认稿、2026-12-19 黑岩射手确认稿、2026-12-25 结城友奈确认稿、2026-12-26 学院孤岛确认稿、2026-12-26 寒蝉鸣泣之时确认稿、2026-12-27 少女乐队的呐喊确认稿、2026-12-27 轻音少女 卡组逐条确认与通用裁定、2026-12-31 Another 卡组逐条确认与通用裁定；已对照现行规则与引擎校正。
 > 说明：文末附录是原型实现说明（非规则），改代码时参考。
 
 ---
@@ -65,10 +65,10 @@
 ## 三、术语与关键词
 
 1. **修复**：使 1 个单位的血量增加至其最大血量（不改变最大血量）。
-2. **+a+b+X**：使 1 个单位攻击增加 a，血量增加 b，等级变为 X。
+2. **+a+b+X**：使 1 个单位攻击增加 a，血量增加 b，**当前等级增加 X**（`+Ⅲ` 即等级 +3，不是设为 Ⅲ 级；设等级须另写「等级变为 X」）。
 3. **装备**：将己方场上 1 个具有装备能力的单位置于另一个符合条件的场上单位下方（目标范围按卡面文字：写明「己方」的只能装备给己方；未限定的可装备给任意场上单位，含敌方与装置；装备来源与宿主都必须在场），使其获得相应的攻击、血量、等级与效果（按卡面写明的项逐项累加，未写明的不提供；装备提供的等级计入宿主的当前等级）；不占用部署槽，不消耗行动点；装备不视为在场，也不能再作为装备来源；被装备单位离场时，装备进入其主人的弃牌区。仅卡面写明「升变时，继承装备」的单位作为升变材料时，其装备由新单位继承，否则随材料进入弃牌区。
 4. **眩晕**：无法攻击，无法升变，无法发动固有，回合开始时不能失去耐久；装置被眩晕时同样在回合开始时不能失去耐久。
-5. **立即**：两层含义：一是无条件，无视限制（不消耗行动点、不消耗攻击次数等）；二是玩家必须执行完它之后才能进行其它操作（不能跳过或插入别的行动）。
+5. **立即**：两层含义：一是无条件，无视限制（不消耗行动点、不消耗攻击次数，可使「无法攻击」的单位攻击，含装置、眩晕与攻击次数耗尽等；「立即攻击」不因此解除眩晕）；二是玩家必须执行完它之后才能进行其它操作（不能跳过或插入别的行动）。
 6. **压制**：每有 1 层压制，攻击额外消耗 1 点行动点；拥有 2 层压制，无法攻击。
 7. **遏制**：每有 1 层遏制，升变额外消耗 1 点行动点；拥有 2 层遏制，无法升变。只有「遏制」，没有「逼制」。「完全遏制」指施加 2 层遏制。「不可压制」只免疫压制，不免疫遏制。
 8. **弃牌**：选 1 张手牌加入弃牌区。只能从手牌弃；默认由手牌所有者自己选择（不随机）；合法手牌只有 1 张时自动弃掉；弃掉的牌进入弃牌区会触发其「进入弃牌区时」效果；没有合法手牌或无法选择时，跳过这段效果。
@@ -81,10 +81,10 @@
 15. **隐匿**：用于单位，若己方场上存在非隐匿单位，无法被攻击。
 16. **凋亡**：用于单位，无法升变，耐久耗尽即阵亡。
 17. **召回**：加入手牌，如果可能，将其部署。
-18. **返回**：若是场上单位，加入手牌；若是手牌，加入卡组底。
+18. **返回**：若是场上单位，加入手牌；若是手牌，加入**卡组顶**。
 19. **迅速**：可在部署同回合攻击敌方单位（不能攻击玩家）。
 20. **闪击**：可在部署同回合攻击敌方单位与玩家（与迅速的唯一区别是能攻击玩家）。
-21. **装置**：带有「装置」关键词的单位。装置区是场上用于放置不占用部署槽的单位的区域；装置在场上，算场上单位。装置无法升变，不占用部署槽，无法攻击，不替代玩家承受攻击，耐久耗尽阵亡。卡面未特别限定的「单位」「场上单位」「己方场上单位」等范围、条件、计数与目标判定均包括装置。
+21. **装置**：带有「装置」关键词的单位。装置区是场上用于放置不占用部署槽的单位的区域；装置在场上，算场上单位。装置无法升变，不占用部署槽，无法攻击（「立即攻击」等写明无条件 / 无视限制的效果除外），不替代玩家承受攻击，耐久耗尽阵亡。**任意在手的装置均可直接从手牌部署进装置区（消耗 1 行动点、不看等级与升变配方，不限于被返回手牌后的装置）**。卡面未特别限定的「单位」「场上单位」「己方场上单位」等范围、条件、计数与目标判定均包括装置。装置返回手牌后仍保留装置及「迅速」「耐久2」等固有关键词，从手牌部署时按卡面关键词回到装置区。
 22. **群攻**：对敌方每个单位造成等于本单位攻击力的伤害。
 23. **战吼**：部署及回合开始后。
 24. **放逐**：将双方场上 1 张单位或装置移出场上、置入其所有者除外区（即除外），并触发其「除外时」效果；到「当前回合号 + 1」的回合开始阶段召回并部署：先回到所有者手牌，再按通用选位由所有者选空槽部署（装置直接回装置区；无空槽时留在手牌），不消耗行动点、不看等级配方，保留放逐前的当前等级与格挡，走完整部署流程（「部署时」「部署后」照常触发）。
@@ -132,7 +132,7 @@
 | 关键词 / 规则 | 现状 | 位置 / 备注 |
 | --- | --- | --- |
 | 装备（第 3 条） | 已实现：带 `kw.equip` 的单位可装备到符合条件的宿主（默认己方场上单位；`equipAnySide` 可含敌方与装置，排除自己；被眩晕时不可装备），不消耗行动点；装备条目记录主人 `owner` 与格挡标记 `block`，离场按主人进弃牌区；仅带 `inheritEquipOnUpgrade` 的材料升变时装备由新单位继承 | `engine/game/deploy.js` 的 `doEquip` / `doUpgrade`；`engine/game/recalc.js` |
-| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击、不替代玩家承受攻击；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久。装置区在场：`fieldUnits()`（部署槽 + 装置）驱动 `cond` 条件、光环重算、唯一判定、`suppressChosen` / `suppressAllHighest`、`directDeployIfSole` 与隐匿 `targetable`；但 `resolveTargets` 的 `allEnemyUnits` / `allAllies` / `allUnits` 仍只取部署槽（全场合集用 `allAlliesWithDevices` / `allEnemyUnitsWithDevices`），指令要选装置需卡面 `deviceTargets: true`（武装色、阴暗地爬行、满开、毁坏、学院生活部、紧急状况应对手册、佐仓慈伤害型 / 增益型、忘却、小小鸟、惩罚、不登校、滑滑蛋；见闻色选己方装置），其余 `target:'unit'` 的 5 张指令（回家！/ 肘击！/ 腐蚀 / 夺取 / 东京塔）不能选装置 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost`；`engine/game/core.js` 的 `fieldUnits`；`engine/game/effects.js` 的 `resolveTargets`；`engine/game/commands.js` 的 `resolveCommandTarget` |
+| 装置（第 21 条） | 已实现：`kw.device`；不占部署槽、不能攻击（「立即攻击」等写明无视限制的效果除外，如「意外」可让装置立即攻击）、不替代玩家承受攻击；任意在手的装置均可直接部署（`engine/game/deploy.js` 对 `kw.device` 跳过等级校验，消耗 1 行动点进装置区，不限于被返回的装置）；返回手牌时由 `handEntry` 携带装置与固有关键词、从手牌再次部署进装置区（`placeUnit` 继承手牌条目 `kw`）；已有 GQuX、BLACK SOULS 2、Anohana、Noesis 等卡组使用；装置装备到己方单位消耗 1 点行动点；装置可被 `equipAnySide` 单位装备，眩晕装置回合开始不掉耐久。装置区在场：`fieldUnits()`（部署槽 + 装置）驱动 `cond` 条件、光环重算、唯一判定、`suppressChosen` / `suppressAllHighest`、`directDeployIfSole` 与隐匿 `targetable`；但 `resolveTargets` 的 `allEnemyUnits` / `allAllies` / `allUnits` 仍只取部署槽（全场合集用 `allAlliesWithDevices` / `allEnemyUnitsWithDevices`），指令要选装置需卡面 `deviceTargets: true`（武装色、阴暗地爬行、满开、毁坏、学院生活部、紧急状况应对手册、佐仓慈伤害型 / 增益型、忘却、小小鸟、惩罚、不登校、滑滑蛋、意外；见闻色选己方装置），其余 `target:'unit'` 的 5 张指令（回家！/ 肘击！/ 腐蚀 / 夺取 / 东京塔）不能选装置 | `engine/game/device.js`；`engine/game/deploy.js` 的 `doAttach`；`engine/game/turn.js`；`engine/config.js` 的 `equipCost`；`engine/game/core.js` 的 `fieldUnits`；`engine/game/effects.js` 的 `resolveTargets`；`engine/game/commands.js` 的 `resolveCommandTarget` |
 | 压制 / 遏制 | 状态层均已实现（2 层封顶、每层单独计时）；「完全压制」= 施加 2 层压制，「完全遏制」= 施加 2 层遏制；黑岩射手的黑金锯手 / 忘却 / 暴走已按确认稿施加遏制（`addPressure`），迷途之子、中二病等其它卡组目前仍把遏制近似接成压制（既有差距，另开任务） | `engine/game/status.js` 的 `addSuppress` / `addPressure` |
 | 抽牌封锁（力量 / 由宇） | 已实现：由宇在场时封锁双方回合开始阶段的所有抽牌（规则抽牌 + 该阶段卡牌效果抽牌）；力量在场时封锁敌方回合结束后抽牌（未使用行动点抽牌 + 卡面明确写「回合结束后」的抽牌，「回合结束时」触发的抽牌不封锁） | `engine/game/cards.js` 的 `drawBlocked`；`engine/game/turn.js` 的 `beginTurn` / `endTurn` |
 | 放逐（第 24 条） | 已实现为「除外 + 下回合开始召回并部署」：从双方场上单位与装置里选 1 张（不含来源自身、敌方按隐匿、排除 `noExile`），立即移出场上进入所有者除外区并触发 `onExile`，记下放逐前当前等级与格挡；在「当前回合号 + 1」的回合开始阶段召回（早于除外返回、抽牌与耐久衰减），先回手牌再按通用选位部署（装置直接回装置区，无空槽留手牌），不耗行动点、不看等级配方、走完整入场事务、不再眩晕；指令放逐可选中四皇但跳过放逐 | `engine/game/units.js` 的 `banishTargets` / `banishUnit`；`engine/game/banish.js` 的 `banishByCommand`；`engine/game/turn.js` 的 `_advanceRecalls`；`engine/game/picks.js` 的 `doExilePick`；`engine/ops/exile.js` 的 `exileRecall` / `banishThenAttack` / `banishPickCommand` |
@@ -225,5 +225,6 @@
 | 寒蝉专用 op 与机制 | `damageAndSuppressAdjacent`（惩罚：目标双方场上单位与装置、装置无相邻、相邻压制跳过不可压制 / 不受敌方指令影响、不跳过隐匿）；`damageOrLoseLife`（御灶神二选一 + 己方场上单位与装置目标、1 个候选自动）；`feast`（雏见泽：施放者先 → 对方、逐张由被弃御灶神主人手动选己方单位与装置、无单位失 1 命、跨玩家待选后正常 `endTurn`）；`needAllyDamage`（候选含己方装置、1 个候选自动、来源透传）；`selfDamage` 条件（按 `damageUnit` 的 `opts.source.owner` 判己方伤害）；永久加成随牌实体跨区域（`permAtk` / `permHp` 与区域条目携带） | `engine/ops/misc.js`、`engine/ops/basic.js`、`engine/game/cards.js`、`engine/game/combat.js`、`engine/game/effects.js`、`engine/game/commands.js`、`engine/game/picks.js`、`engine/game/recalc.js`、`engine/wiring/higurashi.js`、`public/js/panels.js`、`public/js/mid.js` |
 | 少女乐队专用 op 与机制 | 目标 `allEnemyUnitsWithDevices`（敌方部署槽全部单位 + 敌方装置，与 `allAlliesWithDevices` 对称）；`atkFromCounterDefense`（按当前面板反击 + 当前防御加到攻击，含装备与光环，持续到离场）、`resetImpact`（重置 `impactUsed` / `attacksLeft`，不授予冲击、默认不清 `tapped`）；冲击伤害上下文 `impactCommand` / `ctx.impact` / `ctx.impactBonus` / `ctx.impactMult`（逐目标 `(基础 + 加成) × 2`，指令「也算作冲击」不触发 `onAttack`、不写 `impactUsed`）；`damage` 的 `target:'attackTarget'` 与条件 `hasAttackTarget`（攻击玩家不触发）；光环项 `impactBonus` / `impactDraw`（海老冢智：己方冲击伤害 +N，每次冲击事件按在场光环各抽 1 张，部署时不抽）、`impactVsSuppressed`（河原木桃香：受击单位有压制层时冲击伤害 ×2，逐目标）、`counterDraw`（河原木桃香：己方实际反击造成伤害后按在场光环各抽 1 张）；安和昴手选压制走 `resolveSuppressPick` / `doSuppressPick`（双方单位与装置、排除不可压制与隐匿、不可跳过）；`deviceTargets` 指令（不登校）可选双方场上单位与装置 | `engine/ops/basic.js`、`engine/ops/zones.js`、`engine/ops/misc.js`、`engine/game/combat.js`、`engine/game/effects.js`、`engine/game/recalc.js`、`engine/game/commands.js`、`engine/game/picks.js`、`engine/wiring/kessoku.js`、`engine/cards_extra.js` |
 | 轻音少女专用 op 与机制 | 条件 / 光环 `soleHighest` / `notSoleHighest` / `selfIfSoleHighest`（含装置、按当前等级）；`directDeployIfNotSoleHighest`（真锅和直出）与 `onDirectDeploy`（仅手牌直出入场抽牌）；`swiftIfTop`（中野梓部署时点条件迅速）；`suppressLowerAtk`（秋山澪自动压制敌方攻击更低者）、`suppress` 带 `lowerAtk` 走 `resolveSuppressPick`（中野梓强制结束手选双方单位与装置、可跳过）；`scaledBuff` / `scaledDraw`（按己方场上当前等级 ≥N 单位与装置数乘算，含装置）；`onTurnForcedEnd` + `forcedEndTurn`（仅强制结束时按己方场上顺序结算，支持待选挂起续跑）；`deployBuff`（滑滑蛋临时部署加成含装置，到施放者下个己方回合结束撤销）；`recallDeploy`（滑滑蛋召回平泽忧并立即入场，不耗行动点、不看配方、不占槽）；`freeSlot`（平泽忧不占部署槽、不能手牌直出）；`deviceTargets`（滑滑蛋可选装置） | `engine/wiring/keion.js`、`engine/ops/misc.js`、`engine/ops/summon.js`、`engine/ops/board.js`、`engine/game/effects.js`、`engine/game/deploy.js`、`engine/game/units.js`、`engine/game/recalc.js`、`engine/game/turn.js`、`engine/game/status.js`、`engine/cards_extra.js` |
+| Another 专用 op 与机制 | 顺序抽取 / 洗牌后顺序取（`draw`、`discardRandom`、`discardToGrave`、`discardToGraveFoe`、`recall`、`drawBoth`）；抽牌事件钩子 `onExtraDraw` 与回合开始自动抽牌 / 额外抽牌拆分（`engine/game/cards.js` 的 `draw` 按 `extra` / 来源区分，`fireDrawEvents` 触发）；返回进卡组顶（`returnHandToDeckTop`）、装置返回保留固有关键词（`handEntry` / `zoneEntryWithKw`、`placeUnit` 继承手牌条目 `kw`）；立即攻击无视无法攻击（含装置）；`drawThenReturnRest`（樱木由加利：抽 3 手选 1 张进卡组顶、其余「弃掉其余」）、`foeGraveDiscardDraw`（樱木由加利进墓地：敌方手选 1 张入墓地并抽 1）、`discardChosenToGrave`（赤泽泉美 / 意外：手选 N 张手牌加入墓地）、`deployAttackMark`（赤泽泉美入场并重算后立即攻击 1 次）、`drawThenRecallRest`（风见智彦：抽 3 手选 1 张召回、其余「弃掉其余」）、`bounceAnyDraw`（榊原恒一：双方任意单位 / 装置手选返回并令所有者抽牌）、`graveTopRecallDiscard`（见崎鸣：墓地顶 3 张加入手牌、手选 1 张召回、手选 3 张手牌加入墓地底）、`extraDrawDiscard`（三神怜子：额外抽牌时由实际抽牌方弃 1 张入墓地）、`immediateAttackChosen`（意外：+40/+30 且当前等级 +3 后立即攻击 1 次）、`repeatWithStealthSnapshot`（不存在的人：按隐匿单位与装置数快照重复 1+N 轮并比较本轮入墓地牌等级）、`witherAllWithDevices`（合宿：双方场上单位与装置永久凋亡）、`millEqualDrawEqual`（合宿：双方各手选等量入墓地再按实弃数各抽一次）；`discardRestToDiscard`（「弃掉其余」进弃牌区且不计弃掉时）；三神怜子动态隐匿由 `stealthIfNoOtherStealth` 计算；待选解析 `returnRest` / `recallRest` / `gravePick` / `bouncePick` / `recallGraveTop` / `graveBottomPick` | `engine/wiring/another.js`、`engine/ops/another.js`、`engine/cards.js`（`readyDecks` 去 wip）、`engine/game/cards.js`、`engine/game/turn.js`、`engine/game/combat.js`、`engine/game/effects.js`、`engine/game/units.js`、`engine/game/picks.js`、`engine/game/recalc.js`、`engine/shared.js`、`engine/ops/zones.js`、`engine/ops/basic.js` |
 
 > 这些不是「漏做」，是原型刻意留白；补哪一项按需接线即可。
