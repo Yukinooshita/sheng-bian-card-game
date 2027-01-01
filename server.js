@@ -19,11 +19,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+const { spawn } = require('child_process');
 const { Game, DECKS } = require('./engine/engine');
 const CARD_DATA = require('./engine/cards');
 const CONFIG = require('./engine/config');
 
-const PORT = Number(process.env.PORT || process.argv[2] || 8080);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -521,20 +521,37 @@ function lanAddresses() {
   return out;
 }
 
-server.listen(PORT, '0.0.0.0', () => {
+function portCandidates() {
+  const requested = process.env.PORT || process.argv[2];
+  if (requested) return [Number(requested)];
+  // 默认端口被占用或被系统保留（如 Windows 的排除端口段）时依次尝试
+  return [8080, 18080, 28080, 9080];
+}
+
+function openBrowser(port) {
+  if (process.env.OPEN_BROWSER !== '1') return;
+  const url = `http://127.0.0.1:${port}`;
+  const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  try {
+    spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref();
+  } catch (e) { /* 打不开浏览器不影响服务器 */ }
+}
+
+function onListening(port) {
   const lines = [];
   lines.push('');
   lines.push('  ╔═══════════════════════════════════════════╗');
   lines.push('  ║            升变卡牌 · 联机服务器            ║');
   lines.push('  ╚═══════════════════════════════════════════╝');
   lines.push('');
-  lines.push(`  本机打开：   http://localhost:${PORT}`);
+  lines.push(`  本机打开：   http://localhost:${port}`);
   const ips = lanAddresses();
   if (ips.length === 0) {
     lines.push('  同一WiFi：   没检测到局域网地址（可能没连网络）');
   } else {
     ips.forEach((ip, i) => {
-      lines.push(`  ${i === 0 ? '同一WiFi：  ' : '             '} http://${ip}:${PORT}`);
+      lines.push(`  ${i === 0 ? '同一WiFi：  ' : '             '} http://${ip}:${port}`);
     });
     if (ips.length > 1) {
       lines.push('  （有多张网卡时，选你连 WiFi / 插网线的那张，一般是 192.168 开头）');
@@ -547,4 +564,41 @@ server.listen(PORT, '0.0.0.0', () => {
   lines.push('  关闭这个窗口 = 关闭服务器。');
   lines.push('');
   console.log(lines.join('\n'));
-});
+  openBrowser(port);
+}
+
+function startListening() {
+  const candidates = portCandidates();
+  let i = 0;
+  const attempt = () => {
+    const port = candidates[i];
+    const onListeningOnce = () => {
+      server.removeListener('error', onError);
+      onListening(port);
+    };
+    const onError = (err) => {
+      server.removeListener('listening', onListeningOnce);
+      server.removeListener('error', onError);
+      const blocked = err.code === 'EACCES' || err.code === 'EADDRINUSE';
+      if (blocked && i + 1 < candidates.length) {
+        i += 1;
+        console.log(`  端口 ${port} 不可用（${err.code === 'EACCES' ? '被系统禁止' : '被占用'}），自动改用 ${candidates[i]} ...`);
+        attempt();
+        return;
+      }
+      if (blocked) {
+        console.error(`  无法启动：端口 ${port} ${err.code === 'EACCES' ? '被系统禁止使用（如 Windows 保留端口段或防火墙拦截）' : '已被其他程序占用'}。`);
+        console.error('  请换一个端口再试，例如：node server.js 18080');
+      } else {
+        console.error('  服务器启动失败：' + err.message);
+      }
+      process.exit(1);
+    };
+    server.once('listening', onListeningOnce);
+    server.once('error', onError);
+    server.listen(port, '0.0.0.0');
+  };
+  attempt();
+}
+
+startListening();

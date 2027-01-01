@@ -5,7 +5,6 @@ title Upvard Card Game Server
 echo ============================================
 echo   Upvard Card Game  -  local server
 echo --------------------------------------------
-echo   Address : http://127.0.0.1:8080
 echo   Keep this window open while playing.
 echo   Close this window to stop the server.
 echo ============================================
@@ -34,7 +33,7 @@ if not exist "runtime\node.exe" (
 set "NODEEXE=runtime\node.exe"
 
 :run
-start "" /b cmd /c "timeout /t 2 >nul & start http://127.0.0.1:8080"
+set "OPEN_BROWSER=1"
 "%NODEEXE%" server.js
 echo.
 echo Server stopped.

@@ -9,8 +9,20 @@ const crypto = require('crypto');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const PORT = 8100;
+let PORT = 0;
 const ROOT = path.join(__dirname, '..');
+
+// 由系统分配空闲端口，避开本机可能被保留（如 Windows 排除端口段）的固定端口
+function pickPort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const p = probe.address().port;
+      probe.close(() => resolve(p));
+    });
+  });
+}
 
 class Client {
   constructor(tag) {
@@ -93,6 +105,7 @@ class Client {
 function assert(cond, msg) { if (!cond) throw new Error('断言失败：' + msg); }
 
 async function main() {
+  PORT = await pickPort();
   const server = spawn(process.execPath, ['server.js', String(PORT)], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stderr.on('data', (d) => console.error('SERVER ERR', d.toString()));
   await new Promise((r) => setTimeout(r, 900));
