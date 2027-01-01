@@ -23,6 +23,13 @@ module.exports = function run(t) {
     ok(u.atk === 75, '≥Ⅳ 单位应 +10，实际 ' + u.atk);
   }
 
+  const putDevice = (g, pid, cid) => {
+    const d = g.makeUnit(cid, pid);
+    d.sick = false; g.me(pid).devices.push(d);
+    g.recalcAll();
+    return d;
+  };
+
   console.log('— 未闻花名：修复、亡计、受伤加成 —');
   {
     const g = fresh();
@@ -34,16 +41,106 @@ module.exports = function run(t) {
 
     const foe = put(g, 'P2', 'u_yan_1', 0, 100);
     foe.dmg = 10;
-    put(g, 'P1', 'x_anohana_3', 2);
-    g.damageUnit(foe, 10, { source: g.me('P1').field[2] });
-    ok(foe.dmg >= 40, '受伤单位应多受 20，实际累计 ' + foe.dmg);
+    const anjo = put(g, 'P1', 'x_anohana_3', 2);
+    g.damageUnit(foe, 10, { source: anjo });
+    ok(foe.dmg === 40, '受伤单位应多受 20（10+20），实际累计 ' + foe.dmg);
 
-    const g2 = fresh();
-    const doll = put(g2, 'P2', 'u_yan_1', 0, 100);
-    const mei = put(g2, 'P1', 'x_anohana_7', 0);
-    ok(g2.me('P1').devices.length === 0, '本间芽衣应在装置区，不应占槽');
+    // 敌方已受伤单位被“敌方自己的效果”伤害，同样 +20（不再要求来源是安城一方）
+    const gEnemy = fresh(); put(gEnemy, 'P1', 'x_anohana_3', 0);
+    const foeSelf = put(gEnemy, 'P2', 'u_yan_1', 0, 100);
+    foeSelf.dmg = 10; gEnemy.recalcAll();
+    const dealtSelf = gEnemy.damageUnit(foeSelf, 10, { source: foeSelf });
+    ok(dealtSelf === 30 && foeSelf.dmg === 40, '敌方已受伤单位受敌方自身效果伤害也应 +20（10→30），实际 ' + dealtSelf);
+    // 满血首击不加；受伤后再加；回满又不再加
+    const gFull = fresh(); put(gFull, 'P1', 'x_anohana_3', 0);
+    const full = put(gFull, 'P2', 'u_yan_1', 0, 100);
+    ok(gFull.damageUnit(full, 10, { source: full }) === 10 && full.dmg === 10, '满血首击不加 +20');
+    ok(gFull.damageUnit(full, 10, { source: full }) === 30, '受伤后再受击应 +20（10→30）');
+    full.dmg = 0; gFull.recalcAll();
+    ok(gFull.damageUnit(full, 10, {}) === 10, '回满血后不再 +20');
+    // 多张安城叠加
+    const gTwo = fresh(); put(gTwo, 'P1', 'x_anohana_3', 0); put(gTwo, 'P1', 'x_anohana_3', 1);
+    const tw = put(gTwo, 'P2', 'u_yan_1', 0, 100);
+    tw.dmg = 10; gTwo.recalcAll();
+    const dealtTwo = gTwo.damageUnit(tw, 10, {});
+    ok(dealtTwo === 50, '双安城叠加拿 +40（10+40），实际 ' + dealtTwo);
+    // 目标为装置同样生效
+    const gDev = fresh(); put(gDev, 'P1', 'x_anohana_3', 0);
+    const pd = putDevice(gDev, 'P2', 'x_gqux_11');
+    pd.dmg = 5; gDev.recalcAll();
+    const dealtDev = gDev.damageUnit(pd, 10, {});
+    ok(dealtDev === 30, '已受伤的敌方装置同样吃 +20（10→30），实际 ' + dealtDev);
+
+    const g2 = fresh(); const doll = put(g2, 'P2', 'u_yan_1', 0, 100);
+    const mei = putDevice(g2, 'P1', 'x_anohana_7');
+    ok(g2.me('P1').devices.length === 1 && g2.me('P1').field.filter(Boolean).length === 0, '本间芽衣应在装置区，不应占槽');
     g2.fire(mei, 'onDeploy', {});
     ok(doll.dmg === 10, '装置部署应对其它单位造成 10');
+  }
+
+  console.log('— 未闻花名：冲突（双方部署槽与装置各 20 + 抽 1，来源为施放者）—');
+  {
+    // 基础：双方部署槽与装置各受 20，扣 1 费，抽 1 张
+    const g = fresh();
+    g.me('P1').ap = 9;
+    const own = put(g, 'P1', 'u_yan_1', 0, 100);
+    const ownDev = putDevice(g, 'P1', 'x_gqux_11');
+    const foeU = put(g, 'P2', 'u_yan_1', 0, 100);
+    const foeDev = putDevice(g, 'P2', 'x_gqux_11');
+    const hand0 = g.me('P1').hand.length;
+    const i = giveHand(g, 'P1', 'x_anohana_c1');
+    const r = g.action('P1', { type: 'command', hand: i });
+    ok(r.ok, '冲突应能打出：' + (r.error || ''));
+    ok(g.me('P1').ap === 8, '冲突消耗 1 点行动点，实际剩 ' + g.me('P1').ap);
+    ok(own.dmg === 20 && foeU.dmg === 20, '双方部署槽各受 20，实际 ' + own.dmg + '/' + foeU.dmg);
+    ok(ownDev.dmg === 20 && foeDev.dmg === 20, '双方装置各受 20，实际 ' + ownDev.dmg + '/' + foeDev.dmg);
+    ok(g.me('P1').hand.length === hand0 + 1, '结算后应抽 1 张牌，实际手牌 ' + g.me('P1').hand.length);
+
+    // 空场也能打出并抽 1 张
+    const gEmpty = fresh(); gEmpty.me('P1').ap = 9;
+    const hEmpty0 = gEmpty.me('P1').hand.length;
+    const rEmpty = gEmpty.action('P1', { type: 'command', hand: giveHand(gEmpty, 'P1', 'x_anohana_c1') });
+    ok(rEmpty.ok && gEmpty.me('P1').ap === 8, '空场也能打出冲突并扣 1 费：' + (rEmpty.error || ''));
+    ok(gEmpty.me('P1').hand.length === hEmpty0 + 1, '空场打出冲突也应抽 1 张牌');
+
+    // 安城（施放者方）对已受伤敌方单位生效；己方满血单位不受加成
+    const gAnjo = fresh(); gAnjo.me('P1').ap = 9;
+    put(gAnjo, 'P1', 'x_anohana_3', 1);
+    const wounded = put(gAnjo, 'P2', 'u_yan_1', 0, 100);
+    wounded.dmg = 10;
+    const ownFull = put(gAnjo, 'P1', 'u_yan_1', 0, 100);
+    gAnjo.recalcAll();
+    ok(gAnjo.action('P1', { type: 'command', hand: giveHand(gAnjo, 'P1', 'x_anohana_c1') }).ok, '有安城在场时冲突可打出');
+    ok(wounded.dmg === 50, '敌方已受伤单位吃 20+20=40（累计 50），实际 ' + wounded.dmg);
+    ok(ownFull.dmg === 20, '己方单位只吃 20（安城只加敌方），实际 ' + ownFull.dmg);
+
+    // 伤害来源是施放者：松雪集（己方伤害才恢复攻击次数）被己方冲突打中后恢复
+    const gMatsu = fresh(); gMatsu.me('P1').ap = 9;
+    const matsu = put(gMatsu, 'P1', 'x_anohana_5', 0, 100);
+    matsu.attacksLeft = 0; matsu.tapped = true; matsu.impactUsed = true;
+    put(gMatsu, 'P2', 'u_yan_1', 0, 100);
+    ok(gMatsu.action('P1', { type: 'command', hand: giveHand(gMatsu, 'P1', 'x_anohana_c1') }).ok, '有松雪集时冲突可打出');
+    ok(matsu.dmg === 20 && matsu.attacksLeft === 1 && !matsu.impactUsed,
+      '松雪集吃己方冲突应算己方伤害：恢复攻击次数与冲击（dmg ' + matsu.dmg + ' / 次数 ' + matsu.attacksLeft + '）');
+
+    // 本间芽衣免伤：本回合己方不再受到己方伤害 → 己方单位与装置吃 0，敌方照常吃 20
+    const gImmune = fresh(); gImmune.me('P1').ap = 9;
+    gImmune.me('P1').immuneOwnDamageTurn = gImmune.turn;
+    const own3 = put(gImmune, 'P1', 'u_yan_1', 0, 100);
+    const ownDev3 = putDevice(gImmune, 'P1', 'x_gqux_11');
+    const foe3 = put(gImmune, 'P2', 'u_yan_1', 0, 100);
+    ok(gImmune.action('P1', { type: 'command', hand: giveHand(gImmune, 'P1', 'x_anohana_c1') }).ok, '免伤回合冲突可打出');
+    ok(own3.dmg === 0 && ownDev3.dmg === 0, '免伤回合己方单位与装置不受己方冲突伤害，实际 ' + own3.dmg + '/' + ownDev3.dmg);
+    ok(foe3.dmg === 20, '敌方仍受 20，实际 ' + foe3.dmg);
+
+    // 敌方“不受指令影响”（四皇）跳过伤害
+    const gImm = fresh(); gImm.me('P1').ap = 9;
+    const own4 = put(gImm, 'P1', 'u_yan_1', 0, 100);
+    const foeImm = put(gImm, 'P2', 'u_op_5', 0); // 四皇：不受敌方指令影响
+    const foeDev4 = putDevice(gImm, 'P2', 'x_gqux_11');
+    ok(gImm.action('P1', { type: 'command', hand: giveHand(gImm, 'P1', 'x_anohana_c1') }).ok, '对面有四皇时冲突仍可打出');
+    ok(foeImm.dmg === 0, '不受敌方指令影响的四皇不应受伤，实际 ' + foeImm.dmg);
+    ok(own4.dmg === 20 && foeDev4.dmg === 20, '四皇之外的单位与装置照常各受 20，实际 ' + own4.dmg + '/' + foeDev4.dmg);
   }
 
   console.log('— 凉宫：亡计补行动点、相邻加成、立即触发部署 —');

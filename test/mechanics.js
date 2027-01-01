@@ -94,7 +94,7 @@ console.log('— Another 全局：立即攻击无视无法攻击（含装置） 
     const r = g.resolveImmediateAttack('P1', dev, { kind: 'unit', uid: def.uid });
     ok(r.ok && def.dmg === dev.baseAtk, '装置立即攻击应造成等于攻击的伤害，实际 ' + def.dmg);
     ok(dev.dead && g.me('P1').devices.length === 0, '装置遭致命反击应按装置规则离场');
-    ok(dies.length === 0, '装置离场不应触发阵亡时');
+    ok(dies.includes(dev.cardId), '装置离场应触发阵亡时');
   }
   {
     const g = fresh();

@@ -25,10 +25,11 @@ module.exports = {
     // 本间芽衣：本回合己方不再受到己方伤害
     if (opts.source && opts.source.owner === targetOwner && this.me(targetOwner).immuneOwnDamageTurn === this.turn) return 0;
     let dmg = this.r5(amount);
-    // 安城鸣子：己方光环让“敌方受伤单位”多受 20
     const srcPid = opts.source && opts.source.owner;
-    if (srcPid && srcPid !== targetOwner && unit.hp < unit.hpMax) {
-      const extra = this.me(srcPid).field.reduce((n, u) => n + (u && !u.dead && u.kw && u.kw.woundedBonus ? u.kw.woundedBonus : 0), 0);
+    // 安城鸣子：敌方已受伤单位（含装置）受到的任意来源伤害 +20，多张叠加
+    if (unit.hp < unit.hpMax) {
+      const extra = this.fieldUnits(otherOf(targetOwner))
+        .reduce((n, u) => n + (u && !u.dead && u.kw && u.kw.woundedBonus ? u.kw.woundedBonus : 0), 0);
       if (extra) dmg += extra;
     }
     // 库洛：己方指令伤害 +10
@@ -88,7 +89,7 @@ module.exports = {
     const p = this.me(unit.owner);
     const idx = p.field.findIndex((u) => u && u.uid === unit.uid);
     if (idx < 0) {
-      // 装置不在部署槽：受到致命伤害按装置规则离场（不触发阵亡时）
+      // 装置不在部署槽：受到致命伤害按装置规则离场（进阵亡区并触发阵亡时）
       if ((p.devices || []).some((d) => d === unit)) this.destroyDevice(unit);
       return;
     }
@@ -101,25 +102,18 @@ module.exports = {
     unit.equip = [];
     const redirect = die && unit.dieToDiscard;
     const goGrave = toGrave && !redirect;
-    const twice = this.ownHasKw(unit.owner, 'doubleDeathrattle');
+    // doubleDeathrattle 只双倍亡计（commands.js:doDeathrattle），不双倍阵亡时 / 进入阵亡区时
     if (goGrave) {
       // 阵亡进阵亡区：满开标记直接消除，不触发
       this.clearDiscardPenalty(unit);
       p.grave.push(zoneEntry(unit));
       this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡' : '进入阵亡区'}，进入阵亡区。`);
-      if (die) {
-        this.fireCard(unit.owner, unit.cardId, 'onDie');
-        if (twice) this.fireCard(unit.owner, unit.cardId, 'onDie');
-      }
+      if (die) this.fireCard(unit.owner, unit.cardId, 'onDie');
       this.fireCard(unit.owner, unit.cardId, 'onGrave');
-      if (twice) this.fireCard(unit.owner, unit.cardId, 'onGrave');
     } else {
       p.discard.push(zoneEntry(unit));
       this.log(`${p.name} 的 ${unit.name} ${die ? '阵亡，进入弃牌区' : '耐久耗尽，进入弃牌区'}。`);
-      if (die) {
-        this.fireCard(unit.owner, unit.cardId, 'onDie');
-        if (twice) this.fireCard(unit.owner, unit.cardId, 'onDie');
-      }
+      if (die) this.fireCard(unit.owner, unit.cardId, 'onDie');
       // 进入弃牌区：先触发满开标记的永久账本，再结算牌面“进入弃牌区时”（两者都生效）
       this.triggerDiscardPenalty(unit);
       this.fireCard(unit.owner, unit.cardId, 'onDiscard');

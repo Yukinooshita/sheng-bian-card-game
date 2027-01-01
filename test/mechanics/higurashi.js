@@ -3,7 +3,7 @@
  * 寒蝉鸣泣之时批次 B1 机制断言：
  *   1. 指令选目标可跳过（allowSkipTarget）
  *   2. 己方伤害来源与 selfDamage（伤害入口透传来源）
- *   3. 装置受到致命伤害按装置规则离场
+ *   3. 装置耐久耗尽 / 受到致命伤害离场默认进阵亡区算阵亡（召回手牌等替代去向照常）
  */
 module.exports = function run(t) {
   const { ok, fresh, put, giveHand, DB } = t;
@@ -182,10 +182,11 @@ module.exports = function run(t) {
     ok(r2.ok && rena2.dmg === 10 && rena2.atkMod === 0, '无来源的待选选完照常掉血但不 +20/+20');
   }
 
-  /* ---------------- 3. 装置受到致命伤害 ---------------- */
-  console.log('— 寒蝉 B1：装置受到致命伤害离场 —');
+  /* ---------------- 3. 装置离场默认进阵亡区 ---------------- */
+  console.log('— 寒蝉 B1：装置离场默认进阵亡区 —');
   const DEV_DISCARD = 't_higu_dev_discard';
   const DEV_HURT = 't_higu_dev_hurt';
+  const DEV_GRAVE = 't_higu_dev_grave';
   DB.cards[DEV_DISCARD] = {
     id: DEV_DISCARD, name: '测试装置-离场', type: 'unit', level: 2, atk: 0, hp: 10, dur: 3, kw: { device: true },
     effects: { onDie: [{ op: 'healPlayer', value: 99 }], onDiscard: [{ op: 'healPlayer', value: 5 }] }, text: ''
@@ -199,16 +200,37 @@ module.exports = function run(t) {
     },
     text: ''
   };
+  DB.cards[DEV_GRAVE] = {
+    id: DEV_GRAVE, name: '测试装置-阵亡区', type: 'unit', level: 2, atk: 0, hp: 10, dur: 2, kw: { device: true },
+    effects: { onGrave: [{ op: 'healPlayer', value: 7 }], onDiscard: [{ op: 'healPlayer', value: 5 }] }, text: ''
+  };
   {
-    // 非 defer 致命伤害：立即走 destroyDevice，触发 onDiscard 不触发 onDie
+    // hp≤0 非 defer 致命伤害：立即走 destroyDevice，进阵亡区算阵亡（触发 onDie、不触发 onDiscard）
     const g = fresh();
     const dev = putDevice(g, 'P1', DEV_DISCARD);
     const life0 = g.me('P1').life;
     g.damageUnit(dev, 20, {});
     ok(dev.dead && g.me('P1').devices.indexOf(dev) < 0, '装置受到致命伤害后应离开 devices 并标记 dead');
-    ok(countIn(g.me('P1').discard, DEV_DISCARD) === 1, '装置应进拥有者弃牌区');
-    ok(g.me('P1').life === life0 + 5, '应只触发进入弃牌区时（+5）、不触发阵亡时（+99），实际 +' + (g.me('P1').life - life0));
-    ok(countIn(g.me('P1').grave, DEV_DISCARD) === 0, '装置不应进阵亡区');
+    ok(countIn(g.me('P1').grave, DEV_DISCARD) === 1, '装置受到致命伤害应进拥有者阵亡区');
+    ok(countIn(g.me('P1').discard, DEV_DISCARD) === 0, '装置离场不进弃牌区');
+    ok(g.me('P1').life === life0 + 99, '应只触发阵亡时（+99）、不触发进入弃牌区时（+5），实际 +' + (g.me('P1').life - life0));
+    ok(g.me('P1').deathsThisTurn === 1, '装置离场算阵亡，应通知己方单位阵亡，实际 ' + g.me('P1').deathsThisTurn);
+  }
+  {
+    // dur≤0 耐久耗尽：同样进阵亡区算阵亡（触发 onGrave、不触发 onDiscard），recallDevice 可从阵亡区召回
+    const g = fresh();
+    const dev = putDevice(g, 'P1', DEV_GRAVE);
+    dev.dur = 1;
+    const life0 = g.me('P1').life;
+    g.loseDeviceDur(dev, 1);
+    ok(dev.dead && g.me('P1').devices.indexOf(dev) < 0, '装置耐久耗尽后应离开 devices 并标记 dead');
+    ok(countIn(g.me('P1').grave, DEV_GRAVE) === 1, '耐久耗尽的装置应进阵亡区');
+    ok(countIn(g.me('P1').discard, DEV_GRAVE) === 0, '耐久耗尽的装置不进弃牌区');
+    ok(g.me('P1').life === life0 + 7, '应只触发进入阵亡区时（+7）、不触发进入弃牌区时（+5），实际 +' + (g.me('P1').life - life0));
+    g.me('P1').hand = [];
+    g.applyEffect('P1', null, { op: 'recallDevice', cid: DEV_GRAVE, value: 1 }, {});
+    ok(g.me('P1').hand.length === 1 && cardOf(g.me('P1').hand[0]) === DEV_GRAVE && countIn(g.me('P1').grave, DEV_GRAVE) === 0,
+      'recallDevice 应能从阵亡区召回装置');
   }
   {
     // defer 伤害等 sweepDead 清掉；未致死装置留场且 dmg 正确；受伤照常触发 onDamaged
@@ -223,12 +245,13 @@ module.exports = function run(t) {
     ok(g.me('P1').devices.indexOf(dev) >= 0 && dev.hp <= 0, 'defer 致死后先留在 devices 等待 sweepDead');
     g.sweepDead();
     ok(dev.dead && g.me('P1').devices.indexOf(dev) < 0, 'sweepDead 应清掉 hp≤0 的装置');
-    ok(countIn(g.me('P1').discard, DEV_HURT) === 1, 'sweepDead 清掉的装置应进弃牌区');
+    ok(countIn(g.me('P1').grave, DEV_HURT) === 1, 'sweepDead 清掉的装置应进阵亡区');
+    ok(countIn(g.me('P1').discard, DEV_HURT) === 0, 'sweepDead 清掉的装置不进弃牌区');
     ok(g.me('P1').devices.indexOf(stay) >= 0 && stay.dmg === 0 && stay.hp === 10, '其它装置不受影响');
-    ok(g.me('P1').life === life0 + 7, 'sweepDead 清掉的装置只触发 onDiscard（共 +1+1+5），实际 +' + (g.me('P1').life - life0));
+    ok(g.me('P1').life === life0 + 101, 'sweepDead 清掉的装置触发阵亡时（+99）不触发进入弃牌区时，共 +1+1+99，实际 +' + (g.me('P1').life - life0));
   }
   {
-    // 带 recallDeviceOnDurLoss 光环：致命伤害后回手牌
+    // 带 recallDeviceOnDurLoss 光环：致命伤害后回手牌（替代去向，不算阵亡，不触发阵亡类效果）
     const g = fresh();
     put(g, 'P1', 'x_blacksouls2_6', 0, 100); // 古兰吉涅尔：己方装置耐久耗尽时召回
     const dev = putDevice(g, 'P1', DEV_HURT);
@@ -237,8 +260,9 @@ module.exports = function run(t) {
     g.damageUnit(dev, 50, {});
     ok(dev.dead && g.me('P1').devices.indexOf(dev) < 0, '召回光环下装置仍应离开 devices');
     ok(g.me('P1').hand.length === hand0 + 1 && g.me('P1').hand.some((h) => h && h.cid === DEV_HURT), '应被召唤师召回手牌');
-    ok(countIn(g.me('P1').discard, DEV_HURT) === 0, '召回手牌时不进弃牌区');
-    ok(g.me('P1').life === life0 + 1, '召回时不触发进入弃牌区时（只有 onDamaged +1），实际 +' + (g.me('P1').life - life0));
+    ok(countIn(g.me('P1').discard, DEV_HURT) === 0 && countIn(g.me('P1').grave, DEV_HURT) === 0, '召回手牌时不进弃牌区也不进阵亡区');
+    ok(g.me('P1').life === life0 + 1, '召回时不触发阵亡时与进入弃牌区时（只有 onDamaged +1），实际 +' + (g.me('P1').life - life0));
+    ok(!g.me('P1').deathsThisTurn, '召回不算阵亡，不应通知己方阵亡');
   }
   {
     // 部署槽单位行为不变：仍进阵亡区并触发阵亡时
@@ -251,5 +275,5 @@ module.exports = function run(t) {
   }
 
   // 清理仅本次断言使用的测试卡
-  [CMD_SKIP, CMD_PLAIN, CMD_MIX, DEV_DISCARD, DEV_HURT].forEach((id) => { delete DB.cards[id]; });
+  [CMD_SKIP, CMD_PLAIN, CMD_MIX, DEV_DISCARD, DEV_HURT, DEV_GRAVE].forEach((id) => { delete DB.cards[id]; });
 };

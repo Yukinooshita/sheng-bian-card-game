@@ -25,20 +25,25 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log('装置获得 +' + (e.atk || 0) + '/+' + (e.hp || 0) + '。');
       break;
     }
-    // 从弃牌区召回指定装置（玛秋、发狂）
+    // 从阵亡区 / 弃牌区召回指定装置（玛秋、发狂）；装置离场默认进阵亡区，故先查阵亡区再查弃牌区
     case 'recallDevice': {
       const p = this.me(pid);
       let n = e.value || 1;
       for (let k = 0; k < n; k++) {
-        // 弃牌区条目可能是 cid 字符串或 { cid, block } 对象：按 cid 匹配并保留格挡标记
+        // 条目可能是 cid 字符串或 { cid, block } 对象：按 cid 匹配并保留格挡标记
+        let zone = null;
         let idx = -1;
-        for (let i = p.discard.length - 1; i >= 0; i--) {
-          if (cidOf(p.discard[i]) === e.cid) { idx = i; break; }
-        }
-        if (idx < 0) break;
-        const raw = p.discard.splice(idx, 1)[0];
+        [p.grave, p.discard].some((arr) => {
+          for (let i = arr.length - 1; i >= 0; i--) {
+            if (cidOf(arr[i]) === e.cid) { zone = arr; idx = i; return true; }
+          }
+          return false;
+        });
+        if (!zone) break;
+        const raw = zone.splice(idx, 1)[0];
         p.hand.push(handEntry(raw));
-        this.log(`${p.name} 从弃牌区召回 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
+        const from = zone === p.grave ? '阵亡区' : '弃牌区';
+        this.log(`${p.name} 从${from}召回 ${CARDS[e.cid] ? CARDS[e.cid].name : e.cid}。`);
       }
       break;
     }
@@ -123,17 +128,22 @@ module.exports = function (pid, source, e, ctx, t) {
       break;
     }
     /* ================= 第三批之后的通用动作 ================= */
-    // 对除来源外的所有单位造成伤害（本间芽衣）
+    // 对除来源外的所有单位（含双方装置）造成伤害（本间芽衣）
     case 'damageAllOther': {
-      this.filterCommandTargets(pid, me.field.concat(foe.field).filter((u) => u && u !== source), ctx).forEach((u) => {
-        this.damageUnit(u, e.value || 10, { defer: true, source });
+      const src = ctx && ctx.command ? { owner: pid } : (source || null);
+      const all = this.fieldUnits(pid).concat(this.fieldUnits(foe.id)).filter((u) => u && u !== source);
+      this.filterCommandTargets(pid, all, ctx).forEach((u) => {
+        this.damageUnit(u, e.value || 10, { defer: true, source: src });
       });
       this.sweepDead();
       break;
     }
+    // 对双方场上全部单位与装置造成伤害（冲突 / 本间芽衣子亡计）：指令伤害来源按施放者
     case 'damageAllUnits': {
-      this.filterCommandTargets(pid, me.field.concat(foe.field).filter(Boolean), ctx).forEach((u) => {
-        this.damageUnit(u, e.value || 20, { defer: true, source });
+      const src = ctx && ctx.command ? { owner: pid } : (source || null);
+      const all = this.fieldUnits(pid).concat(this.fieldUnits(foe.id)).filter(Boolean);
+      this.filterCommandTargets(pid, all, ctx).forEach((u) => {
+        this.damageUnit(u, e.value || 20, { defer: true, source: src });
       });
       this.sweepDead();
       break;
