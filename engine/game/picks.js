@@ -9,6 +9,7 @@
 const DB = require('../cards');
 const CARDS = DB.cards;
 const { otherOf, fail, cidOf, zoneEntry, handEntry } = require('../shared');
+const anotherOps = require('../ops/another'); // Another（樱木/赤泽/风见）待选解析在 engine/ops/another.js
 
 module.exports = {
 
@@ -123,7 +124,7 @@ module.exports = {
   },
 
 
-  /* 奇迹与魔法第 1 步：选 1 张手牌放入墓地 */
+  /* 奇迹与魔法第 1 步：选 1 张手牌放入墓地；mode=anotherGrave（樱木/赤泽）只入墓地并按需补抽 */
   doHandToGravePick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'handToGravePick');
@@ -131,6 +132,7 @@ module.exports = {
     const i = Number(a.hand);
     if (!(i >= 0 && i < p.hand.length)) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
+    if (item.mode === 'anotherGrave') return anotherOps.gravePick(this, pid, item, i);
     const card = p.hand.splice(i, 1)[0];
     this.toGrave(pid, card);
     this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
@@ -235,7 +237,8 @@ module.exports = {
   },
 
 
-  /* 犬吠埼风：从刚抽到的牌里选 1 张放入阵亡区（保留格挡，只触发进入阵亡区时） */
+  /* 犬吠埼风：从刚抽到的牌里选 1 张放入阵亡区（保留格挡，只触发进入阵亡区时）；
+   * mode=returnRest（樱木）/ mode=recallRest（风见）按 Another 口径在 ops/another.js 解析 */
   doDrawGravePick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'drawGravePick');
@@ -247,6 +250,8 @@ module.exports = {
     const card = p.hand[handIdx];
     if (!card || card.cid !== cards[idx].cid) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
+    if (item.mode === 'returnRest') return anotherOps.returnRest(this, pid, item, idx);
+    if (item.mode === 'recallRest') return anotherOps.recallRest(this, pid, item, idx);
     p.hand.splice(handIdx, 1);
     this.toGrave(pid, card);
     this.log(`${p.name} 将从抽到的牌中选中的 ${CARDS[card.cid].name} 放入阵亡区。`);

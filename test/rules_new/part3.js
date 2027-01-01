@@ -298,6 +298,17 @@ module.exports = function run(t) {
     g.killUnit(x, true);
     ok(g.me('P1').discard.indexOf('x_another_2') >= 0, '应被改道进弃牌区');
     ok(g.me('P1').hand.length === h1 && g.me('P2').hand.length === h2, '改道不触发进入阵亡区时（双方不抽2）');
+    // 抽牌事件粒度：正常进阵亡区时，双方各抽 2 张 = 每方一次抽牌事件（不按张拆分）
+    const gEvt = fresh();
+    const fuj = put(gEvt, 'P1', 'x_another_2', 0, 100);
+    const calls = [];
+    const origDraw = gEvt.draw.bind(gEvt);
+    gEvt.draw = (pid, n, reason, opts) => {
+      calls.push({ pid, n: Number(n) || 0 });
+      return origDraw(pid, n, reason, opts);
+    };
+    gEvt.killUnit(fuj, true);
+    ok(calls.length === 2 && calls.every((c) => c.n === 2), '进入墓地时双方各抽 2 应为每方一次抽牌事件，实际 ' + JSON.stringify(calls));
     // onDie 触发：蛭子小比奈 Ⅲ 阵亡时 +1 AP
     const g2 = fresh();
     put(g2, 'P1', 'u_mad_6', 0);

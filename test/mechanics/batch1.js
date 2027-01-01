@@ -163,15 +163,21 @@ module.exports = function run(t) {
     ok(g.me('P2').hand.length === h2 + 2, '对手也应抽 2 张');
   }
 
-  console.log('— Another：进墓地时敌方弃 1 张 —');
+  console.log('— Another：进墓地时敌方弃 1 抽 1 —');
   {
     const g = fresh();
     const u = put(g, 'P1', 'x_another_1', 0, 100);
     g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }];
     const before = g.me('P2').hand.length;
     g.killUnit(u, true);
-    ok(g.me('P2').hand.length === before - 1, '敌方应弃 1 张手牌');
     ok(g.me('P2').grave.length === 1, '弃掉的牌应进敌方阵亡区');
+    ok(g.me('P2').hand.length === before, '敌方弃 1 抽 1 后手牌数应不变，实际 ' + g.me('P2').hand.length);
+    // 敌方空手：跳过弃牌仍抽 1
+    const g2 = fresh();
+    const u2 = put(g2, 'P1', 'x_another_1', 0, 100);
+    g2.me('P2').hand = [];
+    g2.killUnit(u2, true);
+    ok(g2.me('P2').hand.length === 1, '敌方空手跳过弃牌仍应抽 1 张');
   }
 
   console.log('— Another：从墓地召回 —');
@@ -246,5 +252,157 @@ module.exports = function run(t) {
     };
     ok(run(20261231) === run(20261231), '同种子随机抽取应可复现');
     ok(run(20261231) !== run(99991), '不同种子随机抽取顺序应不同');
+  }
+
+  console.log('— Another：樱木由加利部署时抽 3 返回 1 弃掉其余 —');
+  {
+    // 非交互自动：返回的 1 张进卡组顶，其余 2 张进弃牌区且不触发弃掉时（死亡主宰不成长、不抽 2）
+    const g = fresh();
+    const yuri = put(g, 'P1', 'x_another_1', 0);
+    g.me('P1').hand = [];
+    g.me('P1').deck = ['x_blackrock_3', 'x_blackrock_3', 'x_blackrock_3'];
+    g.me('P2').hand = [{ cid: 'x_blackrock_3', uses: 0 }];
+    g.fire(yuri, 'onDeploy', {});
+    ok(g.me('P1').hand.length === 0, '返回 1 弃掉其余 2 后手牌应为空，实际 ' + g.me('P1').hand.length);
+    ok(g.me('P1').discard.length === 2, '其余 2 张应进弃牌区，实际 ' + g.me('P1').discard.length);
+    ok(g.me('P1').deck.length === 1 && g.me('P1').deck[0] === 'x_blackrock_3', '返回的 1 张应进卡组顶');
+    ok(!g.me('P2').hand[0].hAtk, '「弃掉其余」不应触发死亡主宰的弃牌成长');
+    // 交互：手选 1 张返回，选完前单位不入场（入场事务被待选暂停）
+    const gi = fresh({ interactive: true });
+    const yuri2 = gi.makeUnit('x_another_1', 'P1');
+    gi.me('P1').hand = [];
+    gi.me('P1').deck = ['u_yan_1', 'u_yan_2', 'u_yan_3'];
+    gi.beginDeploy('P1', yuri2, { slot: 0, ascend: false, log: 'test' });
+    ok(gi.me('P1').field[0] == null, '返回选择未完成前樱木不应入场');
+    ok(gi.me('P1').pending.length === 1 && gi.me('P1').pending[0].kind === 'drawGravePick', '应挂起「从刚抽的牌里选 1 张返回」待选');
+    const r = gi.action('P1', { type: 'drawGravePick', index: 1 });
+    ok(r.ok, '返回选择应成功');
+    ok(gi.me('P1').deck[gi.me('P1').deck.length - 1] === 'u_yan_2', '手选的 u_yan_2 应返回卡组顶');
+    ok(gi.me('P1').discard.map((c) => (c && c.cid) || c).sort().join(',') === 'u_yan_1,u_yan_3', '其余 2 张应进弃牌区');
+    ok(gi.me('P1').field[0] && gi.me('P1').field[0].cardId === 'x_another_1', '选完后樱木应完成入场');
+  }
+
+  console.log('— Another：樱木由加利进墓地时敌方手选弃 1 并由敌方抽 1 —');
+  {
+    const g = fresh({ interactive: true });
+    const u = put(g, 'P1', 'x_another_1', 0, 100);
+    g.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_2', uses: 0 }];
+    const h1 = g.me('P1').hand.length;
+    g.killUnit(u, true);
+    ok(g.me('P2').pending.length === 1 && g.me('P2').pending[0].kind === 'handToGravePick', '应由敌方挂起手选待选');
+    ok(g.me('P1').pending.length === 0, '待选应归属敌方而非己方');
+    const r = g.action('P2', { type: 'handToGravePick', hand: 0 });
+    ok(r.ok, '敌方手选应成功');
+    ok(g.me('P2').grave.indexOf('u_yan_1') >= 0, '敌方所选 1 张应进敌方阵亡区');
+    ok(g.me('P2').hand.length === 2, '敌方弃 1 抽 1 后手牌数不变，实际 ' + g.me('P2').hand.length);
+    ok(g.me('P1').hand.length === h1, '己方不应抽牌（归属纠正）');
+  }
+
+  console.log('— Another：藤冈未咲手牌加入墓地也触发双方各抽 2 —');
+  {
+    const g = fresh();
+    g.me('P1').hand = [{ cid: 'x_another_2', uses: 0 }];
+    const h2 = g.me('P2').hand.length;
+    g.toGrave('P1', g.me('P1').hand.splice(0, 1)[0]);
+    ok(g.me('P1').hand.length === 2, '手牌被加入墓地时自己应抽 2 张，实际 ' + g.me('P1').hand.length);
+    ok(g.me('P2').hand.length === h2 + 2, '对手也应抽 2 张');
+  }
+
+  console.log('— Another：赤泽泉美部署弃 1 入墓地并入场立即攻击 —');
+  {
+    // 交互：弃牌待选暂停入场，选完入场并立即攻击（不耗 AP / 次数），本回合仍可普通攻击 1 次
+    const gi = fresh({ interactive: true });
+    const foe = put(gi, 'P2', 'u_yan_1', 0, 200);
+    const akane = gi.makeUnit('x_another_3', 'P1');
+    gi.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_2', uses: 0 }];
+    const ap0 = gi.me('P1').ap;
+    gi.beginDeploy('P1', akane, { slot: 0, ascend: false, log: 'test' });
+    ok(gi.me('P1').field[0] == null, '弃牌选择未完成前赤泽泉美不应入场');
+    const r1 = gi.action('P1', { type: 'handToGravePick', hand: 0 });
+    ok(r1.ok, '弃牌选择应成功');
+    ok(gi.me('P1').grave.indexOf('u_yan_1') >= 0, '所选 1 张应进己方阵亡区');
+    ok(gi.me('P1').field[0] && gi.me('P1').field[0].cardId === 'x_another_3', '弃牌完成后应入场');
+    ok(gi.me('P1').ap === ap0, '入场重算后不应扣行动点');
+    ok(gi.me('P1').pending.length === 1 && gi.me('P1').pending[0].kind === 'immediateAttackPick', '应挂起立即攻击待选');
+    const r2 = gi.action('P1', { type: 'immediateAttackPick', target: { kind: 'unit', uid: foe.uid } });
+    ok(r2.ok, '立即攻击应成功');
+    ok(foe.dmg === 40, '立即攻击应造成 40 点伤害，实际 ' + foe.dmg);
+    ok(gi.me('P1').ap === ap0, '立即攻击不应消耗行动点');
+    ok(gi.me('P1').field[0].attacksLeft === 1, '立即攻击不应消耗普通攻击次数');
+    const r3 = gi.action('P1', { type: 'attack', uid: gi.me('P1').field[0].uid, target: { kind: 'unit', uid: foe.uid } });
+    ok(r3.ok, '立即攻击后本回合仍可普通攻击 1 次（闪击）');
+    ok(gi.me('P1').field[0].attacksLeft === 0, '普通攻击应消耗攻击次数');
+  }
+  {
+    // 非交互：空手跳过弃牌仍入场立即攻击；敌方空场攻击玩家按等级扣血
+    const g2 = fresh();
+    const akane2 = g2.makeUnit('x_another_3', 'P1');
+    g2.me('P1').hand = [];
+    const life2 = g2.me('P2').life;
+    g2.beginDeploy('P1', akane2, { slot: 0, ascend: false, log: 'test' });
+    ok(g2.me('P1').field[0] && g2.me('P1').field[0].cardId === 'x_another_3', '空手跳过弃牌仍应入场');
+    ok(g2.me('P2').life === life2 - 3, '敌方空场立即攻击玩家按等级扣 3 点，实际 ' + g2.me('P2').life);
+    // 非交互：单候选自动弃 1
+    const g3 = fresh();
+    const akane3 = g3.makeUnit('x_another_3', 'P1');
+    g3.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }];
+    g3.beginDeploy('P1', akane3, { slot: 0, ascend: false, log: 'test' });
+    ok(g3.me('P1').grave.indexOf('u_yan_1') >= 0, '单候选应自动弃 1 张入墓地');
+    ok(g3.me('P1').hand.length === 0 && g3.me('P1').field[0], '弃完后应入场并结算');
+  }
+
+  console.log('— Another：风见智彦进墓地抽 3 召回 1 弃掉其余 —');
+  {
+    // 交互：抽 3 → 手选 1 张召回 → 空槽足够时走通用选位部署，其余 2 张「弃掉其余」
+    const gi = fresh({ interactive: true });
+    const kaze = put(gi, 'P1', 'x_another_4', 0);
+    put(gi, 'P1', 'u_yan_1', 2);
+    gi.me('P1').hand = [];
+    gi.me('P1').deck = ['u_yan_2', 'u_yan_3', 'u_yan_4'];
+    gi.killUnit(kaze, true);
+    ok(gi.me('P1').pending.length === 1 && gi.me('P1').pending[0].kind === 'drawGravePick', '应挂起召回待选');
+    ok(gi.me('P1').hand.length === 3, '进墓地应先抽 3 张');
+    const r1 = gi.action('P1', { type: 'drawGravePick', index: 1 });
+    ok(r1.ok, '召回选择应成功');
+    ok(gi.me('P1').pending.length === 1 && gi.me('P1').pending[0].kind === 'slotPick', '召回部署应走通用选位待选');
+    ok(gi.me('P1').hand.length === 0 && gi.me('P1').discard.length === 2, '其余 2 张应「弃掉其余」进弃牌区，召回的 1 张挂起待选');
+    const r2 = gi.action('P1', { type: 'slotPick', slot: 0 });
+    ok(r2.ok, '召回选位应成功');
+    ok(gi.me('P1').field.some((x) => x && x.cardId === 'u_yan_3'), '手选召回的 u_yan_3 应入场');
+    ok(gi.me('P1').hand.every((c) => c.cid !== 'u_yan_3'), '召回的牌不应同时留在手牌');
+    ok(gi.me('P1').discard.map((c) => (c && c.cid) || c).sort().join(',') === 'u_yan_2,u_yan_4', '弃掉的应是其余 2 张');
+  }
+  {
+    // 交互：场上无空槽时召回的牌留在手牌
+    const g2 = fresh({ interactive: true });
+    ['u_yan_1', 'u_yan_2', 'u_yan_3'].forEach((cid, i) => put(g2, 'P1', cid, i));
+    g2.me('P1').hand = [{ cid: 'x_another_4', uses: 0 }];
+    g2.me('P1').deck = ['u_yan_4', 'u_yan_5', 'u_yan_6'];
+    g2.toGrave('P1', g2.me('P1').hand.splice(0, 1)[0]); // 手牌加入墓地路径触发进墓地
+    ok(g2.me('P1').pending.length === 1 && g2.me('P1').pending[0].kind === 'drawGravePick', '应挂起召回待选');
+    const r = g2.action('P1', { type: 'drawGravePick', index: 2 });
+    ok(r.ok, '召回选择应成功');
+    ok(g2.me('P1').hand.length === 1 && g2.me('P1').hand[0].cid === 'u_yan_4', '无空槽时召回的牌应留在手牌');
+    ok(g2.me('P1').discard.map((c) => (c && c.cid) || c).sort().join(',') === 'u_yan_5,u_yan_6', '其余 2 张应进弃牌区');
+    ok(g2.me('P1').field.filter(Boolean).length === 3, '场上部署槽不应被占用');
+  }
+  {
+    // 非交互：牌库不足先洗弃牌区入牌库继续抽；只抽到 2 张按实际张数结算
+    const g3 = fresh();
+    const kaze3 = put(g3, 'P1', 'x_another_4', 0);
+    g3.me('P1').hand = [];
+    g3.me('P1').deck = [];
+    g3.me('P1').discard = ['u_yan_1', 'u_yan_2', 'u_yan_3', 'u_yan_4'];
+    g3.killUnit(kaze3, true);
+    ok(g3.logs.some((l) => String((l && l.text) || l).indexOf('洗回牌库') >= 0), '牌库不足应先洗弃牌区入牌库');
+    ok(g3.me('P1').hand.length === 0, '抽满 3 张：召回 1 入场、其余 2 弃掉，手牌应为空');
+    const g4 = fresh();
+    const kaze4 = put(g4, 'P1', 'x_another_4', 0);
+    g4.me('P1').hand = [];
+    g4.me('P1').deck = [];
+    g4.me('P1').discard = ['u_yan_1', 'u_yan_2'];
+    g4.killUnit(kaze4, true);
+    ok(g4.me('P1').hand.length === 0 && g4.me('P1').discard.length === 1, '只抽到 2 张按实际张数结算：召回 1、弃掉其余 1');
+    ok(g4.me('P1').field.some((x) => x && ['u_yan_1', 'u_yan_2'].indexOf(x.cardId) >= 0), '召回的 1 张应入场');
   }
 };

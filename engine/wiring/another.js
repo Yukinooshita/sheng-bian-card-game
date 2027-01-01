@@ -7,26 +7,26 @@
  */
 module.exports = {
 
-  // 樱木由加利：部署时抽 3 弃 2（“返回 1 张”简化为弃牌）；进墓地时敌方弃 1 抽 1
+  // 樱木由加利：部署时抽 3 返回 1 弃掉其余；进墓地时敌方弃 1 抽 1（敌方手选，由敌方抽）
   x_another_1: {
     effects: {
-      onDeploy: [{ op: 'draw', value: 3 }, { op: 'discardRandom', value: 2 }],
-      onGrave: [{ op: 'discardToGraveFoe', value: 1 }, { op: 'draw', value: 1 }]
+      onDeploy: [{ op: 'drawThenReturnRest', value: 3 }],
+      onGrave: [{ op: 'foeGraveDiscardDraw', value: 1 }]
     }
   },
   // 藤冈未咲：进入墓地时，双方各抽 2 张
   x_another_2: {
     effects: { onGrave: [{ op: 'drawBoth', value: 2 }] }
   },
-  // 赤泽泉美：闪击，耐久 1；部署时弃 1 张手牌，立即可以攻击
+  // 赤泽泉美：闪击，耐久 1；部署时所有者选 1 张手牌入墓地，入场并重算后立即攻击 1 次
   x_another_3: {
     effects: {
-      onDeploy: [{ op: 'discardToGrave', value: 1 }, { op: 'ready', target: 'self' }]
+      onDeploy: [{ op: 'discardChosenToGrave', value: 1 }, { op: 'deployAttackMark' }]
     }
   },
-  // 风见智彦：进入墓地时，抽 3 弃 2
+  // 风见智彦：进入墓地时抽 3，从这 3 张里召回 1 张，弃掉其余 2 张
   x_another_4: {
-    effects: { onGrave: [{ op: 'draw', value: 3 }, { op: 'discardRandom', value: 2 }] }
+    effects: { onGrave: [{ op: 'drawThenRecallRest', value: 3 }] }
   },
   // 榊原恒一：隐匿；部署时返回 1 张敌方单位，其主人抽 2 张
   x_another_5: {

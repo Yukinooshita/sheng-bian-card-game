@@ -26,7 +26,8 @@ const OP_GROUPS = [
   require('../ops/archetype'),
   require('../ops/finale'),
   require('../ops/madoka'),
-  require('../ops/onepiece')
+  require('../ops/onepiece'),
+  require('../ops/another')
 ];
 
 module.exports = {
