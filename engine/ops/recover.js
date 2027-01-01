@@ -208,19 +208,22 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${p.name} 本回合不再受到己方伤害。`);
       break;
     }
-    // 修复所有己方单位，每修复 1 张给全体 +10/+10、生命 +1（烟火）
+    // 修复所有己方单位与装置，每实际修复 1 张给己方全体 +10/+10、生命 +1（烟火）
     case 'repairAllBuff': {
       const p = this.me(pid);
-      const list = p.field.filter(Boolean);
-      const wounded = list.filter((u) => u.dmg > 0);
+      const val = Number(e.value) || 10;
+      const list = this.fieldUnits(pid);
+      const wounded = list.filter((u) => u && !u.dead && ((u.dmg || 0) > 0 || u.hp < u.hpMax));
       wounded.forEach((u) => this.repairUnit(u));
-      if (wounded.length) {
-        list.forEach((u) => {
-          u.atkMod += this.r5(e.value || 10);
-          u.hpMod += e.value || 10;
+      const n = wounded.length;
+      if (n > 0) {
+        this.fieldUnits(pid).forEach((u) => {
+          if (!u || u.dead) return;
+          u.atkMod += this.r5(val * n);
+          u.hpMod += val * n;
         });
-        p.life += wounded.length;
-        this.log(`修复 ${wounded.length} 张单位：己方全体 +${(e.value || 10) * 1}/+${e.value || 10}，生命 +${wounded.length}。`);
+        p.life += n;
+        this.log(`修复 ${n} 张己方单位：己方全体 +${val * n}/+${val * n}，生命 +${n}。`);
         this.recalcAll();
       } else {
         this.log('没有受伤的己方单位，烟火不结算。');

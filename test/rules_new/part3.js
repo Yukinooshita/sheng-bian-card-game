@@ -88,6 +88,23 @@ module.exports = function run(t) {
     ok(g.me('P1').life === 5, '执行了修复不应生命 +1');
   }
   {
+    // 选择满血目标：仍走「已选择修复」分支（不获得生命 +1），但不触发修复联动也不记修复日志
+    const g = fresh({ interactive: true });
+    put(g, 'P1', 'u_mad_2', 0);
+    const full = put(g, 'P1', 'x_anohana_4', 1); // 鹤见知利子：己方单位修复时 +20/+20
+    g.me('P1').field.forEach((u) => { if (u) u.dur = 99; });
+    g.me('P2').field.forEach((u) => { if (u) u.dur = 99; });
+    g.me('P1').hand = []; g.me('P1').deck = []; g.me('P1').life = 5;
+    endTwoTurns(g, 'P1');
+    ok(g.me('P1').pending.length === 1 && g.me('P1').pending[0].kind === 'repairPick', '沙耶香应挂起修复选择');
+    const logs0 = g.logs.length;
+    const r = g.action('P1', { type: 'repairPick', uid: full.uid });
+    ok(r.ok, '选择满血目标应视为已选择修复：' + (r.error || ''));
+    ok(g.me('P1').life === 5 && full.atkMod === 0 && full.hpMod === 0,
+      '满血目标不获得生命 +1 也不触发修复联动，实际 life ' + g.me('P1').life + ' atkMod ' + full.atkMod);
+    ok(g.logs.length === logs0 + 1, '满血目标只应记一条“选择修复”，实际新增 ' + (g.logs.length - logs0) + ' 条');
+  }
+  {
     // 交互：跳过 -> 生命 +1；两张沙耶香各自单独结算
     const g = fresh({ interactive: true });
     put(g, 'P1', 'u_mad_2', 0);
@@ -406,5 +423,76 @@ module.exports = function run(t) {
     const r = g.action('P1', { type: 'command', hand: 0, target: { kind: 'unit', uid: q.uid } });
     ok(r.ok, '碎裂应可用');
     ok(g.me('P2').life === 9, '0 攻丘比立即攻击玩家仍扣 1 生命，实际 ' + g.me('P2').life);
+  }
+
+  console.log('— 未闻花名：只对实际受伤才修复 / 鹤见知利子 +20+20 / 烟火 —');
+  {
+    const addDev = (g, pid, cid) => { const d = g.makeUnit(cid, pid); d.sick = false; g.me(pid).devices.push(d); g.recalcAll(); return d; };
+    ok(CARDS.x_anohana_4.name === '鹤见知利子', '卡名应为鹤见知利子，实际 ' + CARDS.x_anohana_4.name);
+    // 受伤单位修复：dmg 清零、hp=hpMax、鹤见联动 +20/+20 同步攻击/最大血量/当前血量
+    const g = fresh(); put(g, 'P1', 'x_anohana_4', 0);
+    const hurt = put(g, 'P1', 'u_yan_1', 1, 100);
+    hurt.dmg = 30; g.recalcAll();
+    const a0 = hurt.atk, h0 = hurt.hpMax;
+    g.repairUnit(hurt);
+    ok(hurt.dmg === 0 && hurt.atk === a0 + 20 && hurt.hpMax === h0 + 20 && hurt.hp === h0 + 20,
+      '修复应回满并触发鹤见 +20/+20（攻击/最大血量/当前血量同步），实际 ' + hurt.atk + '/' + hurt.hp + '/' + hurt.hpMax);
+    // 满血与已离场目标：不修复、不联动、不记日志
+    const g2 = fresh(); put(g2, 'P1', 'x_anohana_4', 0);
+    const full = put(g2, 'P1', 'u_yan_1', 1);
+    const n0 = g2.logs.length;
+    ok(g2.repairUnit(full) === false && full.atkMod === 0 && full.hpMod === 0 && g2.logs.length === n0, '满血目标不修复不联动不记日志');
+    const gone = put(g2, 'P1', 'u_yan_1', 2); gone.dmg = 3; gone.dead = true;
+    ok(g2.repairUnit(gone) === false && g2.logs.length === n0, '已离场目标不修复也不记日志');
+    // onRepair 钩子只在实际修复时触发（临时给垫场卡挂上 onRepair 效果）
+    const g3 = fresh(); const u3 = put(g3, 'P1', 'u_yan_1', 0);
+    u3.dmg = 3; g3.recalcAll(); const def = CARDS.u_yan_1, oldFx = def.effects;
+    def.effects = Object.assign({}, oldFx || {}, { onRepair: [{ op: 'buff', atk: 10, hp: 10, target: 'self' }] });
+    try { g3.repairUnit(u3); } finally { if (oldFx === undefined) delete def.effects; else def.effects = oldFx; }
+    ok(u3.atkMod === 10 && u3.hpMod === 10 && u3.hp === u3.hpMax, '实际修复应触发 onRepair 且保持回满，实际 ' + u3.atkMod);
+    // 两张鹤见叠加 +40/+40；装置被修复也生效；鹤见自身被修复触发自身；对手修复只由对手场上的鹤见触发
+    const g4 = fresh();
+    put(g4, 'P1', 'x_anohana_4', 0); put(g4, 'P1', 'x_anohana_4', 1);
+    const h2 = put(g4, 'P1', 'u_yan_1', 2);
+    const d4 = addDev(g4, 'P1', 'x_gqux_11');
+    h2.dmg = 3; d4.dmg = 10; g4.recalcAll();
+    g4.repairUnit(h2);
+    ok(h2.atkMod === 40 && h2.hpMod === 40, '两张鹤见一次修复应 +40/+40，实际 ' + h2.atkMod + '/' + h2.hpMod);
+    g4.repairUnit(d4);
+    ok(d4.dmg === 0 && d4.hp === d4.hpMax && d4.atkMod === 40 && d4.hpMod === 40, '装置被修复也触发鹤见（双鹤见 +40/+40），实际 ' + d4.atkMod);
+    const g5 = fresh(); const ken = put(g5, 'P1', 'x_anohana_4', 0);
+    ken.dmg = 10; g5.recalcAll();
+    g5.repairUnit(ken);
+    ok(ken.dmg === 0 && ken.atkMod === 20 && ken.hp === ken.hpMax, '鹤见自身被修复应触发自身 +20/+20，实际 ' + ken.atkMod);
+    const g6 = fresh();
+    put(g6, 'P1', 'x_anohana_4', 0); put(g6, 'P2', 'x_anohana_4', 0);
+    const oh = put(g6, 'P2', 'u_yan_1', 1);
+    oh.dmg = 3; g6.recalcAll(); g6.repairUnit(oh);
+    ok(oh.atkMod === 20 && oh.hpMod === 20, '对手修复其己方单位只由对手场上的鹤见触发一次，实际 ' + oh.atkMod);
+    // 烟火：2 费；1 单位 + 1 装置受伤 -> 回满、全体己方单位与装置 +20/+20（满血单位不计 n 但仍加成）、生命 +2
+    const gc = fresh(); gc.me('P1').ap = 9;
+    const cu = put(gc, 'P1', 'u_yan_1', 0, 100);
+    const cd = addDev(gc, 'P1', 'x_gqux_11');
+    const cf = put(gc, 'P1', 'u_yan_1', 1, 100);
+    cu.dmg = 30; cd.dmg = 10; gc.recalcAll();
+    const cuA = cu.atk, cuH = cu.hpMax, cdA = cd.atk, cfA = cf.atk, life0 = gc.me('P1').life;
+    const rc = gc.action('P1', { type: 'command', hand: giveHand(gc, 'P1', 'x_anohana_c2') });
+    ok(rc.ok && gc.me('P1').ap === 7, '烟火应能打出并消耗 2：' + (rc.error || ''));
+    ok(cu.dmg === 0 && cu.hp === cu.hpMax && cd.dmg === 0 && cd.hp === cd.hpMax, '受伤单位与装置都应被修复回满');
+    ok(cu.atk === cuA + 20 && cu.hpMax === cuH + 20 && cd.atk === cdA + 20 && cf.atk === cfA + 20,
+      'n=2 时全体己方单位与装置 +20/+20（满血单位也吃），实际 +' + (cu.atk - cuA) + '/+' + (cd.atk - cdA) + '/+' + (cf.atk - cfA));
+    ok(gc.me('P1').life === life0 + 2, '生命应 +2，实际 +' + (gc.me('P1').life - life0));
+    // n=0 不加成不加血；每个被修复单位各触发一次鹤见
+    const gz = fresh(); gz.me('P1').ap = 9;
+    const zu = put(gz, 'P1', 'u_yan_1', 0); const lz = gz.me('P1').life;
+    ok(gz.action('P1', { type: 'command', hand: giveHand(gz, 'P1', 'x_anohana_c2') }).ok, '满血时烟火也能打出');
+    ok(zu.atkMod === 0 && zu.hpMod === 0 && gz.me('P1').life === lz, 'n=0 不应给加成也不加生命');
+    const gk = fresh(); gk.me('P1').ap = 9;
+    const kk = put(gk, 'P1', 'x_anohana_4', 0);
+    const ku = put(gk, 'P1', 'u_yan_1', 1, 100);
+    const kd = addDev(gk, 'P1', 'x_gqux_11'); ku.dmg = 20; kd.dmg = 10; gk.recalcAll();
+    ok(gk.action('P1', { type: 'command', hand: giveHand(gk, 'P1', 'x_anohana_c2') }).ok, '有鹤见时烟火可打出');
+    ok(ku.atkMod === 40 && kd.atkMod === 40, '每个被修复单位各触发一次鹤见再加烟火 +20/+20，实际 ' + ku.atkMod + '/' + kd.atkMod);
+    ok(kk.atkMod === 20 && kk.hpMod === 20, '满血鹤见不被修复（只吃烟火 +20/+20），实际 ' + kk.atkMod + '/' + kk.hpMod);
   }
 };

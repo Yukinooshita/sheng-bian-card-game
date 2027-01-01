@@ -18,7 +18,7 @@ module.exports = {
   x_anohana_2: { effects: { onDamaged: [{ op: 'draw', value: 1 }] } },
   // 安城鸣子：敌方受伤单位多受 20
   x_anohana_3: { kw: { woundedBonus: 20 } },
-  // 鹤间知利子：己方单位被修复时 +20/+20
+  // 鹤见知利子：己方单位被修复时 +20/+20
   x_anohana_4: { kw: { repairBuff: 20 } },
   // 松雪集：受伤 +10/+10，己方伤害时恢复攻击次数与冲击
   x_anohana_5: {

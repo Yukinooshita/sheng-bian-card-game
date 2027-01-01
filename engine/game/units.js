@@ -13,20 +13,23 @@ const { fail, shuffle, r5, zoneEntry, zoneEntryWithKw, handEntry, carryOf } = re
 
 module.exports = {
 
-  // 修复一个单位：清伤害并触发“被修复时”效果（鹤间知利子）
+  // 修复一个单位：仅存活且实际受伤的目标才清伤害、回满血并触发修复联动（鹤见知利子 + onRepair）
   repairUnit(u) {
-    if (!u || u.dead) return;
+    if (!u || u.dead) return false;
+    if (!((u.dmg || 0) > 0) && !(u.hp < u.hpMax)) return false;
     u.dmg = 0;
     u.hp = u.hpMax;
     this.log(`${u.name} 被修复。`);
-    // 鹤间知利子：己方单位被修复时 +20/+20
+    // 鹤见知利子：己方单位被修复时使其 +20/+20（多张各自独立结算，含被修复者自身）；重算后同步当前血量
     this.me(u.owner).field.forEach((o) => {
       if (!o || o.dead || !(o.kw && o.kw.repairBuff)) return;
       u.atkMod += this.r5(o.kw.repairBuff);
       u.hpMod += o.kw.repairBuff;
       this.log(`${o.name} 的修复联动让 ${u.name} +${o.kw.repairBuff}/+${o.kw.repairBuff}。`);
     });
+    this.recalcAll();
     this.fire(u, 'onRepair', {});
+    return true;
   },
   // 己方是否有某关键词（光环式全局标记）
   ownHasKw(pid, key) {

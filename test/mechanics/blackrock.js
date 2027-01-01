@@ -279,14 +279,14 @@ module.exports = function run(t) {
     const g = fresh();
     const host = put(g, 'P1', 'x_blackrock_4', 0); // Ⅳ 65/75
     host.dmg = 30;
-    put(g, 'P1', 'x_anohana_4', 1); // 鹤间知利子：己方单位被修复时 +20/+20
+    put(g, 'P1', 'x_anohana_4', 1); // 鹤见知利子：己方单位被修复时 +20/+20
     g.me('P1').grave = ['x_blackrock_1', 'x_blackrock_1', 'x_blackrock_1', 'c_yan_1'];
     g.me('P1').hand = [{ cid: 'x_blackrock_c2', uses: 0 }];
     g.me('P1').ap = 5;
     const r = g.action('P1', { type: 'command', hand: 0, target: { side: 'ally', uid: host.uid } });
     ok(r.ok, '小小鸟应可用：' + (r.error || ''));
     ok(host.equip.length === 2 && g.me('P1').grave.length === 2 && g.me('P1').grave.indexOf('c_yan_1') >= 0, '应只从墓地随机取 2 张单位牌，指令牌留在墓地');
-    ok(host.atk === 65 + 50 && host.hpMax === 75, '宿主应加两张装备攻击（25×2）且不加血量，实际 ' + host.atk + '/' + host.hpMax);
+    ok(host.atk === 65 + 50 + 20 && host.hpMax === 75 + 20, '宿主应加两张装备攻击（25×2）且装备不加血量，鹤见修复联动 +20/+20 同步到攻击与最大血量，实际 ' + host.atk + '/' + host.hpMax);
     ok(host.level === 6, '两张 Ⅰ 级装备应使当前等级 +2（Ⅳ→Ⅵ），实际 ' + host.level);
     ok(host.dmg === 0 && host.hp === host.hpMax && host.atkMod === 20 && host.hpMod === 20, '应修复回满并触发 onRepair 联动 +20/+20，实际 dmg ' + host.dmg + ' atkMod ' + host.atkMod);
   }
