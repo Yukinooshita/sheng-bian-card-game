@@ -41,29 +41,26 @@ module.exports = {
   x_another_7: {
     effects: { onExtraDraw: [{ op: 'extraDrawDiscard' }] }
   },
-  // 意外：弃 2 张手牌，使 1 个己方单位 +40/+30、等级变 Ⅲ，并立即攻击
+  // 意外：弃 2 张手牌入墓地，使己方 1 张单位或装置 +40/+30、当前等级 +3，并立即攻击 1 次
   x_another_c1: {
     target: 'allyUnit',
+    deviceTargets: true,
     effects: [
-      { op: 'discardToGrave', value: 2 },
-      { op: 'buff', atk: 40, hp: 30, level: 3, target: 'chosen' },
-      { op: 'ready', target: 'chosen' }
+      { op: 'discardChosenToGrave', value: 2, target: 'chosen' },
+      { op: 'buff', atk: 40, hp: 30, levelAdd: 3, target: 'chosen' },
+      { op: 'immediateAttackChosen', target: 'chosen' }
     ]
   },
-  // 不存在的人：双方各弃 1 抽 2；场上等级总和更低的一方失去 1 点生命
+  // 不存在的人：双方各弃 1 抽 2，比较本轮入墓地牌等级，按隐匿数快照重复 1+N 次
   x_another_c2: {
-    effects: [
-      { op: 'millBothDrawBoth', value: 1 },
-      { op: 'drawBoth', value: 1 },
-      { op: 'lowerFieldLevelLoseLife', value: 1 }
-    ]
+    effects: [{ op: 'repeatWithStealthSnapshot' }]
   },
-  // 合宿：仅可使用 2 次；场上所有单位获得凋亡；双方各弃 2 抽 2
+  // 合宿：仅可使用 2 次；双方场上单位与装置永久获得凋亡；双方等量手选入墓地并各按实弃数抽牌
   x_another_c3: {
     maxUses: 2,
     effects: [
-      { op: 'kwAdd', key: 'wither', value: 1, target: 'allUnits' },
-      { op: 'millBothDrawBoth', value: 2 }
+      { op: 'witherAllWithDevices' },
+      { op: 'millEqualDrawEqual' }
     ]
   },
 };

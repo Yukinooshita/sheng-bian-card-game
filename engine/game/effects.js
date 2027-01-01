@@ -9,7 +9,8 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { otherOf, fail, shuffle, r5 } = require('../shared');
+const { otherOf, fail, shuffle, r5, zoneEntry } = require('../shared');
+const deviceRules = require('./device');
 
 // 效果注册表：每个模块导出一个按 op 分组的处理器，applyEffect 依次询问
 const OP_GROUPS = [
@@ -43,6 +44,33 @@ module.exports = {
     const c = ctx || {};
     const src = Object.prototype.hasOwnProperty.call(c, 'source') ? c.source : unit;
     list.forEach((e) => this.applyEffect(unit.owner, unit, e, Object.assign({}, c, { source: src })));
+  },
+
+
+  // 装置耐久耗尽离场：带凋亡的装置按凋亡规则阵亡进阵亡区（并触发阵亡时/进入阵亡区时）；
+  // 其余装置（以及被「耐久耗尽召回」的装置）仍走 device.js 原流程
+  destroyDevice(dev) {
+    if (!dev || dev.dead || !(dev.kw && dev.kw.wither)) return deviceRules.destroyDevice.call(this, dev);
+    const p = this.me(dev.owner);
+    const idx = p.devices.findIndex((d) => d === dev);
+    if (idx < 0) return;
+    if (p.field.some((u) => u && !u.dead && u.kw && u.kw.recallDeviceOnDurLoss)) {
+      return deviceRules.destroyDevice.call(this, dev);
+    }
+    p.devices.splice(idx, 1);
+    dev.dead = true;
+    // 装置身上的装备按装备主人进弃牌区，并保留各自的格挡/随牌永久加成
+    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e, '装备随装置离场', e.block));
+    dev.equip = [];
+    // 满开标记直接消除，不触发
+    this.clearDiscardPenalty(dev);
+    p.grave.push(zoneEntry(dev));
+    this.log(`${dev.name} 耐久耗尽，阵亡，进入阵亡区。`);
+    const twice = this.ownHasKw(dev.owner, 'doubleDeathrattle');
+    this.fireCard(dev.owner, dev.cardId, 'onDie');
+    if (twice) this.fireCard(dev.owner, dev.cardId, 'onDie');
+    this.fireCard(dev.owner, dev.cardId, 'onGrave');
+    if (twice) this.fireCard(dev.owner, dev.cardId, 'onGrave');
   },
 
 
