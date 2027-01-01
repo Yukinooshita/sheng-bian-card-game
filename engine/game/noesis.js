@@ -257,7 +257,7 @@ module.exports = {
   },
 
   /* 回合结束（原 turn.js endTurn 主体）：己方部署槽单位按槽序逐个触发 onTurnEnd（装置不触发，与旧行为一致）。
-   * 由羽的选牌会挂起 handToGravePick：把「剩余 uid 队列 + 由羽阶段」存进当前回合方 p.endTurnResume
+   * 由羽 / 鹰白一夜的选牌会挂起 handToGravePick：把「剩余 uid 队列 + 双方选牌阶段」存进当前回合方 p.endTurnResume
    * （纯 JSON，随玩家状态进快照/回滚）后直接返回——不换人、其它动作被待选挡住，待选清空后由
    * afterPendingResume 以同一 ctx 续跑；全部触发完才 finishEndTurn 收尾换人；对局已结束（phase=over）不换人 */
   runEndTurn(pid, resume) {
@@ -267,43 +267,45 @@ module.exports = {
       return;
     }
     const ctx = resume
-      ? { pid, turn: this.turn, queue: (resume.queue || []).slice(), yuu: resume.yuu || null }
-      : { pid, turn: this.turn, queue: p.field.filter(Boolean).map((u) => u.uid), yuu: null };
+      ? { pid, turn: this.turn, queue: (resume.queue || []).slice(), both: resume.both || null }
+      : { pid, turn: this.turn, queue: p.field.filter(Boolean).map((u) => u.uid), both: null };
     delete p.endTurnResume;
-    // 续跑时若上次挂着未结算完的由羽触发，先把它推进完再继续后面的单位
-    while (ctx.yuu || ctx.queue.length) {
-      if (!ctx.yuu) {
+    // 续跑时若上次挂着未结算完的双方选牌触发，先把它推进完再继续后面的单位
+    while (ctx.both || ctx.queue.length) {
+      if (!ctx.both) {
         const u = this.unitOnField(ctx.queue.shift());
         if (!u || u.dead || u.owner !== pid) continue;
-        this._turnEndYuu = null;
+        this._turnEndBoth = null;
         this.fire(u, 'onTurnEnd', {});
         if (this.phase === 'over') return;
-        ctx.yuu = this._turnEndYuu || null;
-        this._turnEndYuu = null;
-        if (!ctx.yuu) continue;
+        ctx.both = this._turnEndBoth || null;
+        this._turnEndBoth = null;
+        if (!ctx.both) continue;
       }
-      this.advanceYuuTurnEnd(pid, ctx.yuu);
+      this.advanceTurnEndBoth(pid, ctx.both);
       if (this.phase === 'over') return;
       if (this.choiceBusy()) {
-        p.endTurnResume = { pid, turn: this.turn, queue: ctx.queue, yuu: ctx.yuu };
+        p.endTurnResume = { pid, turn: this.turn, queue: ctx.queue, both: ctx.both };
         return;
       }
-      ctx.yuu = null;
+      ctx.both = null;
     }
     this.finishEndTurn(pid);
   },
 
-  /* 由羽回合末触发的推进：拥有者先、对方后各手选 1 张手牌入墓（空手跳过、只剩 1 张直选），
-   * 选完拥有者生成 count 张 cid 入手牌（不抽牌）。st 为纯 JSON，可跨挂起保存在 endTurnResume；
-   * 每步先把 stage 推到下一步，所以选牌挂起回来时直接从下一步续跑 */
-  advanceYuuTurnEnd(pid, st) {
+  /* 回合末「双方各手选 pick 张入墓、选完拥有者生成 count 张 cid 入手牌」的推进（不抽牌）：
+   * 由羽 pick=1/value=2，鹰白一夜 pick=3/value=6；拥有者先、对方后，空手跳过、不足 pick 张弃光；
+   * st 为纯 JSON，可跨挂起保存在 endTurnResume；每步先把 stage 推到下一步，所以挂起回来直接从下一步续跑 */
+  advanceTurnEndBoth(pid, st) {
+    const pick = Math.max(1, Number(st.pick) || 1);
+    const label = st.name || '由羽';
     while (st.stage !== 'done') {
       if (st.stage === 'owner') {
         st.stage = 'foe';
-        this.pickOneHandToGrave(pid, `由羽：${this.me(pid).name} 选择 1 张手牌加入墓地`);
+        this.pickHandToGrave(pid, pick, `${label}：${this.me(pid).name} 选择 ${pick} 张手牌加入墓地`);
       } else {
         st.stage = 'done';
-        this.pickOneHandToGrave(otherOf(pid), `由羽：${this.foe(pid).name} 选择 1 张手牌加入墓地`);
+        this.pickHandToGrave(otherOf(pid), pick, `${label}：${this.foe(pid).name} 选择 ${pick} 张手牌加入墓地`);
       }
       if (this.choiceBusy()) return st;
     }
@@ -313,12 +315,11 @@ module.exports = {
     return st;
   },
 
-  /* 手选 1 张手牌加入墓地：空手跳过；手牌正好 1 张直选（不挂起）；真人 ≥2 张挂起（必须选满 1 张）；
-   * 非交互按 rng 抽 1 张下标 */
-  pickOneHandToGrave(pid, reason) {
+  /* 手选 pick 张手牌入墓：空手跳过；不足 pick 张弃光；真人多于 pick 张挂起（必须选满）；非交互按 rng 抽 pick 张 */
+  pickHandToGrave(pid, pick, reason) {
     const p = this.me(pid);
     if (!p.hand.length) { this.log(`${p.name} 没有手牌，跳过。`); return; }
-    this.handToGraveAny(pid, { exact: 1, reason });
+    this.handToGraveAny(pid, { exact: Math.max(1, Number(pick) || 1), reason });
   },
 
   /* 回合结束收尾（原 turn.js endTurn 尾段）：碎裂阵亡 → 未用行动点抽牌 → 临时部署加成到期 → 手牌累积加成清零 →

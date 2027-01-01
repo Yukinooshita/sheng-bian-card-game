@@ -376,6 +376,10 @@ module.exports = {
     if (!cid) fail('阵亡区没有这张牌');
     const def = CARDS[cid];
     if (!def.effects || !def.effects.onDeath) fail('这张牌没有亡计');
+    // 亡计要求「先离墓后墓地仍不少于 N 张」的牌（鹰白一夜，效果带 graveMin）：不足时整次拒绝，
+    // 这张牌留在阵亡区、墓地与亡计计数都不动
+    const need = def.effects.onDeath.reduce((m, e) => Math.max(m, Number(e.graveMin) || 0), 0);
+    if (need && p.grave.length - 1 < need) fail(`墓地不足 ${need} 张，无法发动亡计`);
     p.grave.splice(i, 1);
     this.log(`${p.name} 发动亡计：${def.name}。`);
     p.deathrattleCount = (p.deathrattleCount || 0) + 1;

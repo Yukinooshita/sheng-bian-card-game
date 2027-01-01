@@ -109,7 +109,7 @@ const cards = {
   "x_noesis_6": { id: "x_noesis_6", name: "人偶", type: 'unit', level: 1, atk: 10, hp: 10, kw: {}, text: "装置。进入墓地时，抽1张牌， 对1张己方单位造成10点伤害以生命+1，否则生命-1。" },
   "x_noesis_7": { id: "x_noesis_7", name: "那由多", type: 'unit', level: 1, atk: 20, hp: 20, kw: {"flash":true}, text: "闪击 固有：将数张手牌加入墓地。每加入一张，+10+10，抽1张牌。 进入墓地或受到伤害后，使1张友方单位+10+10。" },
   "x_noesis_8": { id: "x_noesis_8", name: "鹰白一夜", type: 'unit', level: 5, atk: 90, hp: 90, kw: {"wither":true}, text: "凋亡。回合结束时，双方将3张手牌加入墓地，友方将6张“人偶”加入手牌。 亡计：除外己方墓地中25张牌以召回1张“千夜”。" },
-  "x_noesis_c1": { id: "x_noesis_c1", name: "红皮书", type: 'command', cost: 1, text: "耐久7 失去2点生命，将2张“人偶”加入手牌，此前每使用过1次， 再加入2张。" },
+  "x_noesis_c1": { id: "x_noesis_c1", name: "红皮书", type: 'command', cost: 1, usesBeforeExile: 7, text: "耐久7 失去2点生命，将2张“人偶”加入手牌，此前每使用过1次， 再加入2张。" },
   "x_noesis_c2": { id: "x_noesis_c2", name: "屠杀", type: 'command', cost: 2, text: "将数张手牌加入墓地，每加入一张，对场上所有单位造成30点伤害 每有1张单位因此阵亡，生命+1，将2张“人偶”加入手牌。" },
   "x_noesis_c3": { id: "x_noesis_c3", name: "追杀", type: 'command', cost: 3, text: "将8张“那由多”加入弃牌区。" },
   "x_shoujoend_1": { id: "x_shoujoend_1", name: "废墟", type: 'unit', level: 1, atk: 0, hp: 15, kw: {}, text: "亡计:双方下回合开始时失去1点行动点" },

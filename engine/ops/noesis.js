@@ -79,14 +79,84 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
-    // 由羽：回合结束时拥有者先、对方后各手选 1 张手牌入墓，选完拥有者生成 N 张人偶入手牌（不抽牌）。
-    // 这里只登记本次触发；阶段机由 game/noesis.js 的 advanceYuuTurnEnd 推进，选牌挂起时存 endTurnResume 续跑
-    case 'yuuTurnEnd': {
-      this._turnEndYuu = {
+    // 回合结束时双方各手选 pick 张手牌入墓、选完拥有者生成 count 张 cid 入手牌（不抽牌）：
+    // 由羽 pick=1/value=2，鹰白一夜 pick=3/value=6。这里只登记本次触发；
+    // 阶段机由 game/noesis.js 的 advanceTurnEndBoth 推进，选牌挂起时存 endTurnResume 续跑
+    case 'bothHandPickGrave': {
+      this._turnEndBoth = {
         stage: 'owner',
         cid: e.cid || 'x_noesis_6',
-        count: Math.max(1, Number(e.value) || 2)
+        count: Math.max(1, Number(e.value) || 2),
+        pick: Math.max(1, Number(e.pick) || 1),
+        name: e.name || '由羽'
       };
+      break;
+    }
+    // 鹰白千夜：手选任意张手牌入墓（noesis-01，可 0 张），选完按入墓张数逐次手选场上目标耐久 -1
+    case 'kizuna': {
+      this.handToGraveAny(pid, {
+        reason: '鹰白千夜：选择任意张手牌加入墓地（每张使场上 1 张单位或装置耐久 -1）',
+        after: [{ op: 'durPick', value: 1 }]
+      });
+      break;
+    }
+    // 千夜后续：按入墓张数逐次挂起 noesis-02 场上手选（side=any、含装置、可跳过；每轮重算候选，可重复同目标），
+    // 选中即对该目标耐久 -1；剩余次数存在效果数据里（纯 JSON，可随待选进快照/回放），跳过也继续下一轮
+    case 'durPick': {
+      const left = e.left != null ? Number(e.left) : (Number(ctx && ctx.handToGraveCount) || 0);
+      if (!(left > 0)) break;
+      const v = Number(e.value) || 1;
+      const next = left - 1 > 0 ? [{ op: 'durPick', left: left - 1, value: v }] : [];
+      this.pushFieldPick(pid, {
+        side: 'any', devices: true, skip: true,
+        reason: `鹰白千夜：选择 1 张场上单位或装置耐久 -${v}（还剩 ${left} 次，可跳过）`,
+        pickEffect: [{ op: 'durMinus', value: v, target: 'chosen' }].concat(next),
+        skipEffect: next
+      });
+      break;
+    }
+    // 鹰白一夜亡计：该牌先离墓后墓地仍不少于 need 张才可发动（预检在 commands.js:doDeathrattle，这里再兜一次）；
+    // 从墓顶除外 need 张（对象条目原样移入除外区，保留格挡标记），再生成 1 张千夜走 noesis-04 完整召回；
+    // 一夜自身除外由 doDeathrattle 收尾
+    case 'noesisFinale': {
+      const need = Math.max(1, Number(e.cost) || 25);
+      const p = this.me(pid);
+      if (p.grave.length < need) { this.log(`墓地不足 ${need} 张，无法召回。`); break; }
+      for (let k = 0; k < need; k++) p.exile.push(p.grave.pop());
+      this.log(`${p.name} 除外墓地 ${need} 张。`);
+      spawnRecall(this, pid, e.cid || 'x_noesis_5');
+      break;
+    }
+    // 屠杀：手选任意张手牌入墓（noesis-01，可 0 张）得 K，选完按 K 逐波结算
+    case 'noesisMassacre': {
+      this.handToGraveAny(pid, {
+        reason: '屠杀：选择任意张手牌加入墓地（每张对双方场上单位与装置造成 30 点伤害）',
+        after: [{ op: 'massacreWaves', value: e.value == null ? 30 : Number(e.value), cid: e.cid || 'x_noesis_6' }]
+      });
+      break;
+    }
+    // 屠杀波次：按入墓张数 K 逐次对双方 fieldUnits（含装置、跳过敌方指令免疫）各造成一次伤害
+    // （独立事件、ctx.command、来源施放者、逐次 sweepDead + 触发结算）；统计本次因此实际阵亡的张数 m
+    // （逐波看实际阵亡，不用前后场数差：新入场又被后一波打死的各计 1 张）：
+    // 施放者生命 +m、生成 m×2 张人偶入手牌；m=0 不加，K=0 无事发生
+    case 'massacreWaves': {
+      const waves = Number(ctx && ctx.handToGraveCount) || 0;
+      if (!(waves > 0)) { this.log('屠杀：没有手牌加入墓地，不结算。'); break; }
+      const dmg = Number(e.value) || 30;
+      const src = source && source.owner ? source : { owner: pid, name: '' };
+      const p = this.me(pid);
+      let killed = 0;
+      for (let w = 0; w < waves; w++) {
+        const all = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.fieldUnits(q)), []);
+        const list = this.filterCommandTargets(pid, all.filter((u) => u && !u.dead), { command: true });
+        list.forEach((u) => this.damageUnit(u, dmg, { defer: true, source: src, command: true }));
+        this.sweepDead();
+        list.forEach((u) => { if (u && u.dead) killed += 1; });
+      }
+      if (!killed) { this.log('屠杀：没有单位阵亡。'); break; }
+      p.life += killed;
+      for (let k = 0; k < killed * 2; k++) p.hand.push(handEntry(e.cid || 'x_noesis_6'));
+      this.log(`屠杀：${killed} 张单位阵亡，${p.name} 生命 +${killed}，获得 ${killed * 2} 张人偶。`);
       break;
     }
     // 人偶进入墓地：拥有者先抽 1，再手选己方场上 1 张单位/装置受 10 伤换生命 +1；跳过或无候选生命 -1
