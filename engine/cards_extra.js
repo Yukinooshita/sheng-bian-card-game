@@ -253,7 +253,7 @@ const decks = [
   },
   {
     id: "anohana", name: "未闻花名", faction: "花",
-    desc: "【实验】修复与亡计互相滚雪球。", wip: true,
+    desc: "修复与亡计互相滚雪球。",
     units: [["x_anohana_1",10],["x_anohana_2",6],["x_anohana_3",2],["x_anohana_4",2],["x_anohana_5",3],["x_anohana_6",1]],
     commands: ["x_anohana_c1","x_anohana_c2","x_anohana_c3"]
   },
