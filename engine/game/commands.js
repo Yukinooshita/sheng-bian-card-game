@@ -53,6 +53,9 @@ module.exports = {
         return { ok: false, error: '请先完成雏见泽症候群的选择' };
       } else if (this.deployBusy()) {
         return { ok: false, error: '入场事务的待选尚未完成，请先完成选择' };
+      } else if (['P1', 'P2'].some((q) => this.me(q).endTurnResume || this.me(q).attackResume)) {
+        // 由羽的回合结束选牌 / 小夜美的攻击前选牌挂起中：双方都不能再做其它动作
+        return { ok: false, error: '待选尚未完成，请先完成选择' };
       } else if (pid !== this.active) {
         return { ok: false, error: '还没轮到你' };
       } else {
@@ -82,6 +85,8 @@ module.exports = {
           delete p.forcedEndResume;
           this.forcedEndTurn(q, ctx.queue || []);
         });
+        // 待选清空后继续被打断的流程：由羽的回合结束（endTurnResume）/ 小夜美的攻击前弃牌（attackResume）
+        this.afterPendingResume();
       }
     } catch (err) {
       // 任何意外都整局回滚，避免“扣了行动点但效果没发生”

@@ -9,12 +9,9 @@ module.exports = {
 
   // 遥：进墓地拿 1 张人偶
   x_noesis_1: { effects: { onGrave: [{ op: 'addCard', cid: 'x_noesis_6', to: 'hand', value: 1 }] } },
-  // 由羽：回合结束双方各 1 张进墓地，己方拿 2 人偶
+  // 由羽：回合结束时拥有者先、对方后各手选 1 张手牌进墓地，选完己方拿 2 张人偶（不抽牌）
   x_noesis_2: {
-    effects: { onTurnEnd: [
-      { op: 'millBothDrawBoth', value: 1 },
-      { op: 'addCard', cid: 'x_noesis_6', to: 'hand', value: 2 }
-    ] }
+    effects: { onTurnEnd: [{ op: 'yuuTurnEnd', cid: 'x_noesis_6', value: 2 }] }
   },
   // 时雨：受伤时相邻 +10/+10 并修复
   x_noesis_3: {
@@ -23,10 +20,10 @@ module.exports = {
       { op: 'healFull', target: 'sourceAdjacent' }
     ] }
   },
-  // 小夜美：受伤压制 1 张；攻击前弃手牌每张 +30
+  // 小夜美：受伤时手选 1 张场上单位/装置压制 1 层（不可跳过）；攻击单位前手选任意张手牌进墓地，每张本次 +30
   x_noesis_4: {
-    kw: { handFuel: true, handFuelMax: 2 },
-    effects: { onDamaged: [{ op: 'suppress', value: 1, target: 'enemyUnitRandom' }] }
+    kw: { attackHandFuel: 30 },
+    effects: { onDamaged: [{ op: 'onoSuppressPick' }] }
   },
   // 鹰白千夜：部署弃 2 张手牌，每张让 1 张单位耐久 -1；阵亡召回鹰白一夜
   x_noesis_5: {
@@ -38,19 +35,20 @@ module.exports = {
       onDie: [{ op: 'recallNamed', cids: ['x_noesis_8'], from: 'grave', value: 1 }]
     }
   },
-  // 人偶：装置；进墓地抽 1，10 伤害换 1 生命，否则失去 1
+  // 人偶：装置；进墓地抽 1，再手选己方场上 1 张单位/装置受 10 伤换生命 +1，否则生命 -1
   x_noesis_6: {
     kw: { device: true },
-    effects: { onGrave: [{ op: 'dollEffect' }] }
+    effects: { onGrave: [{ op: 'dollGrave', value: 10 }] }
   },
-  // 那由多：固有（每回合手动 1 次，0 费）弃 2 张手牌，每张 +10/+10 抽 1；进墓地/受伤给友方 +10/+10
+  // 那由多：固有（每回合手动 1 次，0 费）手选任意张手牌进墓地，每张 +10/+10 抽 1；
+  // 进墓地/受伤时手选 1 张己方场上单位/装置 +10/+10
   x_noesis_7: {
     kw: { inherent: true },
     activateReq: 'handCard',
     effects: {
-      onActivate: [{ op: 'handFuelBuff', value: 2 }],
-      onGrave: [{ op: 'buff', atk: 10, hp: 10, target: 'allyRandom' }],
-      onDamaged: [{ op: 'buff', atk: 10, hp: 10, target: 'allyRandom' }]
+      onActivate: [{ op: 'nayuInherent', atk: 10, hp: 10 }],
+      onGrave: [{ op: 'nayuAllyBuff', atk: 10, hp: 10 }],
+      onDamaged: [{ op: 'nayuAllyBuff', atk: 10, hp: 10 }]
     }
   },
   // 鹰白一夜：回合结束双方 3 张进墓地、己方拿 6 人偶；亡计除外 25 张召回千夜

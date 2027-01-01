@@ -10,6 +10,7 @@ const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
 const { otherOf, fail, shuffle, r5, zoneEntry } = require('../shared');
+const noesisOps = require('../ops/noesis'); // 小夜美攻击前手选弃牌（beginAttackFuel）
 
 module.exports = {
 
@@ -121,6 +122,8 @@ module.exports = {
     this.fire(unit, 'onLeaveField', { death: true });
     this.notifyAllyDeath(unit.owner, unit);
     this.recalcAll();
+    // 单位离场可能让已挂起的场上目标待选失去全部候选（如小夜美自己就是唯一候选）：按无目标跳过结掉
+    this.settleEmptyFieldPicks();
   },
 
   sweepDead() {
@@ -133,6 +136,8 @@ module.exports = {
         if (d && !d.dead && d.hp <= 0) this.destroyDevice(d);
       });
     });
+    // 装置离场同样可能清空待选候选
+    this.settleEmptyFieldPicks();
   },
 
 
@@ -179,17 +184,24 @@ module.exports = {
     atk.attacksLeft -= 1;
     atk.attacksUsedThisTurn += 1;
     atk.tapped = atk.attacksLeft <= 0;
-    this.resolveAttack(pid, atk, isPlayerTarget ? { kind: 'player' } : { kind: 'unit', unit: def }, {
-      attackIndex: atk.attacksUsedThisTurn
-    });
-    // 闪击自晕（广井菊里）：仅部署当回合的普通攻击结算后触发一次；被反击致死不结算
+    const attackIndex = atk.attacksUsedThisTurn;
+    // 小夜美：攻击单位前手选任意张手牌入墓（每张本次 +N 伤害）；选牌挂起时等 game/noesis.js 续跑
+    if (!isPlayerTarget && noesisOps.beginAttackFuel(this, pid, atk, def, attackIndex)) return { ok: true };
+    this.finishAttack(pid, atk, isPlayerTarget ? { kind: 'player' } : { kind: 'unit', unit: def }, { attackIndex });
+    return { ok: true };
+  },
+
+
+  /* 一次攻击的完整落地：先结算伤害/反击，再做攻击后的闪击自晕（广井菊里：仅部署当回合一次、被反击致死不结算）。
+   * 普通攻击与「攻击前弃牌」挂起后的续跑（ops/noesis.js: resumeAttackFuel）共用 */
+  finishAttack(pid, atk, target, opts) {
+    this.resolveAttack(pid, atk, target, opts);
     const atkDef = CARDS[atk.cardId];
     if (atkDef && atkDef.flashSelfStun && atk.sick && !atk.flashSelfStunUsed && !atk.dead) {
       atk.flashSelfStunUsed = true;
       this.addStun(atk, 1, pid);
       this.log(`${atk.name} 攻击后眩晕自身。`);
     }
-    return { ok: true };
   },
 
 
@@ -213,19 +225,8 @@ module.exports = {
     const woundedBefore = def.hp < def.hpMax;
     const foeUidsBefore = new Set(foe.field.filter(Boolean).map((u) => u.uid));
     let atkVal = atk.atk;
-    // 小夜美：攻击前弃手牌，每张 +30 伤害（自动最多弃 2 张）
-    if (atk.kw.handFuel) {
-      let n = 0;
-      for (let k = 0; k < (atk.kw.handFuelMax || 2); k++) {
-        if (!p.hand.length) break;
-        this.discardRandom(pid, 1);
-        n += 1;
-      }
-      if (n) {
-        atkVal += 30 * n;
-        this.log(`${atk.name} 弃掉 ${n} 张手牌，攻击 +${30 * n}。`);
-      }
-    }
+    // 攻击前手选弃牌（小夜美）：每张本次 +N，只在本次攻击生效（不写进 atk 的永久修正）
+    if (opts.bonus) atkVal += opts.bonus;
     // “对压制/遏制的单位 +N 攻击”
     if (atk.kw.bonusVsSuppressed && (def.suppress || 0) > 0) {
       atkVal += atk.kw.bonusVsSuppressed;

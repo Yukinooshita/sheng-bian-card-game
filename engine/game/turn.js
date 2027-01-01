@@ -322,78 +322,9 @@ module.exports = {
   },
 
 
+  /* 回合结束：主体（onTurnEnd 逐个触发 + 收尾换人）与被打断后的续跑都在 game/noesis.js 的
+   * runEndTurn / finishEndTurn，这里只留统一入口 */
   endTurn(pid) {
-    const p = this.me(pid);
-    // “回合结束时”效果（先结算，再处理碎裂/行动点）
-    p.field.forEach((u) => { if (u) this.fire(u, 'onTurnEnd', {}); });
-    this.sweepDead();
-    // 碎裂：本回合结束阵亡
-    p.field.forEach((u) => {
-      if (u && u.doomed) {
-        this.log(`${u.name} 因“碎裂”阵亡。`);
-        this.killUnit(u, true);
-      }
-    });
-    if (this.cfg.drawPerUnusedAp && p.ap > 0) {
-      const n = p.ap;
-      p.ap = 0;
-      this.draw(pid, n, '未使用行动点');
-    }
-    // 临时部署加成（滑滑蛋）：己方两个回合结束后失效（部署槽单位与装置一起撤）
-    if (p.deployBuff) {
-      p.deployBuff.left -= 1;
-      if (p.deployBuff.left <= 0) {
-        p.field.concat(p.devices || []).forEach((u) => {
-          if (u && u.tempDeploy) {
-            u.atkMod -= u.tempDeploy.atk;
-            u.hpMod -= u.tempDeploy.hp;
-            u.tempDeploy = null;
-          }
-        });
-        p.deployBuff = null;
-        this.log(`${p.name} 的临时部署加成结束。`);
-        this.recalcAll();
-      }
-    }
-    // 手牌累积加成只持续到本方回合结束
-    p.hand.forEach((h) => { h.hAtk = 0; h.hHp = 0; h.hDeaths = 0; h.hSwift = false; });
-    // 幻象：回合结束时除外（Little Busters）
-    p.field.filter(Boolean).forEach((u) => {
-      if (u.kw && u.kw.phantasm) {
-        this.log(`${u.name} 的幻象到期，被除外。`);
-        this.exileUnit(u);
-      }
-    });
-    // 临时加成按“己方回合”倒计时
-    p.field.filter(Boolean).forEach((u) => {
-      if (!u.tempBuffs || !u.tempBuffs.length) return;
-      u.tempBuffs = u.tempBuffs.filter((b) => {
-        b.left -= 1;
-        if (b.left > 0) return true;
-        u.atkMod -= b.atk || 0;
-        u.hpMod -= b.hp || 0;
-        return false;
-      });
-    });
-    if (p.limitBreak) {
-      p.limitBreak.turns -= 1;
-      if (p.limitBreak.turns <= 0) p.limitBreak = null;
-    }
-    // 不可视境界线：到点把召回的单位除外
-    if (p.pendingExile && p.pendingExile.length) {
-      p.pendingExile.slice().forEach((cid) => {
-        const hi = p.hand.findIndex((h) => h.cid === cid);
-        if (hi < 0) return;
-        const h = p.hand.splice(hi, 1)[0];
-        p.exile.push(zoneEntry(h));
-        this.log(`${CARDS[cid] ? CARDS[cid].name : cid} 到点被除外。`);
-      });
-      p.pendingExile = [];
-    }
-    this.recalcAll();
-    p.ap = 0;
-    this.expireStatuses(this.turn);
-    this.active = otherOf(pid);
-    this.beginTurn();
+    this.runEndTurn(pid);
   }
 };

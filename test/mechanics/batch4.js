@@ -418,29 +418,6 @@ module.exports = function run(t) {
   }
   {
     const g = fresh();
-    const nayu = put(g, 'P1', 'x_noesis_7', 0);
-    g.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_1', uses: 0 }];
-    g.me('P1').deck = ['u_yan_1', 'u_yan_1', 'u_yan_1', 'u_yan_1'];
-    g.fire(nayu, 'onDeploy', {});
-    ok(g.me('P1').hand.length === 3, '那由多的固有不应再由部署自动触发');
-    const atk0 = nayu.atk;
-    const hp0 = nayu.hpMax;
-    const r = g.action('P1', { type: 'inherent', uid: nayu.uid });
-    ok(r.ok, '那由多应能手动发动固有：' + (r.error || ''));
-    ok(nayu.atk === atk0 + 20 && nayu.hpMax === hp0 + 20, '弃 2 张手牌应 +20/+20，实际 ' + nayu.atk + '/' + nayu.hpMax);
-    ok(g.me('P1').hand.length === 3, '弃 2 张再抽 2 张，手牌数量应不变');
-    ok(g.me('P1').ap === 3, '那由多固有不消耗行动点');
-  }
-  {
-    const g = fresh();
-    const nayu = put(g, 'P1', 'x_noesis_7', 0);
-    g.me('P1').hand = [];
-    const r = g.action('P1', { type: 'inherent', uid: nayu.uid });
-    ok(!r.ok, '那由多没有手牌时应拒绝发动固有');
-    ok(nayu.inherentUsed === false, '拒绝时不应消耗回合次数');
-  }
-  {
-    const g = fresh();
     const rikka = put(g, 'P1', 'x_chuunibyou_7', 0);
     g.me('P1').hand = [];
     g.me('P1').discard = ['u_yan_1'];
