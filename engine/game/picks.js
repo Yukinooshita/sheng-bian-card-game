@@ -72,24 +72,25 @@ module.exports = {
   },
 
 
-  /* 沙耶香：选择修复任意场上单位，或跳过（生命 +1） */
+  /* 选择修复任意场上单位（item.devices 为真时含装置），跳过按 item.skipHeal 回生命 */
   doRepairPick(pid, a) {
-    const p = this.me(pid);
-    const item = (p.pending || []).find((x) => x.kind === 'repairPick');
+    const p = this.me(pid), item = (p.pending || []).find((x) => x.kind === 'repairPick');
     if (!item) fail('现在没有要修复的单位');
+    const label = item.label || '美树沙耶香', heal = item.skipHeal == null ? 1 : (Number(item.skipHeal) || 0);
     let chosen = null;
     if (a.skip !== true) {
       const uid = String(a.uid || '');
-      chosen = this.owUnit(pid, uid) || this.foe(pid).field.find((u) => u && !u.dead && u.uid === uid) || null;
+      chosen = this.owUnit(pid, uid) || this.foe(pid).field.find((u) => u && !u.dead && u.uid === uid)
+        || (item.devices ? this.unitOnField(uid) : null) || null;
       if (!chosen) fail('需要选择一个场上单位');
     }
     p.pending = p.pending.filter((x) => x !== item);
     if (chosen) {
       this.repairUnit(chosen);
-      this.log(`${p.name} 选择修复 ${chosen.name}（美树沙耶香）。`);
+      this.log(`${p.name} 选择修复 ${chosen.name}（${label}）。`);
     } else {
-      p.life += 1;
-      this.log(`${p.name} 跳过修复，生命 +1（美树沙耶香），现有 ${p.life}。`);
+      p.life += heal;
+      this.log(heal > 0 ? `${p.name} 跳过修复，生命 +${heal}（${label}），现有 ${p.life}。` : `${p.name} 跳过修复（${label}）。`);
     }
     return { ok: true };
   },

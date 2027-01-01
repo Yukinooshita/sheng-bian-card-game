@@ -54,6 +54,11 @@
     return !!(item && FIELD_KINDS.indexOf(item.kind) >= 0);
   }
 
+  /* 修复待选跳过时的回血量：默认沙耶香 +1，本间芽衣子为 0（跳过不回血） */
+  function repairSkipHeal(item) {
+    return item && item.skipHeal != null ? (Number(item.skipHeal) || 0) : 1;
+  }
+
   /* 一方场上的单位 + 装置（去掉空槽） */
   function sidePool(pl) {
     return (pl.field || []).concat(pl.devices || []).filter(Boolean);
@@ -74,7 +79,8 @@
     const isDev = !!(u.kw && u.kw.device);
     const uid = String(u.uid);
     if (kind === 'repairPick') {
-      return isDev ? { ok: false, why: '只能选择场上的单位（不含装置）' } : { ok: true, why: '' };
+      if (isDev && !item.devices) return { ok: false, why: '只能选择场上的单位（不含装置）' };
+      return { ok: true, why: '' };
     }
     if (kind === 'ritualAllyPick') {
       if (!own) return { ok: false, why: '这个效果只能选择己方场上的单位' };
@@ -149,7 +155,8 @@
       case 'exilePick':
         return '规则：可选双方场上任意单位与装置（不含来源自身）；隐匿与不可被放逐的目标不能选，不能跳过';
       case 'repairPick':
-        return '规则：选任意场上单位（含自己/敌方）修复；或跳过获得生命 +1';
+        return '规则：选任意场上单位（含自己/敌方' + (item.devices ? '与装置' : '') + '）修复；' +
+          (repairSkipHeal(item) > 0 ? '或跳过获得生命 +' + repairSkipHeal(item) : '也可以跳过（不修复任何单位）');
       case 'immediateAttackPick':
         return '规则：必须完成这次立即攻击，不能跳过或做其它操作';
       case 'handToGravePick':
@@ -183,7 +190,8 @@
         return (item.reason || '弃牌') + ' · 已选 ' + S.pickSel.size + '/' + item.n;
       case 'repairPick': {
         const t = pickTargets(item);
-        return (t.me.length + t.foe.length) ? (item.reason || '选择要修复的单位') : '场上没有单位：跳过修复，生命 +1。';
+        if (t.me.length + t.foe.length) return item.reason || '选择要修复的单位';
+        return repairSkipHeal(item) > 0 ? '场上没有单位：跳过修复，生命 +' + repairSkipHeal(item) + '。' : '场上没有可选的单位：直接跳过。';
       }
       case 'immediateAttackPick':
         return (item.reason || '选择立即攻击的目标') + ' · 还需攻击 ' + (item.remaining || 1) + ' 次（必须完成）';
@@ -264,7 +272,10 @@
       return;
     }
     if (item.kind === 'repairPick') {
-      skipBtn('跳过（生命 +1）', '不修复任何单位，获得生命 +1', { type: 'repairPick', skip: true });
+      const heal = repairSkipHeal(item);
+      skipBtn(heal > 0 ? '跳过（生命 +' + heal + '）' : '跳过（不修复）',
+        heal > 0 ? '不修复任何单位，获得生命 +' + heal : '不修复任何单位，直接跳过',
+        { type: 'repairPick', skip: true });
       return;
     }
     if (item.kind === 'immediateAttackPick') {

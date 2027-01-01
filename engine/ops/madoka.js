@@ -8,14 +8,35 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { cidOf, handEntry } = require('../shared');
+const { cidOf, handEntry, otherOf } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
   const foe = this.foe(pid);
   switch (e.op) {
     // 沙耶香：修复 1 个任意场上单位，否则生命 +1（选择/跳过由玩家决定）
+    // e.devices 为真时（本间芽衣子）：候选含双方装置、跳过按 e.skipHeal 回血、机器人从同一池按 rng 选
     case 'repairChoice': {
+      const label = e.label || '美树沙耶香';
+      const skipHeal = e.skipHeal == null ? (Number(e.fallbackHeal) || 1) : (Number(e.skipHeal) || 0);
+      if (e.devices === true) {
+        const pool = this.fieldUnits(pid).concat(this.fieldUnits(otherOf(pid)));
+        if (!pool.length) {
+          this.log(`${me.name} 场上没有可修复的单位，跳过（${label}）。`);
+          break;
+        }
+        if (this.isHuman(pid)) {
+          this.pushPending(pid, {
+            kind: 'repairPick', devices: true, skipHeal, label,
+            reason: `${label}：选择要修复的单位（含装置，可跳过）`
+          });
+          break;
+        }
+        const one = pool[this.rng.int(pool.length)];
+        this.repairUnit(one);
+        this.log(`${me.name} 选择修复 ${one.name}（${label}）。`);
+        break;
+      }
       if (this.isHuman(pid)) {
         this.pushPending(pid, { kind: 'repairPick', reason: '美树沙耶香：选择要修复的单位（可跳过）' });
         break;

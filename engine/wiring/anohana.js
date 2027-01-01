@@ -7,14 +7,14 @@
  */
 module.exports = {
 
-  // 本间芽衣子：部署修复 1 张；亡计对所有单位 10
+  // 本间芽衣子：部署时手选修复 1 张任意单位或装置（可跳过、跳过不回血）；亡计对双方单位与装置 10
   x_anohana_1: {
     effects: {
-      onDeploy: [{ op: 'healFull', target: 'allyMostWounded' }],
+      onDeploy: [{ op: 'repairChoice', devices: true, skipHeal: 0, label: '本间芽衣子' }],
       onDeath: [{ op: 'damageAllUnits', value: 10 }]
     }
   },
-  // 波波：受伤抽 1
+  // 久川铁道：受到实际伤害抽 1
   x_anohana_2: { effects: { onDamaged: [{ op: 'draw', value: 1 }] } },
   // 安城鸣子：敌方受伤单位多受 20
   x_anohana_3: { kw: { woundedBonus: 20 } },
