@@ -115,12 +115,12 @@ function c2Step(g, flow) {
   }
   return { done: true };
 }
-// 榊原恒一候选：双方场上单位与装置（含己方）；敌方按通用隐匿判定，排除「不受敌方指令影响」的单位
+// 榊原恒一候选：双方场上单位与装置（含己方）；敌方仅按通用隐匿判定（immuneCmd 只免敌方指令卡，单位效果照常影响）
 function bounceCandidates(g, pid) {
   const out = [];
   ['P1', 'P2'].forEach((q) => g.fieldUnits(q).forEach((u) => {
     if (!u || u.dead) return;
-    if (u.owner !== pid && (!g.targetable(pid, u) || (u.kw && u.kw.immuneCmd))) return;
+    if (u.owner !== pid && !g.targetable(pid, u)) return;
     out.push(u);
   }));
   return out;
