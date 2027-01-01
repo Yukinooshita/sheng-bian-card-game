@@ -405,4 +405,95 @@ module.exports = function run(t) {
     ok(g4.me('P1').hand.length === 0 && g4.me('P1').discard.length === 1, '只抽到 2 张按实际张数结算：召回 1、弃掉其余 1');
     ok(g4.me('P1').field.some((x) => x && ['u_yan_1', 'u_yan_2'].indexOf(x.cardId) >= 0), '召回的 1 张应入场');
   }
+  console.log('— Another：榊原恒一部署手选双方任意单位或装置返回手牌 —');
+  {
+    const gi = fresh({ interactive: true }), dev = gi.makeUnit('x_gqux_12', 'P1'); // 候选含双方单位与装置（含己方）
+    const ally = put(gi, 'P1', 'u_yan_1', 0), foe = put(gi, 'P2', 'u_yan_2', 0, 300),
+      hidden = put(gi, 'P2', 'x_another_5', 1); // hidden 敌方隐匿
+    gi.me('P1').devices.push(dev); gi.me('P1').hand = [];
+    gi.beginDeploy('P1', gi.makeUnit('x_another_5', 'P1'), { slot: 0, ascend: false, log: 'test' });
+    const it = gi.me('P1').pending[0], uids = it ? it.uids || [] : [];
+    ok(gi.me('P1').pending.length === 1 && it.kind === 'suppress' && it.mode === 'anotherBounce', '应挂起「选择 1 张返回手牌」待选');
+    ok(uids.indexOf(String(dev.uid)) >= 0 && uids.indexOf(String(ally.uid)) >= 0
+      && uids.indexOf(String(foe.uid)) >= 0 && uids.indexOf(String(hidden.uid)) < 0, '候选含双方单位与装置（含己方），敌方隐匿（其己方有非隐匿单位）不可选');
+    ok(gi.action('P1', { type: 'suppressPick', uid: dev.uid }).ok
+      && gi.me('P1').devices.length === 0 && gi.me('P1').hand.length === 3, '选择装置返回手牌应成功，其所有者 +1 手牌并抽 2');
+    ok(gi.me('P1').hand.some((c) => c.cid === 'x_gqux_12' && c.kw && c.kw.device && c.kw.attach),
+      '装置返回手牌后仍是装置、固有关键词不失去');
+  }
+  { // 双方空场跳过且无抽牌
+    const g2 = fresh(), hand02 = g2.me('P2').hand.length, t2 = g2.makeUnit('x_another_5', 'P1');
+    g2.me('P1').hand = [];
+    g2.beginDeploy('P1', t2, { slot: 0, ascend: false, log: 'test' });
+    ok(g2.me('P2').hand.length === hand02 && !g2.me('P1').pending.length
+      && g2.me('P1').field[0] && g2.me('P1').field[0].cardId === 'x_another_5', '双方空场应跳过且无抽牌、无待选，榊原恒一仍应入场');
+  }
+  console.log('— Another：见崎鸣部署墓地顶 3 张、召回 1、手牌加入墓地底 —');
+  {
+    // 非抽牌事件取最近 3 张（含指令牌）；手选召回；3 张手牌加入墓地底并触发进入阵亡区时
+    const gi = fresh({ interactive: true }), mei = gi.makeUnit('x_another_6', 'P1');
+    put(gi, 'P1', 'u_yan_1', 0);
+    gi.me('P1').field[1] = null; // 为召回留一个空部署槽
+    gi.me('P1').hand = []; gi.me('P1').grave = ['u_yan_1', 'u_yan_2', 'x_another_c3', 'x_another_2'];
+    const draws = [], origDraw = gi.draw.bind(gi), foeHand0 = gi.me('P2').hand.length;
+    gi.draw = (pid, n, reason, opts) => { draws.push(pid); return origDraw(pid, n, reason, opts); };
+    gi.beginDeploy('P1', mei, { slot: 0, ascend: false, log: 'test' });
+    ok(gi.me('P1').field.filter(Boolean).length === 1 && draws.length === 0,
+      '取墓地顶是非抽牌事件，选完前见崎鸣不应入场');
+    ok(gi.me('P1').hand.map((c) => c.cid).join(',') === 'x_another_2,x_another_c3,u_yan_2'
+      && gi.me('P1').grave.length === 1
+      && gi.me('P1').pending.length === 1 && gi.me('P1').pending[0].kind === 'drawGravePick'
+      && gi.me('P1').pending[0].mode === 'recallGraveTop', '按最近进入顺序取顶 3 张（含指令牌），墓地剩最老 1 张并挂起召回待选');
+    ok(gi.action('P1', { type: 'drawGravePick', index: 2 }).ok
+      && gi.me('P1').pending.length === 2 && gi.me('P1').pending[0].kind === 'slotPick'
+      && gi.me('P1').pending[1].kind === 'handToGravePick', '召回选择应成功并挂起选位与墓地底待选');
+    ok(gi.action('P1', { type: 'slotPick', slot: 1 }).ok, '召回选位应成功');
+    ok(gi.action('P1', { type: 'handToGravePick', hand: 0 }).ok
+      && gi.me('P2').hand.length === foeHand0 + 2, '第 1 张入墓地底应成功，弃牌触发进入阵亡区时（藤冈未咲双方各抽 2）');
+    ok(gi.action('P1', { type: 'handToGravePick', hand: 1 }).ok
+      && gi.action('P1', { type: 'handToGravePick', hand: 1 }).ok, '第 2、3 张入墓地底应成功');
+    const grave = gi.me('P1').grave.map((c) => (c && c.cid) || c);
+    ok(grave.length === 4 && grave[grave.length - 1] === 'u_yan_1'
+      && gi.me('P1').hand.length === 1 && gi.me('P1').hand[0].cid === 'x_another_c3',
+      '弃牌加入墓地底（数组开头，最老 u_yan_1 留顶），只弃 3 张、剩余指令牌留在手牌');
+    ok(gi.me('P1').field.some((x) => x && x.cardId === 'u_yan_2')
+      && gi.me('P1').field.some((x) => x && x.cardId === 'x_another_6'), '待选完成后召回的 u_yan_2 与见崎鸣均应入场');
+  }
+  { // 非交互：墓地与手牌不足时取光弃光（无空部署槽时召回的牌留在手牌）
+    const g3 = fresh(), mei3 = g3.makeUnit('x_another_6', 'P1');
+    g3.me('P1').hand = [{ cid: 'u_yan_4', uses: 0 }]; g3.me('P1').grave = ['u_yan_5'];
+    g3.beginDeploy('P1', mei3, { slot: 0, ascend: false, log: 'test' });
+    const grave3 = g3.me('P1').grave.map((c) => (c && c.cid) || c);
+    ok(g3.me('P1').hand.length === 0 && grave3.length === 1 && grave3[0] === 'u_yan_4', '不足时取光弃光，弃牌入墓地底');
+    ok(g3.me('P1').field.some((x) => x && x.cardId === 'u_yan_5')
+      && g3.me('P1').field.some((x) => x && x.cardId === 'x_another_6'), '取回的 1 张自动召回入场，见崎鸣也应入场');
+  }
+  console.log('— Another：三神怜子额外抽牌弃 1 与动态隐匿 —');
+  {
+    const gi = fresh({ interactive: true }); // 额外抽牌由实际抽牌方手选弃 1
+    put(gi, 'P1', 'x_another_7', 0);
+    gi.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_2', uses: 0 }];
+    gi.draw('P2', 2, '效果');
+    ok(gi.me('P2').pending.length === 1 && gi.me('P2').pending[0].kind === 'handToGravePick' && !gi.me('P1').pending.length, '应由实际抽牌方挂起手选待选，不挂拥有者名下');
+    ok(gi.action('P2', { type: 'handToGravePick', hand: 0 }).ok
+      && gi.me('P2').grave.length === 1 && gi.me('P2').hand.length === 3, '实际抽牌方弃 1 张入墓地且效果本身不抽牌');
+    const g2 = fresh();
+    put(g2, 'P1', 'x_another_7', 0); put(g2, 'P1', 'x_another_7', 1);
+    g2.me('P2').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_2', uses: 0 }];
+    g2.draw('P2', 1, '效果');
+    ok(g2.me('P2').grave.length === 2 && g2.me('P2').hand.length === 1, '两张怜子同场时抽牌方各弃 1 张');
+    const g3 = fresh();
+    put(g3, 'P1', 'x_another_7', 0); g3.draw('P2', 1, '未使用行动点');
+    ok(g3.me('P2').grave.length === 0 && !g3.me('P2').pending.length, '回合结束未用行动点抽牌不应触发');
+  }
+  { // 动态隐匿：排除自身；己方有其它隐匿单位或装置时失去，移除后恢复
+    const g = fresh(), riko = put(g, 'P1', 'x_another_7', 0);
+    ok(riko.kw.stealth === true, '单独在场应拥有隐匿（判定排除自身）');
+    put(g, 'P1', 'x_another_5', 1);
+    ok(!riko.kw.stealth, '己方有其它隐匿单位时失去隐匿');
+    g.me('P1').field[1] = null; g.recalcAll();
+    ok(riko.kw.stealth === true, '移除后恢复隐匿');
+    g.me('P1').devices.push(g.makeUnit('x_another_5', 'P1')); g.recalcAll();
+    ok(!riko.kw.stealth, '隐匿装置也计入判定');
+  }
 };

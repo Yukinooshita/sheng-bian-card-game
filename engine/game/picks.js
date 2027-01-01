@@ -20,6 +20,7 @@ module.exports = {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'suppress');
     if (!item) fail('现在没有要选择的压制目标');
+    if (item.mode === 'anotherBounce') return anotherOps.bouncePick(this, pid, item, a); // 榊原恒一：返回手牌，不可跳过
     if (item.status === 'pressure') {
       if (a.skip === true) fail('这个效果不能跳过');
       const one = this.unitOnField(a.uid);
@@ -49,7 +50,6 @@ module.exports = {
     }
     return { ok: true };
   },
-
 
   /* 暴走：从「狂岩射手 / 由宇」二选一加入手牌，然后继续收尾指令；
    * 学院孤岛三选一带 canSkip：skip 时不加牌，同样继续收尾指令 */
@@ -133,6 +133,7 @@ module.exports = {
     if (!(i >= 0 && i < p.hand.length)) fail('选择不合法');
     p.pending = p.pending.filter((x) => x !== item);
     if (item.mode === 'anotherGrave') return anotherOps.gravePick(this, pid, item, i);
+    if (item.mode === 'anotherGraveBottom') return anotherOps.graveBottomPick(this, pid, item, i); // 见崎鸣：墓地底
     const card = p.hand.splice(i, 1)[0];
     this.toGrave(pid, card);
     this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入墓地（奇迹与魔法）。`);
@@ -237,8 +238,7 @@ module.exports = {
   },
 
 
-  /* 犬吠埼风：从刚抽到的牌里选 1 张放入阵亡区（保留格挡，只触发进入阵亡区时）；
-   * mode=returnRest（樱木）/ mode=recallRest（风见）按 Another 口径在 ops/another.js 解析 */
+  /* 犬吠埼风：从刚抽到的牌里选 1 张放入阵亡区；mode=returnRest（樱木）/ recallRest（风见）/ recallGraveTop（见崎鸣）按 Another 口径在 ops/another.js 解析 */
   doDrawGravePick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'drawGravePick');
@@ -252,6 +252,7 @@ module.exports = {
     p.pending = p.pending.filter((x) => x !== item);
     if (item.mode === 'returnRest') return anotherOps.returnRest(this, pid, item, idx);
     if (item.mode === 'recallRest') return anotherOps.recallRest(this, pid, item, idx);
+    if (item.mode === 'recallGraveTop') return anotherOps.recallGraveTop(this, pid, item, idx);
     p.hand.splice(handIdx, 1);
     this.toGrave(pid, card);
     this.log(`${p.name} 将从抽到的牌中选中的 ${CARDS[card.cid].name} 放入阵亡区。`);

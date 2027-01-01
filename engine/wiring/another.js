@@ -28,18 +28,19 @@ module.exports = {
   x_another_4: {
     effects: { onGrave: [{ op: 'drawThenRecallRest', value: 3 }] }
   },
-  // 榊原恒一：隐匿；部署时返回 1 张敌方单位，其主人抽 2 张
+  // 榊原恒一：隐匿；部署时手选双方场上任意 1 张单位或装置（含己方）返回其所有者手牌，其所有者抽 2
   x_another_5: {
-    effects: { onDeploy: [{ op: 'bounceEnemyDraw', value: 2 }] }
+    effects: { onDeploy: [{ op: 'bounceAnyDraw', value: 2 }] }
   },
-  // 见崎鸣：隐匿；部署时从墓地召回 1 张，弃 3 张手牌
+  // 见崎鸣：隐匿；部署时墓地顶 3 张加入手牌（非抽牌事件），从中召回 1 张，3 张手牌加入墓地底
   x_another_6: {
-    effects: {
-      onDeploy: [{ op: 'recall', from: 'grave', value: 1 }, { op: 'discardToGrave', value: 3 }]
-    }
+    effects: { onDeploy: [{ op: 'graveTopRecallDiscard', value: 3 }] }
   },
-  // 三神怜子：隐匿（已在 cards_extra 的 kw 里）；额外抽牌触发暂未接线
-  x_another_7: {},
+  // 三神怜子：隐匿为动态判定（recalc 的 stealthIfNoOtherStealth，排除自身）；
+  // 任何额外抽牌事件时由实际抽牌方手选 1 张手牌加入墓地
+  x_another_7: {
+    effects: { onExtraDraw: [{ op: 'extraDrawDiscard' }] }
+  },
   // 意外：弃 2 张手牌，使 1 个己方单位 +40/+30、等级变 Ⅲ，并立即攻击
   x_another_c1: {
     target: 'allyUnit',

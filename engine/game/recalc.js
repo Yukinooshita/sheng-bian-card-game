@@ -257,6 +257,8 @@ module.exports = {
         });
       });
     });
+    // 4.5 三神怜子的动态隐匿：己方除自身外无其它隐匿单位或装置时拥有隐匿，否则失去
+    this.stealthIfNoOtherStealth();
     // 5. 995 上限：光环结算完、刷新血量之前，对双方场上单位与装置的攻/血上限截断
     ['P1', 'P2'].forEach((pid) => {
       const p = this.me(pid);
@@ -302,6 +304,26 @@ module.exports = {
         }
       }
     }
+  },
+
+
+  // 三神怜子：动态隐匿（排除自身，装置计入）：己方除自身外无其它隐匿单位或装置时拥有隐匿，否则失去。
+  // 印刷隐匿是默认状态，条件不满足时移除、恢复后放回；同名卡互不计入对方，避免两张怜子互相判定来回摆动。
+  // 决策先收集后统一应用：同一次重算里不互相影响，结果与槽位顺序无关。
+  stealthIfNoOtherStealth() {
+    const decisions = [];
+    ['P1', 'P2'].forEach((pid) => {
+      this.me(pid).field.forEach((u) => {
+        if (!u || u.dead || u.cardId !== 'x_another_7') return;
+        const other = this.fieldUnits(pid).some((x) => x && !x.dead && x !== u
+          && x.cardId !== 'x_another_7' && x.kw && x.kw.stealth);
+        decisions.push({ u, lose: other });
+      });
+    });
+    decisions.forEach((d) => {
+      if (d.lose) delete d.u.kw.stealth;
+      else d.u.kw.stealth = true;
+    });
   },
 
 
