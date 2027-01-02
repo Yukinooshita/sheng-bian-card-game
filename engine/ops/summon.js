@@ -46,6 +46,7 @@ module.exports = function (pid, source, e, ctx, t) {
           // 装备按装备主人与自身格挡/随牌永久加成入弃牌区
           (u.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block, ...carryOf(eq) }));
           u.equip = [];
+          this.leaveField(u, slot, { death: false });
         });
         // 装置视为位于槽 1..n 之后的额外部署槽队列
         qp.devices.slice().forEach((d) => {
@@ -57,6 +58,7 @@ module.exports = function (pid, source, e, ctx, t) {
           // 装置身上的装备同样按主人与格挡/随牌永久加成收进 items 并清空
           (d.equip || []).forEach((eq) => items.push({ owner: eq.owner || q, cid: eq.cid, kind: 'equip', block: !!eq.block, ...carryOf(eq) }));
           d.equip = [];
+          this.leaveField(d, -1, { death: false });
         });
         qp.devices = [];
       });

@@ -22,6 +22,7 @@
     repairPick: '选择要修复的单位',
     immediateAttackPick: '选择立即攻击的目标',
     handToGravePick: '选择要放入墓地的手牌',
+    handToDeckPick: '选择要放回牌库顶的手牌',
     graveUnitPick: '从墓地选择单位',
     viewHandBottomPick: '查看敌方手牌',
     exilePick: '选择要放逐的单位',
@@ -175,6 +176,8 @@
             ? '规则：点手牌多选，必须正好选满 ' + item.max + ' 张才能确认；已选的牌再点一次取消'
             : '规则：点手牌任意多选（最多 ' + item.max + ' 张，可以一张都不选），再点确认；已选的牌再点一次取消')
           : '规则：每一步都不能取消或撤回';
+      case 'handToDeckPick':
+        return '规则：点手牌多选，必须正好选满 ' + item.max + ' 张才能确认；已选的牌再点一次取消';
       case 'graveUnitPick':
         return item.zone === 'discard'
           ? '规则：从己方弃牌区选 1 张单位牌加入手牌' + (item.canSkip ? '；也可以跳过本次取回' : '；不能跳过')
@@ -218,6 +221,8 @@
       case 'handToGravePick':
         if (item.any) return (item.reason || '选择任意张手牌加入墓地') + ' · 已选 ' + S.pickSel.size + '/' + item.max + ' 张';
         return (item.reason || '选择 1 张手牌放入墓地') + '（不可取消）';
+      case 'handToDeckPick':
+        return (item.reason || '选择要放回牌库顶的手牌') + ' · 已选 ' + S.pickSel.size + '/' + item.max + ' 张';
       case 'graveUnitPick':
         if (item.zone === 'discard') {
           return (item.reason || '从己方弃牌区选择 1 张单位加入手牌') + (item.canSkip ? '（可跳过）' : '');
@@ -316,6 +321,24 @@
         S.pickOrder = [];
         btn.disabled = true;
         send({ t: 'action', action: { type: 'handToGravePick', cards } });
+      };
+      body.appendChild(btn);
+      return;
+    }
+    if (item.kind === 'handToDeckPick') {
+      // 必须选满 max 张（不足时 max 就是全部手牌）：选满才可确认，确认后把手牌下标一并发出
+      const n = S.pickSel.size;
+      const full = n === item.max;
+      const btn = E('button', 'btn primary pick-confirm',
+        full ? '确认放回牌库顶这 ' + n + ' 张' : '还要再选 ' + (item.max - n) + ' 张');
+      btn.disabled = !full;
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const cards = [...S.pickSel];
+        S.pickSel.clear();
+        S.pickOrder = [];
+        btn.disabled = true;
+        send({ t: 'action', action: { type: 'handToDeckPick', cards } });
       };
       body.appendChild(btn);
       return;

@@ -9,7 +9,7 @@ const DB = require('../cards');
 const DEFAULTS = require('../config');
 const CARDS = DB.cards;
 const DECKS = DB.decks;
-const { fail, shuffle, r5, zoneEntry, zoneEntryWithKw, handEntry, carryOf } = require('../shared');
+const { otherOf, fail, shuffle, r5, zoneEntry, zoneEntryWithKw, handEntry, carryOf } = require('../shared');
 
 module.exports = {
 
@@ -38,41 +38,29 @@ module.exports = {
 
 
   // 返回手牌 / 牌库顶：统一处理“离场”与“被返回”触发（含装置）
+  // 池田千岁（kw.bounceToDeck）：被返回单位的对手场上有存活千岁时改道牌库顶；显式 toDeckTop 仍为 true
   bounceUnit(u, toDeckTop) {
     if (!u || u.dead) return false;
     const p = this.me(u.owner);
     const idx = p.field.findIndex((x) => x && x.uid === u.uid);
     const di = idx < 0 ? (p.devices || []).findIndex((d) => d && d.uid === u.uid) : -1;
     if (idx < 0 && di < 0) return false;
+    const deckTop = !!toDeckTop || this.fieldUnits(otherOf(u.owner)).some((x) => x && !x.dead && x.kw && x.kw.bounceToDeck);
     if (idx >= 0) p.field[idx] = null; else p.devices.splice(di, 1);
     (u.equip || []).forEach((e) => this.toDiscard(e.owner || u.owner, e, '装备随主人离场', e.block));
     u.equip = [];
     u.dead = true;
     this.clearDiscardPenalty(u);
-    if (toDeckTop) {
+    if (deckTop) {
       p.deck.push(zoneEntryWithKw(u)); this.log(`${u.name} 被返回牌库顶。`);
     } else {
       p.hand.push(handEntry(u));
       this.log(`${u.name} 被返回手牌。`);
     }
-    this.fire(u, 'onLeaveField', { toDeckTop: !!toDeckTop });
-    this.notifyReturn(u.owner);
+    this.leaveField(u, idx >= 0 ? idx : -1, { toDeckTop: deckTop });
+    this.notifyReturn(u.owner, deckTop ? 2 : 1);
     this.recalcAll();
     return true;
-  },
-
-  // 有人被返回时：手牌里的“被返回成长”卡累积（杉浦绫乃）
-  notifyReturn(pid) {
-    ['P1', 'P2'].forEach((q) => {
-      this.me(q).hand.forEach((h) => {
-        const def = CARDS[h.cid];
-        const v = def && def.kw && def.kw.handBuffOnReturn;
-        if (!v) return;
-        h.hAtk = (h.hAtk || 0) + v;
-        h.hHp = (h.hHp || 0) + v;
-        this.log(`${this.me(q).name} 手牌中的 ${def.name} 累计 +${h.hAtk}/+${h.hHp}（直到其回合结束）。`);
-      });
-    });
   },
 
 
@@ -88,6 +76,7 @@ module.exports = {
     u.dead = true;
     this.clearDiscardPenalty(u);
     p.exile.push(zoneEntry(u));
+    this.leaveField(u, idx, { death: false });
     this.fire(u, 'onExile', {});
     this.fireCard(u.owner, u.cardId, 'onExile');
     this.log(`${u.name} 被除外。`);
@@ -165,6 +154,7 @@ module.exports = {
     u.dead = true;
     this.clearDiscardPenalty(u);
     p.exile.push(zoneEntry(u));
+    this.leaveField(u, idx, { death: false });
     this.fireCard(owner, u.cardId, 'onExile');
     this.log(`${u.name} 被放逐，将在第 ${this.turn + 1} 回合开始时召回。`);
     p.pendingRecall = p.pendingRecall || [];
@@ -208,6 +198,7 @@ module.exports = {
     this.clearDiscardPenalty(u);
     p.grave.push(zoneEntry(u));
     this.log(`${u.name} 被消灭，进入阵亡区。`);
+    this.leaveField(u, -1, { death: false });
     this.fireCard(owner, u.cardId, 'onGrave');
     this.recalcAll();
     return true;

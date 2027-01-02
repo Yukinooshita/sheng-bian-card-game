@@ -7,7 +7,7 @@
  */
 const DB = require('../cards');
 const CARDS = DB.cards;
-const { otherOf, fail, shuffle, zoneEntry, handEntry } = require('../shared');
+const { otherOf, fail, shuffle, handEntry } = require('../shared');
 
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
@@ -34,18 +34,12 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'bounceEnemyOne': {
       const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
       if (!list.length) { this.log('敌方没有单位。'); break; }
-      this.bounceUnit(list[this.rng.int(list.length)], this.ownHasKw(pid, 'bounceToDeck'));
+      this.bounceUnit(list[this.rng.int(list.length)]);
       break;
     }
-    // 随机 1 张敌方手牌放回牌库底（杉浦绫乃离场）
+    // 敌方 1 张手牌放回其牌库顶（杉浦绫乃离场）：走 handToDeckTopAny（手牌所有者手选，每张计 1 次被返回）
     case 'bounceEnemyHand': {
-      const fp = this.foe(pid);
-      if (!fp.hand.length) break;
-      const i = this.rng.int(fp.hand.length);
-      const card = fp.hand.splice(i, 1)[0];
-      // 手牌放回牌库底保留格挡/随牌永久加成
-      fp.deck.unshift(zoneEntry(card));
-      this.log(`${fp.name} 的 1 张手牌被返回牌库底（${CARDS[card.cid].name}）。`);
+      this.handToDeckTopAny(otherOf(pid), { value: 1, reason: '绫乃：选择 1 张手牌放回牌库顶（必须选满）' });
       break;
     }
     // 鹰白一夜亡计：除外墓地 25 张，召回千夜

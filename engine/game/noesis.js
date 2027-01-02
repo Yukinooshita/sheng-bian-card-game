@@ -1,13 +1,14 @@
 'use strict';
 /**
- * engine/game/noesis.js — 共享待选：手选任意张手牌入墓（handToGravePick 的 any 模式）
+ * engine/game/noesis.js — 共享待选：手选任意张手牌入墓（handToGravePick 的 any 模式）、
+ * 手选放回牌库顶（handToDeckPick）
  * 与场上目标手选待选（fieldPick）；回合结束与续跑流程在 engine/game/turnend.js
  *
  * 这些方法会被 engine.js 装配到 Game.prototype 上。
  * 待选条目会进快照与回放，所以里面只放纯数据（不塞可变单位对象）。
  */
 const CARDS = require('../cards').cards;
-const { fail, otherOf, cidOf, handEntry } = require('../shared');
+const { fail, otherOf, cidOf, handEntry, zoneEntryWithKw } = require('../shared');
 const anotherOps = require('../ops/another'); // Another（樱木/赤泽/风见）待选解析在 engine/ops/another.js
 const handOps = require('../ops/hand'); // 终末（shoujoendDownTo）手选入墓待选解析在 engine/ops/hand.js
 
@@ -119,6 +120,68 @@ module.exports = {
     const src = pickSource(item, pid);
     // 续跑效果可能要看“加入了几张”（每加入 1 张 +N 之类）
     const ctx = { handToGraveCount: list.length };
+    (Array.isArray(item.after) ? item.after : []).forEach((e) => this.applyEffect(pid, src, e, ctx));
+    this.sweepDead();
+    return { ok: true };
+  },
+
+  /* ---------------- 手选放回牌库顶待选（手牌 → 牌库顶） ---------------- */
+
+  /* 开一次「手牌所有者手选 N 张放回其牌库顶」：必选满、不足全选、空手跳过；
+   * 真人挂起 handToDeckPick 待选（手牌全都要放回时没有选择余地，直接放）；非交互按 rng 取满；
+   * after 是纯数据续跑效果，拿到 ctx.handToDeckCount（放回了几张） */
+  handToDeckTopAny(pid, opts) {
+    const o = opts || {};
+    const p = this.me(pid);
+    const want = Math.max(0, o.value == null ? 1 : Number(o.value) || 0);
+    const limit = Math.min(want, p.hand.length);
+    const item = {
+      kind: 'handToDeckPick', exact: true, max: limit,
+      reason: o.reason || `选择 ${limit} 张手牌放回牌库顶（必须选满）`,
+      after: Array.isArray(o.after) ? o.after : [],
+      src: srcOf(o)
+    };
+    if (limit <= 0) {
+      this.log(`${p.name} 没有手牌，跳过放回牌库顶。`);
+      return this.handToDeckTopRun(pid, item, []);
+    }
+    if (this.isHuman(pid) && limit < p.hand.length) {
+      this.pushPending(pid, item);
+      return { ok: true };
+    }
+    const pool = p.hand.map((_, i) => i);
+    const picks = [];
+    for (let k = 0; k < limit; k++) picks.push(pool.splice(this.rng.int(pool.length), 1)[0]);
+    return this.handToDeckTopRun(pid, item, picks);
+  },
+
+  /* 放回牌库顶待选提交：cards 为手牌下标数组，必须选满 max 张 */
+  doHandToDeckPick(pid, a) {
+    const p = this.me(pid);
+    const item = (p.pending || []).find((x) => x.kind === 'handToDeckPick');
+    if (!item) fail('现在没有要放回牌库顶的手牌');
+    const picks = Array.isArray(a.cards) ? [...new Set(a.cards.map(Number))] : [];
+    const limit = item.max == null ? p.hand.length : Number(item.max);
+    if (picks.some((i) => !(i >= 0 && i < p.hand.length))) fail('选择不合法');
+    if (item.exact && picks.length !== limit) fail(`必须选择 ${limit} 张手牌`);
+    p.pending = p.pending.filter((x) => x !== item);
+    return this.handToDeckTopRun(pid, item, picks);
+  },
+
+  /* 逐张放到牌库顶（降序取下标，多张按手牌原序、靠前者在顶），每张计 1 次被返回，再按 after 续跑 */
+  handToDeckTopRun(pid, item, picks) {
+    const p = this.me(pid);
+    const list = (picks || []).slice().sort((x, y) => y - x);
+    list.forEach((i) => {
+      const card = p.hand.splice(i, 1)[0];
+      if (card) p.deck.push(zoneEntryWithKw(card));
+    });
+    if (list.length) {
+      this.log(`${p.name} 将 ${list.length} 张手牌放回牌库顶。`);
+      this.notifyReturn(pid, list.length);
+    }
+    const src = pickSource(item, pid);
+    const ctx = { handToDeckCount: list.length };
     (Array.isArray(item.after) ? item.after : []).forEach((e) => this.applyEffect(pid, src, e, ctx));
     this.sweepDead();
     return { ok: true };

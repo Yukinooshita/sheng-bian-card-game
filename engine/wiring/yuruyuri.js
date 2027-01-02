@@ -7,9 +7,9 @@
  */
 module.exports = {
 
-  // 池田千岁：敌方单位返回时改为回牌库顶
+  // 池田千岁：敌方单位返回时改为回牌库顶（改道判定在 units.js:bounceUnit，按被返回单位的对手场上是否有千岁）
   x_yuruyuri_1: { kw: { bounceToDeck: true } },
-  // 吉川千夏：离场时相邻 +10/+10，抽 1
+  // 吉川千夏：离场时按离场前槽位使左右紧邻己方单位 +10/+10（sourceAdjacent 取 ctx.slot），再抽 1
   x_yuruyuri_2: {
     effects: { onLeaveField: [
       { op: 'buff', atk: 10, hp: 10, target: 'sourceAdjacent' },

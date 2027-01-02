@@ -314,13 +314,15 @@ module.exports = {
     const n = units.length;
     if (!n) return;
     units.forEach((u) => {
-      p.field[p.field.findIndex((x) => x === u)] = null;
+      const idx = p.field.findIndex((x) => x === u);
+      p.field[idx] = null;
       // 装备按主人进弃牌区并保留格挡标记；单位进牌库保留格挡标记
       (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e, '漫无止境的八月', e.block));
       u.equip = [];
       u.dead = true;
       this.clearDiscardPenalty(u);
       p.deck.push(zoneEntry(u));
+      this.leaveField(u, idx, { death: false });
     });
     for (let k = 0; k < n; k++) {
       const entry = p.discard.pop();

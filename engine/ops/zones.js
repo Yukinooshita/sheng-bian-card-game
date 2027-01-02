@@ -150,24 +150,15 @@ module.exports = function (pid, source, e, ctx, t) {
       this.draw(otherOf(pid), e.value || 1, '效果');
       break;
     }
-    // 随机弹回 1 个敌方单位，其主人抽 N 张
+    // 随机弹回 1 个敌方单位，其主人抽 N 张（走 bounceUnit：离场时触发、被返回计数与千岁改道一致）
     case 'bounceEnemyDraw': {
       const fp = this.foe(pid);
       const list = this.filterCommandTargets(pid, fp.field.filter(Boolean), ctx);
       if (!list.length) { this.log('敌方场上没有单位。'); break; }
       const one = list[this.rng.int(list.length)];
-      const idx = fp.field.findIndex((u) => u === one);
-      fp.field[idx] = null;
-      // 装备随宿主离场：按装备主人进弃牌区并保留格挡/随牌永久加成
-      (one.equip || []).forEach((eq) => this.toDiscard(eq.owner || one.owner, eq, '装备随主人离场', eq.block));
-      one.equip = [];
-      // 返回手牌保留格挡/随牌永久加成
-      fp.hand.push(handEntry(one));
-      one.dead = true;
-      this.clearDiscardPenalty(one);
-      this.log(`${one.name} 被返回手牌，${fp.name} 抽 ${e.value || 2} 张。`);
+      if (!this.bounceUnit(one, false)) break;
+      this.log(`${fp.name} 抽 ${e.value || 2} 张。`);
       this.draw(fp.id, e.value || 2, '单位被返回');
-      this.recalcAll();
       break;
     }
     // 场上等级总和更低的一方失去生命
@@ -223,6 +214,18 @@ module.exports = function (pid, source, e, ctx, t) {
         }
       });
       this.recalcAll();
+      break;
+    }
+    // 手牌放回牌库顶：手牌所有者手选 N 张（必选满、不足全选、空手跳过；非交互 rng），
+    // 逐张进其牌库顶，每张计 1 次被返回；side='foe' 时选的是敌方手牌，after 为续跑效果
+    case 'handToDeckTop': {
+      const who = e.side === 'foe' ? otherOf(pid) : pid;
+      this.handToDeckTopAny(who, {
+        value: e.value == null ? 1 : Number(e.value),
+        after: e.after || [],
+        reason: e.reason || '',
+        src: { owner: pid, name: source && source.name ? source.name : '' }
+      });
       break;
     }
     default:

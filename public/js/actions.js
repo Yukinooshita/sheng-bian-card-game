@@ -182,7 +182,10 @@
     // 效果让玩家自己弃牌 / 手选任意张入墓：这时才允许同时选中多张；单张放入墓地则是点一张直接发
     const pend = pendingList()[0];
     if (pend) {
-      if (pend.kind === 'discard' || (pend.kind === 'handToGravePick' && pend.any)) { togglePickCard(i, pend); return; }
+      if (pend.kind === 'discard' || (pend.kind === 'handToGravePick' && pend.any) || pend.kind === 'handToDeckPick') {
+        togglePickCard(i, pend);
+        return;
+      }
       if (pend.kind === 'handToGravePick') {
         S.detailOff = false;
         send({ t: 'action', action: { type: 'handToGravePick', hand: i } });

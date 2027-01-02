@@ -24,7 +24,7 @@ module.exports = {
         return { ok: false, error: '对局尚未开始' };
       } else if (a.type === 'discardPick' || a.type === 'allyDamagePick' || a.type === 'suppressPick'
         || a.type === 'repairPick' || a.type === 'immediateAttackPick'
-        || a.type === 'handToGravePick' || a.type === 'graveUnitPick'
+        || a.type === 'handToGravePick' || a.type === 'handToDeckPick' || a.type === 'graveUnitPick'
         || a.type === 'viewHandBottomPick' || a.type === 'addOneOfPick' || a.type === 'slotPick'
         || a.type === 'exilePick' || a.type === 'drawGravePick' || a.type === 'destroyLowPick'
         || a.type === 'ritualAllyPick' || a.type === 'harmOrLifePick' || a.type === 'feastPick'
@@ -35,7 +35,7 @@ module.exports = {
           : a.type === 'suppressPick' ? this.doSuppressPick(pid, a)
           : a.type === 'repairPick' ? this.doRepairPick(pid, a)
           : a.type === 'immediateAttackPick' ? this.doImmediateAttackPick(pid, a)
-          : a.type === 'handToGravePick' ? this.doHandToGravePick(pid, a)
+          : a.type === 'handToGravePick' ? this.doHandToGravePick(pid, a) : a.type === 'handToDeckPick' ? this.doHandToDeckPick(pid, a)
           : a.type === 'graveUnitPick' ? this.doGraveUnitPick(pid, a)
           : a.type === 'slotPick' ? this.doSlotPick(pid, a)
           : a.type === 'addOneOfPick' ? this.doAddOneOfPick(pid, a)

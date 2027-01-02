@@ -36,7 +36,8 @@ module.exports = {
   /* ---------------- 效果执行 ---------------- */
 
   fire(unit, hook, ctx) {
-    if (!unit || unit.dead) return;
+    // 离场时触发（onLeaveField）在单位已标记 dead 之后结算，所以对它放行 dead
+    if (!unit || (unit.dead && hook !== 'onLeaveField')) return;
     const def = CARDS[unit.cardId];
     const list = def && def.effects && def.effects[hook];
     if (!list) return;
@@ -44,6 +45,29 @@ module.exports = {
     const c = ctx || {};
     const src = Object.prototype.hasOwnProperty.call(c, 'source') ? c.source : unit;
     list.forEach((e) => this.applyEffect(unit.owner, unit, e, Object.assign({}, c, { source: src })));
+  },
+
+
+  /* 移场统一出口：调用方先记下离场前槽位（部署槽下标，装置为 -1），移出场上后调本方法；
+   * 同一次离场只触发一次 onLeaveField，ctx.slot 供「离场时按原槽位找相邻」的效果使用 */
+  leaveField(u, slot, extra) {
+    if (!u || u.leaveFired) return;
+    u.leaveFired = true;
+    this.fire(u, 'onLeaveField', Object.assign({ slot: slot == null ? -1 : slot, death: false }, extra || {}));
+  },
+
+
+  // 有人被返回时：手牌里的“被返回成长”卡按返回次数累积（杉浦绫乃；返回手牌传 1、返回牌库顶传 2）
+  notifyReturn(pid, n) {
+    const times = Math.max(1, Number(n) || 1);
+    ['P1', 'P2'].forEach((q) => this.me(q).hand.forEach((h) => {
+      const def = CARDS[h.cid];
+      const v = def && def.kw && def.kw.handBuffOnReturn;
+      if (!v) return;
+      h.hAtk = (h.hAtk || 0) + v * times;
+      h.hHp = (h.hHp || 0) + v * times;
+      this.log(`${this.me(q).name} 手牌中的 ${def.name} 累计 +${h.hAtk}/+${h.hHp}（直到其回合结束）。`);
+    }));
   },
 
 
@@ -82,11 +106,12 @@ module.exports = {
       case 'allAlliesExceptSelf': return { units: me.field.filter((u) => u && u !== source) };
       // 双方场上所有单位（“场上所有单位”类效果）
       case 'allUnits': return { units: me.field.concat(foe.field).filter(Boolean) };
-      // 效果来源自己左右相邻的己方单位
+      // 效果来源自己左右相邻的己方单位（来源已离场时按离场前槽位 ctx.slot 找相邻；空槽断开、装置区不算相邻）
       case 'sourceAdjacent': {
         if (!source || !source.uid) return { units: [] };
-        const idx = me.field.findIndex((u) => u === source);
-        if (idx < 0) return { units: [] };
+        let idx = me.field.findIndex((u) => u === source);
+        if (idx < 0 && ctx && ctx.slot != null) idx = Number(ctx.slot);
+        if (!(idx >= 0)) return { units: [] };
         return { units: [me.field[idx - 1], me.field[idx + 1]].filter((u) => u && u !== source) };
       }
       // 己方等级刚好等于 N 的单位（N 写在 e.level）

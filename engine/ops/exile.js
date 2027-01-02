@@ -95,7 +95,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (foeList.length) target = foeList[this.rng.int(foeList.length)];
       else if (ownList.length) { target = ownList[this.rng.int(ownList.length)]; own = true; }
       if (!target) { this.log('没有可以返回的单位。'); break; }
-      this.bounceUnit(target, this.ownHasKw(pid, 'bounceToDeck'));
+      this.bounceUnit(target);
       if (own && source && !source.dead) {
         if (e.allyAtk) source.atkMod += this.r5(e.allyAtk);
         if (e.allyHp) source.hpMod += e.allyHp;
@@ -109,9 +109,8 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'bounceAllAtMost': {
       const maxLv = e.maxLevel || 3;
       const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.filterCommandTargets(pid, this.me(q).field.filter((u) => u && u.level <= maxLv), ctx)), []);
-      const toDeck = this.ownHasKw(pid, 'bounceToDeck');
       list.forEach((u) => {
-        if (this.bounceUnit(u, toDeck)) {
+        if (this.bounceUnit(u)) {
           const allies = me.field.filter(Boolean);
           if (allies.length) {
             const pick = allies[this.rng.int(allies.length)];
@@ -127,7 +126,7 @@ module.exports = function (pid, source, e, ctx, t) {
     case 'bounceOwnGainAp': {
       let n = 0;
       me.field.filter((u) => u && u !== source).slice(0, e.value || 2).forEach((u) => {
-        if (this.bounceUnit(u, false)) n += 1;
+        if (this.bounceUnit(u)) n += 1;
       });
       if (n) {
         me.ap += (e.ap || 4);
@@ -140,7 +139,7 @@ module.exports = function (pid, source, e, ctx, t) {
       const list = me.field.filter((u) => u && u !== source);
       if (!list.length) { this.log('没有可以返回的己方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
-      this.bounceUnit(pick, this.ownHasKw(pid, 'bounceToDeck'));
+      this.bounceUnit(pick);
       me.ap += 1;
       me.nextDeploySwift = true;
       this.log(`${me.name} 获得 1 点行动点，下一张部署的单位具有闪击。`);
@@ -152,7 +151,7 @@ module.exports = function (pid, source, e, ctx, t) {
       if (!list.length) { this.log('没有可以攻击的己方单位。'); break; }
       const pick = list[this.rng.int(list.length)];
       this.forceAttack(pick);
-      if (!pick.dead) this.bounceUnit(pick, this.ownHasKw(pid, 'bounceToDeck'));
+      if (!pick.dead) this.bounceUnit(pick);
       break;
     }
     // 恢复 1 张己方其它单位/装置的冲击并让它立即攻击（神乐光）

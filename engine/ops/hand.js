@@ -21,14 +21,14 @@ module.exports = function (pid, source, e, ctx, t) {
         break;
       }
       let n = 0;
-      list.slice(0, 2).forEach((u) => { if (this.bounceUnit(u, this.ownHasKw(pid, 'bounceToDeck'))) n += 1; });
+      list.slice(0, 2).forEach((u) => { if (this.bounceUnit(u)) n += 1; });
       this.log(`返回了 ${n} 张敌方单位。`);
       break;
     }
     // 娱乐部：返回 1 张单位，敌方下 2 回合无法抽牌
     case 'bounceAndBlockDraw': {
       const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
-      if (list.length) this.bounceUnit(list[this.rng.int(list.length)], this.ownHasKw(pid, 'bounceToDeck'));
+      if (list.length) this.bounceUnit(list[this.rng.int(list.length)]);
       this.foe(pid).noDrawTurns = Math.max(this.foe(pid).noDrawTurns || 0, e.value || 2);
       this.log(`${this.foe(pid).name} 下 ${e.value || 2} 个回合无法抽牌。`);
       break;

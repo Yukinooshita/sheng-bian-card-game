@@ -119,7 +119,7 @@ module.exports = {
       this.triggerDiscardPenalty(unit);
       this.fireCard(unit.owner, unit.cardId, 'onDiscard');
     }
-    this.fire(unit, 'onLeaveField', { death: true });
+    this.leaveField(unit, idx, { death: true });
     this.notifyAllyDeath(unit.owner, unit);
     this.recalcAll();
     // 单位离场可能让已挂起的场上目标待选失去全部候选（如小夜美自己就是唯一候选）：按无目标跳过结掉

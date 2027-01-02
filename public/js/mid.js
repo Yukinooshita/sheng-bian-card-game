@@ -158,6 +158,8 @@
                 ? (pend.any
                   ? ('选择任意张手牌放入墓地（' + (pend.reason || '效果') + '）：直接点手牌多选（最多 ' + pend.max + ' 张，也可以一张都不选），再点确认。')
                   : ('选择 1 张手牌放入墓地（' + (pend.reason || '效果') + '）：这一步不能取消。'))
+                : pend.kind === 'handToDeckPick'
+                  ? ('选择 ' + pend.max + ' 张手牌放回牌库顶（' + (pend.reason || '效果') + '）：直接点手牌多选（必须选满 ' + pend.max + ' 张），再点确认。')
                 : pend.kind === 'graveUnitPick'
                   ? ('从己方阵亡区选择 1 张单位加入手牌（' + (pend.reason || '效果') + '）：这一步不能取消。')
                   : pend.kind === 'viewHandBottomPick'

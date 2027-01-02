@@ -226,7 +226,7 @@ module.exports = {
           u.equip = [];
           // 材料卡进弃牌区：先触发满开标记的永久账本，再落弃牌区并保留它的格挡与随牌永久加成
           this.triggerDiscardPenalty(u);
-          this.toDiscard(pid, u, '升变材料');
+          this.toDiscard(pid, u, '升变材料'); this.leaveField(u, idx, { death: false });
           this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
         }
       });
@@ -282,7 +282,7 @@ module.exports = {
       else (u.equip || []).forEach((e) => this.toDiscard(e.owner || pid, e, '升变材料装备', e.block));
       u.equip = [];
       this.triggerDiscardPenalty(u);
-      this.toDiscard(pid, u, '升变材料');
+      this.toDiscard(pid, u, '升变材料'); this.leaveField(u, srcSlot, { death: false });
       this.fireCard(pid, u.cardId, 'onUpgradeMaterial', { upgradeTo: card.cid });
     } finally {
       this._upgradingCard = prevUpgrading;
@@ -339,7 +339,7 @@ module.exports = {
       owner: pid, block: !!src.blockGranted,
       defense: (def.kw && def.kw.equipDefense) || 0, ...carryOf(src)
     });
-    this.recalcAll();
+    this.leaveField(src, slot, { death: false }); this.recalcAll();
     this.log(`${p.name} 把 ${src.name} 装备到 ${host.name}（+${def.atk || 0}/+${def.hp || 0}）。`);
     if (def.kw && def.kw.equipRepair) this.repairUnit(host);
     if (def.kw && def.kw.equipSwift) {
@@ -374,7 +374,7 @@ module.exports = {
       owner: pid, block: !!dev.blockGranted,
       defense: b.defense || 0, counter: b.counter || 0, ...carryOf(dev)
     });
-    this.recalcAll();
+    this.leaveField(dev, -1, { death: false }); this.recalcAll();
     this.log(`${p.name} 把装置 ${dev.name} 装备到 ${host.name}（+${dev.atk || 0}/+${dev.hp || 0}${b.defense ? '，+' + b.defense + ' 防御' : ''}${b.counter ? '，+' + b.counter + ' 反击' : ''}）。`);
     return { ok: true };
   },

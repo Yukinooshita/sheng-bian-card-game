@@ -125,15 +125,12 @@ function bounceCandidates(g, pid) {
   }));
   return out;
 }
-// 返回手牌：保留格挡与随牌永久加成，其所有者抽 N 张（一次抽牌事件）
+// 返回手牌：走 bounceUnit（离场时触发、被返回计数、千岁改道与格挡保留），其所有者抽 N 张（一次抽牌事件）
 function bounceToHand(g, one, n) {
-  const owner = one.owner, p = g.me(owner), fi = p.field.findIndex((x) => x === one);
-  if (fi >= 0) p.field[fi] = null; else p.devices = p.devices.filter((d) => d !== one);
-  (one.equip || []).forEach((eq) => g.toDiscard(eq.owner || owner, eq, '装备随主人离场', eq.block));
-  one.equip = []; p.hand.push(handEntry(one)); one.dead = true;
-  g.clearDiscardPenalty(one);
-  g.log(`${one.name} 被返回手牌，${p.name} 抽 ${n} 张。`);
-  g.draw(owner, n, '单位被返回'); g.recalcAll();
+  const owner = one.owner, p = g.me(owner);
+  if (!g.bounceUnit(one, false)) return;
+  g.log(`${p.name} 抽 ${n} 张（单位被返回）。`);
+  g.draw(owner, n, '单位被返回');
 }
 // 见崎鸣第③步：手牌加入墓地底（最老一端），只触发进入阵亡区时
 function graveBottom(g, pid, card, who) {

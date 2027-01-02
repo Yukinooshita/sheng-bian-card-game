@@ -44,6 +44,7 @@ module.exports = {
       this.clearDiscardPenalty(dev);
       p.hand.push(handEntry(dev));
       this.log(`${dev.name} 耐久耗尽，被 ${recaller.name} 召回手牌。`);
+      this.leaveField(dev, -1, { death: false });
       return;
     }
     // 默认进阵亡区算阵亡：满开标记直接消除，不触发进入弃牌区时
@@ -53,7 +54,7 @@ module.exports = {
     // doubleDeathrattle 只双倍亡计（commands.js:doDeathrattle），不双倍阵亡时 / 进入阵亡区时
     this.fireCard(dev.owner, dev.cardId, 'onDie');
     this.fireCard(dev.owner, dev.cardId, 'onGrave');
-    this.fire(dev, 'onLeaveField', { death: true });
+    this.leaveField(dev, -1, { death: true });
     this.notifyAllyDeath(dev.owner, dev);
     this.recalcAll();
   },
@@ -75,6 +76,7 @@ module.exports = {
     // 与 killUnit 进弃牌区同口径：先触发满开标记的永久账本，再结算牌面「进入弃牌区时」
     this.triggerDiscardPenalty(dev);
     this.fireCard(dev.owner, dev.cardId, 'onDiscard');
+    this.leaveField(dev, -1, { death: false });
     this.recalcAll();
     this.settleEmptyFieldPicks();
   },
