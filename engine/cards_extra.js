@@ -277,7 +277,7 @@ const decks = [
   },
   {
     id: "shoujoend", name: "少女终末旅行", faction: "终",
-    desc: "【实验】亡计与行动点压制，双方一起慢慢耗尽。", wip: true,
+    desc: "亡计与行动点压制，双方一起慢慢耗尽。",
     units: [["x_shoujoend_1",12],["x_shoujoend_2",6],["x_shoujoend_3",3],["x_shoujoend_4",1],["x_shoujoend_5",1],["x_shoujoend_6",1]],
     commands: ["x_shoujoend_c1","x_shoujoend_c2","x_shoujoend_c3"]
   },

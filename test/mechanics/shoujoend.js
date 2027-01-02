@@ -9,6 +9,7 @@
  *   shoujoend-05 大雪（回合开始 -1、双方叠加、AP 0 不扣不计数、亡计 4 张废墟）
  *   shoujoend-06 神明（每发动 1 次亡计双方弃牌区顶进阵亡区、拥有者先、回合结束 ≥4 拿神明）
  *   shoujoend-07 千都（部署后敌方含装置耐久 -1、装置走损失耐久时、亡计按失去行动点弃 2 张）
+ * 收尾批 B4（shoujoend-11：去实验标记、旧断言迁入并加严）的断言在 test/mechanics/shoujoend_b4.js（本文件已到 500 行上限后拆出）
  */
 module.exports = function run(t) {
   const { ok, fresh, put, DB } = t;

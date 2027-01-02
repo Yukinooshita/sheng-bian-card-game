@@ -22,7 +22,8 @@ const batches = [
   require('./mechanics/noesis'),
   require('./mechanics/noesis_b3'),
   require('./mechanics/noesis_b4'),
-  require('./mechanics/shoujoend')
+  require('./mechanics/shoujoend'),
+  require('./mechanics/shoujoend_b4')
 ];
 const t = createHarness({ deckSize: 30 });
 batches.forEach((run) => run(t));

@@ -207,16 +207,6 @@ module.exports = function run(t) {
     g2.fire(sp, 'onGrave', {});
     ok(g2.me('P1').field.filter(Boolean).length === 1, '阵亡触发不应直接移除自己');
   }
-  console.log('— 少女终末旅行：行动点压制、亡计 —');
-  {
-    const g = fresh();
-    g.fireCard('P1', 'x_shoujoend_1', 'onDeath');
-    ok(g.me('P1').apDebt >= 1 && g.me('P2').apDebt >= 1, '废墟亡计应让双方下回合少 1 AP');
-    const g2 = fresh();
-    put(g2, 'P1', 'x_shoujoend_6', 0);
-    g2.endTurn('P1');
-    ok(g2.me('P2').ap === 2, '大雪应让回合开始失去 1 点行动点，实际 ' + g2.me('P2').ap);
-  }
   console.log('— 摇曳百合：返回牌库顶、被返回成长 —');
   {
     const g = fresh();

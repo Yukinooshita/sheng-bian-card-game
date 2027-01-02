@@ -7,6 +7,7 @@
  *   4. noesis-05 迁移自 batch4 的 NOeSIS 旧断言（人偶装置、遥进墓地、小夜美弃手牌加伤）
  *   5. noesis-15 追杀：8 张那由多进弃牌区（不进墓地、不触发入墓），洗回牌库后仍能抽到并部署
  * 批次 B3（noesis-07..10）的断言在 test/mechanics/noesis_b3.js（本文件超 500 行后拆出）
+ * 少女终末旅行（shoujoend）的断言不在本文件：见 test/mechanics/shoujoend.js 与收尾批拆出的文件。
  */
 const { Game, replay } = require('../../engine/engine');
 
@@ -218,36 +219,6 @@ module.exports = function run(t) {
 
   console.log('— noesis-03：指令耐久上限（usesBeforeExile）—');
   {
-    ok(DB.cards.x_shoujoend_c1.usesBeforeExile === 2, '回忆应带 usesBeforeExile: 2');
-    const g = fresh({ interactive: true });
-    g.me('P1').ap = 10;
-    g.me('P1').hand = [{ cid: 'x_shoujoend_c1', uses: 0 }, { cid: 'x_shoujoend_c1', uses: 0 }, { cid: 'x_shoujoend_c1', uses: 0 }];
-    g.me('P1').discard = ['u_yan_1']; // 让「从弃牌区选 1 张单位」有事可做
-    const r1 = g.action('P1', { type: 'command', hand: 0 });
-    ok(r1.ok, '第 1 次使用回忆应成功：' + (r1.error || ''));
-    // 回忆改为「从弃牌区手选 1 张单位回手（可跳过）」：先挂起 graveUnitPick 待选，答完指令才收尾
-    const unitPick = g.me('P1').pending.find((x) => x.kind === 'graveUnitPick');
-    ok(!!unitPick && unitPick.zone === 'discard' && unitPick.canSkip === true,
-      '回忆应挂起弃牌区选单位待选（zone=discard、可跳过）');
-    const pickBase = g.action('P1', { type: 'graveUnitPick', index: 0 });
-    ok(pickBase.ok && countIn(g.me('P1').hand, 'u_yan_1') === 1 && countIn(g.me('P1').discard, 'u_yan_1') === 0,
-      '选中弃牌区单位应回手并从弃牌区移除：' + (pickBase.error || ''));
-    ok(g.me('P1').commandUses.x_shoujoend_c1 === 1 && countIn(g.me('P1').discard, 'x_shoujoend_c1') === 1 && countIn(g.me('P1').exile, 'x_shoujoend_c1') === 0,
-      '回忆第 1 次使用进弃牌区（耐久 2 还没到上限）');
-    const snap = g.snapshot();
-    const r2 = g.action('P1', { type: 'command', hand: 0 });
-    ok(r2.ok && g.me('P1').commandUses.x_shoujoend_c1 === 2 && countIn(g.me('P1').exile, 'x_shoujoend_c1') === 1,
-      '回忆第 2 次使用效果照常结算后进除外区');
-    ok(countIn(g.me('P1').discard, 'x_shoujoend_c1') === 1, '第 2 次不再进弃牌区');
-    // 快照恢复后次数与除外结果都在，照同一动作再走一遍结果一致
-    g.restore(snap);
-    ok(g.me('P1').commandUses.x_shoujoend_c1 === 1 && countIn(g.me('P1').exile, 'x_shoujoend_c1') === 0,
-      '快照恢复后指令次数与除外区回到恢复点');
-    const r2b = g.action('P1', { type: 'command', hand: 0 });
-    ok(r2b.ok && g.me('P1').commandUses.x_shoujoend_c1 === 2 && countIn(g.me('P1').exile, 'x_shoujoend_c1') === 1,
-      '恢复后第 2 次使用仍按耐久 2 除外');
-  }
-  {
     // 回放一致：只用动作（手牌与次数都由种子推出来），重放后次数与除外结果一致
     DB.cards.t_noesis_dur2 = {
       id: 't_noesis_dur2', name: '测试耐久2', type: 'command', cost: 1, usesBeforeExile: 2,
@@ -283,30 +254,8 @@ module.exports = function run(t) {
     }
   }
   {
-    // 洗回牌库后次数继续累计（记在玩家身上）
+    // 一次性指令仍 1 次除外；上限为 1 的指令首次即除外（普通指令默认第 3 次后除外由卡组机制断言覆盖，不在此重复）
     const g = fresh({ interactive: true });
-    g.me('P1').ap = 10;
-    g.me('P1').hand = [{ cid: 'x_shoujoend_c1', uses: 0 }, { cid: 'x_shoujoend_c1', uses: 0 }];
-    g.action('P1', { type: 'command', hand: 0 });
-    ok(g.me('P1').commandUses.x_shoujoend_c1 === 1 && countIn(g.me('P1').discard, 'x_shoujoend_c1') === 1, '第 1 次使用后进弃牌区');
-    // 洗回牌库：把弃牌区那条回忆塞回牌库
-    const idx = g.me('P1').discard.findIndex((x) => cidOf(x) === 'x_shoujoend_c1');
-    g.me('P1').deck.push(g.me('P1').discard.splice(idx, 1)[0]);
-    const r2 = g.action('P1', { type: 'command', hand: 0 });
-    ok(r2.ok && g.me('P1').commandUses.x_shoujoend_c1 === 2 && countIn(g.me('P1').exile, 'x_shoujoend_c1') === 1,
-      '洗回牌库后次数继续累计，第 2 次使用仍按耐久 2 除外');
-  }
-  {
-    // 普通指令仍第 3 次后除外；一次性指令仍 1 次除外；上限为 1 的指令首次即除外
-    const g = fresh({ interactive: true });
-    const plain = { cid: 'x_shoujoend_c2', pid: 'P1' };
-    g.finishCommandCard('P1', Object.assign({}, plain));
-    ok(countIn(g.me('P1').discard, 'x_shoujoend_c2') === 1 && countIn(g.me('P1').exile, 'x_shoujoend_c2') === 0, '普通指令第 1 次使用进弃牌区');
-    g.finishCommandCard('P1', Object.assign({}, plain));
-    ok(countIn(g.me('P1').discard, 'x_shoujoend_c2') === 2 && countIn(g.me('P1').exile, 'x_shoujoend_c2') === 0, '普通指令第 2 次使用仍进弃牌区');
-    g.finishCommandCard('P1', Object.assign({}, plain));
-    ok(g.me('P1').commandUses.x_shoujoend_c2 === 3 && countIn(g.me('P1').exile, 'x_shoujoend_c2') === 1,
-      '普通指令第 3 次使用后进除外区（默认上限不变）');
 
     const onceCard = { cid: 'x_chuunibyou_ct1', pid: 'P1' };
     ok(DB.cards.x_chuunibyou_ct1.once === true, '妄想是一次性指令');
