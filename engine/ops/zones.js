@@ -22,11 +22,13 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${e.key === 'defense' ? '防御' : (e.key === 'counter' ? '反击' : e.key)} ${e.value >= 0 ? '+' : ''}${e.value}。`);
       break;
     }
-    // 耐久 -N（归零按凋亡规则进阵亡区/弃牌区）
+    // 耐久 -N（装置走损失耐久时与装置离场规则；普通单位归零按凋亡规则进阵亡区/弃牌区）
     case 'durMinus': {
+      const minus = Number(e.value) || 1;
       t.units.forEach((u) => {
-        u.dur -= Number(e.value) || 1;
-        this.log(`${u.name} 耐久 -${e.value || 1}（剩 ${u.dur}）。`);
+        if (u.kw && u.kw.device) { this.loseDeviceDur(u, minus); return; }
+        u.dur -= minus;
+        this.log(`${u.name} 耐久 -${minus}（剩 ${u.dur}）。`);
         if (u.dur <= 0) this.killUnit(u, !!u.kw.wither);
       });
       break;

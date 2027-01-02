@@ -32,7 +32,7 @@ module.exports = {
   // 千都：部署后敌方全体耐久 -1；亡计按本回合失去的行动点让敌方弃 2
   x_shoujoend_4: {
     effects: {
-      onAfterDeploy: [{ op: 'durMinus', value: 1, target: 'allEnemyUnits' }],
+      onAfterDeploy: [{ op: 'durMinus', value: 1, target: 'allEnemyUnitsWithDevices' }],
       onDeath: [{ op: 'apSpentPunish', mode: 'discard', value: 2 }]
     }
   },

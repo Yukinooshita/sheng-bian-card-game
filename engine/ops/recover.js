@@ -100,6 +100,9 @@ module.exports = function (pid, source, e, ctx, t) {
         const def = CARDS[cid];
         if (def && def.effects && def.effects.onDeath) {
           this.log(`亡计触发：${def.name}。`);
+          // 回忆触发的亡计与手动发动同口径：先计次数并触发「每发动亡计」的连锁（神明），再结算该亡计效果
+          p.deathrattleCount = (p.deathrattleCount || 0) + 1;
+          p.field.forEach((u) => { if (u && !u.dead) this.fire(u, 'onDeathrattle', { cardId: cid }); });
           def.effects.onDeath.forEach((ef) => this.applyEffect(pid, { owner: pid, name: def.name }, ef, {}));
         }
       });
@@ -125,7 +128,7 @@ module.exports = function (pid, source, e, ctx, t) {
     }
     // 弃牌区顶的牌进入阵亡区（神明）
     case 'millTopDiscardToGrave': {
-      const sides = e.side === 'both' ? ['P1', 'P2'] : [pid];
+      const sides = e.side === 'both' ? [pid, otherOf(pid)] : [pid];
       sides.forEach((q) => {
         const p = this.me(q);
         for (let k = 0; k < (e.value || 1); k++) {

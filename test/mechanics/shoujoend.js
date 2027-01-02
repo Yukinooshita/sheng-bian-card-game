@@ -5,6 +5,10 @@
  *   shoujoend-02 自动机械（双方回合结束触发、队列顺序、交互弃牌续跑、亡计）
  *   shoujoend-03 废墟（亡计：双方下回合各少拿 1 点，可叠加）
  *   shoujoend-04 都市（4 张废墟进弃牌区、双方下回合各少拿 2 点、费用与除外）
+ * 少女终末旅行批次 B2 断言：
+ *   shoujoend-05 大雪（回合开始 -1、双方叠加、AP 0 不扣不计数、亡计 4 张废墟）
+ *   shoujoend-06 神明（每发动 1 次亡计双方弃牌区顶进阵亡区、拥有者先、回合结束 ≥4 拿神明）
+ *   shoujoend-07 千都（部署后敌方含装置耐久 -1、装置走损失耐久时、亡计按失去行动点弃 2 张）
  */
 module.exports = function run(t) {
   const { ok, fresh, put, DB } = t;
@@ -136,6 +140,31 @@ module.exports = function run(t) {
     g3.endTurn('P1');
     ok(g3.me('P2').ap === 0 && g3.me('P2').apEffectLossThisTurn === 3,
       '债 2 后只剩 1 点：两张大雪只扣到 0 为止，合计记 2 + 1 = 3，实际记 ' + g3.me('P2').apEffectLossThisTurn);
+
+    // 先手自己的回合开始同样 -1（基础 3 点 → 2 点）
+    const g0 = fresh();
+    put(g0, 'P1', 'x_shoujoend_6', 0);
+    g0.beginTurn();
+    ok(g0.me('P1').ap === 2 && g0.me('P1').apEffectLossThisTurn === 1,
+      '先手回合开始 AP 3→2 并记 1，实际 AP ' + g0.me('P1').ap);
+
+    // 回合开始行动点已经是 0（债 3）：大雪不扣也不计入
+    const gz = fresh();
+    put(gz, 'P1', 'x_shoujoend_6', 0);
+    gz.me('P1').apDebt = 3;
+    gz.beginTurn();
+    ok(gz.me('P1').ap === 0 && gz.me('P1').apEffectLossThisTurn === 3,
+      'AP 已为 0 时大雪不扣不计数（只留债务记的 3），实际 AP ' + gz.me('P1').ap + ' 记 ' + gz.me('P1').apEffectLossThisTurn);
+
+    // 亡计：4 张废墟进拥有者弃牌区，大雪本身经亡计发动进除外区
+    const gd = fresh();
+    gd.me('P1').grave = ['x_shoujoend_6'];
+    ok(gd.action('P1', { type: 'deathrattle', grave: 0 }).ok, '发动大雪亡计应成功');
+    ok(countIn(gd.me('P1').discard, 'x_shoujoend_1') === 4 && countIn(gd.me('P2').discard, 'x_shoujoend_1') === 0,
+      '4 张废墟进拥有者弃牌区，实际 P1 ' + countIn(gd.me('P1').discard, 'x_shoujoend_1')
+      + ' / P2 ' + countIn(gd.me('P2').discard, 'x_shoujoend_1'));
+    ok(countIn(gd.me('P1').exile, 'x_shoujoend_6') === 1 && gd.me('P1').grave.length === 0,
+      '大雪发动亡计后进除外区并离开阵亡区');
   }
   {
     // 未用行动点换牌不计；对方回合不清别家的统计，己方回合开始清零重计
@@ -334,5 +363,133 @@ module.exports = function run(t) {
     ok(g.action('P1', { type: 'command', hand: 0 }).ok, '第 3 次使用都市应成功');
     ok(countIn(g.me('P1').exile, 'x_shoujoend_c2') === 1 && g.me('P1').commandUses.x_shoujoend_c2 === 3,
       '第 3 次使用后进除外区并累计使用次数 3');
+  }
+
+  console.log('— shoujoend-06：神明（每发动 1 次亡计双方弃牌区顶进阵亡区；回合结束 ≥4 拿 1 张神明）—');
+  {
+    // 手动发动亡计：神明先于被发动的亡计效果结算，拥有者先、对方后各把弃牌区顶（最新进入）1 张放进阵亡区
+    const g = fresh(); put(g, 'P1', 'x_shoujoend_3', 0);
+    const p1 = g.me('P1'), p2 = g.me('P2');
+    p1.discard = ['u_yan_1', 'x_noesis_1']; p2.discard = ['x_noesis_1'];
+    p1.grave = ['x_shoujoend_6']; // 大雪亡计：会往拥有者弃牌区加 4 张废墟
+    const graveOrder = [], origToGrave = g.toGrave.bind(g);
+    g.toGrave = (q, raw, r, b) => { graveOrder.push(q + ':' + cidOf(raw)); return origToGrave(q, raw, r, b); };
+    ok(g.action('P1', { type: 'deathrattle', grave: 0 }).ok, '发动大雪亡计应成功');
+    ok(graveOrder.join('|') === 'P1:x_noesis_1|P2:x_noesis_1', '神明按拥有者先、对方后各把弃牌区顶 1 张放进阵亡区，实际 ' + graveOrder.join('|'));
+    ok(countIn(p1.grave, 'x_noesis_1') === 1 && countIn(p2.grave, 'x_noesis_1') === 1, '双方取的都是各自弃牌区最新进入的那张');
+    ok(countIn(p1.hand, 'x_noesis_6') === 1 && countIn(p2.hand, 'x_noesis_6') === 1, '进阵亡区各自触发进入阵亡区时（遥 → 各拿 1 张人偶）');
+    ok(countIn(p1.discard, 'x_shoujoend_1') === 4 && countIn(p1.discard, 'x_noesis_1') === 0,
+      '神明先结算：弃牌区顶在亡计加 4 张废墟之前取走（取到 x_noesis_1，不是新加的废墟）');
+    // 对方弃牌区为空：跳过对方，只处理拥有者自己的弃牌区
+    const ge = fresh(); put(ge, 'P1', 'x_shoujoend_3', 0);
+    ge.me('P1').discard = ['x_noesis_1']; ge.me('P1').grave = ['x_shoujoend_1'];
+    ok(ge.action('P1', { type: 'deathrattle', grave: 0 }).ok, '发动废墟亡计应成功');
+    ok(countIn(ge.me('P1').grave, 'x_noesis_1') === 1 && ge.me('P2').grave.length === 0 && countIn(ge.me('P2').hand, 'x_noesis_6') === 0,
+      '对方弃牌区为空时跳过（不报错、不产生墓地牌）');
+  }
+  {
+    // 回合结束：本回合发动 4 次拿 1 张神明，3 次不拿；场上两张神明各拿 1 张
+    const shr = (n) => {
+      const g = fresh(); put(g, 'P1', 'x_shoujoend_3', 0);
+      g.me('P1').grave = new Array(n).fill('x_shoujoend_1');
+      for (let k = 0; k < n; k++) ok(g.action('P1', { type: 'deathrattle', grave: 0 }).ok, '发动废墟亡计应成功');
+      return g;
+    };
+    const g4 = shr(4);
+    ok(g4.me('P1').deathrattleCount === 4, '本回合发动亡计次数记 4，实际 ' + g4.me('P1').deathrattleCount);
+    g4.me('P1').ap = 0; g4.endTurn('P1');
+    ok(countIn(g4.me('P1').hand, 'x_shoujoend_3') === 1, '4 次后回合结束拿 1 张神明，实际 ' + countIn(g4.me('P1').hand, 'x_shoujoend_3'));
+    ok(countIn(g4.me('P2').hand, 'x_shoujoend_3') === 0, '只有神明的拥有者拿到神明');
+    const g3 = shr(3); g3.me('P1').ap = 0; g3.endTurn('P1');
+    ok(countIn(g3.me('P1').hand, 'x_shoujoend_3') === 0, '3 次不足阈值 4，回合结束不拿神明');
+    const g2 = shr(4); put(g2, 'P1', 'x_shoujoend_3', 2); g2.me('P1').ap = 0; g2.endTurn('P1');
+    ok(countIn(g2.me('P1').hand, 'x_shoujoend_3') === 2, '场上两张神明各拿 1 张，实际 ' + countIn(g2.me('P1').hand, 'x_shoujoend_3'));
+  }
+  {
+    // 回合结束效果只在拥有者自己的回合触发：对方回合结束时己方神明不结算
+    const g = fresh(); put(g, 'P1', 'x_shoujoend_3', 0);
+    g.me('P1').ap = 0; g.me('P2').ap = 0;
+    g.endTurn('P1'); g.me('P1').deathrattleCount = 4; // 模拟 P1 已在己方回合发动 4 次
+    g.endTurn('P2'); ok(countIn(g.me('P1').hand, 'x_shoujoend_3') === 0, '对方回合结束不触发己方神明的回合结束效果');
+  }
+  {
+    // 回忆触发的亡计与手动发动同口径：同样先触发神明，并计入本回合发动次数
+    const g = fresh(); put(g, 'P1', 'x_shoujoend_3', 0);
+    const p1 = g.me('P1'), p2 = g.me('P2');
+    p1.grave = ['x_shoujoend_1']; p1.discard = ['u_yan_1', 'x_noesis_1']; p2.discard = ['x_noesis_1'];
+    p1.ap = 5; p1.hand = [{ cid: 'x_shoujoend_c1', uses: 0 }];
+    ok(g.action('P1', { type: 'command', hand: 0 }).ok, '施放回忆应成功');
+    ok(countIn(p1.grave, 'x_noesis_1') === 1 && countIn(p2.grave, 'x_noesis_1') === 1, '回忆触发的亡计同样让神明把双方弃牌区顶放进阵亡区');
+    ok(p1.deathrattleCount >= 1, '回忆触发的亡计计入本回合发动次数，实际 ' + p1.deathrattleCount);
+  }
+
+  console.log('— shoujoend-07：千都（部署后敌方全体含装置耐久 -1；亡计按失去的行动点让敌方弃 2 张）—');
+  {
+    // 部署后：敌方全部部署槽单位与装置各耐久 -1，己方不受影响
+    const g = fresh();
+    const a = put(g, 'P2', 'u_yan_1', 0), b = put(g, 'P2', 'u_yan_2', 1);
+    const dev = g.makeUnit('x_gqux_11', 'P2'); g.me('P2').devices.push(dev);
+    const ally = put(g, 'P1', 'u_yan_1', 2);
+    a.dur = 5; b.dur = 5; dev.dur = 5; ally.dur = 5; g.recalcAll();
+    g.beginDeploy('P1', g.makeUnit('x_shoujoend_4', 'P1'), { slot: 1, device: false, ascend: false, log: '' });
+    ok(g.me('P1').field[1] && g.me('P1').field[1].cardId === 'x_shoujoend_4', '千都应完成部署');
+    ok(a.dur === 4 && b.dur === 4, '敌方两个部署槽单位各耐久 -1，实际 ' + a.dur + '/' + b.dur);
+    ok(dev.dur === 4, '敌方装置同样耐久 -1，实际 ' + dev.dur);
+    ok(ally.dur === 5, '己方单位不受影响');
+  }
+  {
+    // 敌方耐久归零：非凋亡单位进弃牌区；装置按装置规则进阵亡区并触发损失耐久时
+    const g = fresh();
+    const u2 = put(g, 'P2', 'u_yan_1', 0); u2.dur = 1;
+    const dev2 = g.makeUnit('x_blacksouls2_7', 'P2'); // 怀表：损失耐久时对所有敌方单位造成 10 点伤害
+    g.me('P2').devices.push(dev2); dev2.dur = 1;
+    g.recalcAll();
+    const d0 = g.me('P2').discard.length;
+    g.beginDeploy('P1', g.makeUnit('x_shoujoend_4', 'P1'), { slot: 0, device: false, ascend: false, log: '' });
+    const qian = g.me('P1').field[0];
+    ok(countIn(g.me('P2').discard, 'u_yan_1') === 1 && g.me('P2').discard.length === d0 + 1, '非凋亡敌方单位耐久归零进弃牌区');
+    ok(g.me('P2').devices.length === 0 && countIn(g.me('P2').grave, 'x_blacksouls2_7') === 1, '敌方装置耐久归零按装置规则进阵亡区');
+    ok(qian.dmg === 10, '装置损失耐久时触发（怀表：对全体敌方单位 10 点伤害），实际 ' + qian.dmg);
+  }
+  {
+    // 亡计：本回合效果失去 2 点 → 敌方每 1 点弃 2 张；普通部署 / 攻击消耗不计
+    const g = fresh();
+    const atk1 = put(g, 'P1', 'u_yan_1', 0), atk2 = put(g, 'P1', 'u_yan_2', 1);
+    atk1.suppress = 1; atk2.suppress = 1;
+    const p1 = g.me('P1'), p2 = g.me('P2');
+    p1.ap = 6;
+    ok(g.action('P1', { type: 'attack', uid: atk1.uid, target: { kind: 'player' } }).ok, '第 1 次 1 层压制攻击应成功');
+    ok(g.action('P1', { type: 'attack', uid: atk2.uid, target: { kind: 'player' } }).ok, '第 2 次 1 层压制攻击应成功');
+    ok(p1.ap === 2 && p1.apEffectLossThisTurn === 2, '两次攻击共花 4 点、其中效果失去 2 点，实际 AP ' + p1.ap + ' 记 ' + p1.apEffectLossThisTurn);
+    p2.hand = new Array(6).fill(null).map(() => ({ cid: 'u_yan_1', uses: 0 }));
+    p2.discard = []; p1.grave = ['x_shoujoend_4'];
+    ok(g.action('P1', { type: 'deathrattle', grave: 0 }).ok, '发动千都亡计应成功');
+    ok(p2.hand.length === 2, '失去 2 点 → 敌方 6 张弃 4 张剩 2，实际 ' + p2.hand.length);
+    ok(p2.discard.length === 4, '弃掉的 4 张进敌方弃牌区，实际 ' + p2.discard.length);
+    const gn = fresh();
+    const n1 = gn.me('P1'), n2 = gn.me('P2');
+    n2.hand = new Array(4).fill(null).map(() => ({ cid: 'u_yan_1', uses: 0 }));
+    n1.ap = 3; n1.hand = [{ cid: 'u_yan_1', uses: 0 }];
+    ok(gn.action('P1', { type: 'deploy', hand: 0, slot: 0 }).ok, '普通部署应成功');
+    const u = n1.field[0]; u.sick = false;
+    ok(gn.action('P1', { type: 'attack', uid: u.uid, target: { kind: 'player' } }).ok, '普通攻击应成功');
+    ok(n1.apEffectLossThisTurn === 0 && n1.ap === 1, '普通部署与攻击各花 1 点但不计入效果失去，实际 AP ' + n1.ap + ' 记 ' + n1.apEffectLossThisTurn);
+    const handBefore = n2.hand.length;
+    n1.grave = ['x_shoujoend_4'];
+    ok(gn.action('P1', { type: 'deathrattle', grave: 0 }).ok, '发动千都亡计应成功');
+    ok(n2.hand.length === handBefore, '普通消耗不计 → 亡计不弃牌，实际 ' + n2.hand.length + ' 张（原 ' + handBefore + ' 张）');
+  }
+  {
+    // 交互下：按每 1 点失去的行动点各挂 1 个敌方 discard 待选（每个 2 张、不足弃光）
+    const g = fresh({ interactive: true }); g.me('P1').apEffectLossThisTurn = 2;
+    g.me('P2').hand = new Array(3).fill(null).map(() => ({ cid: 'u_yan_1', uses: 0 }));
+    g.me('P1').grave = ['x_shoujoend_4'];
+    ok(g.action('P1', { type: 'deathrattle', grave: 0 }).ok, '发动千都亡计应成功');
+    const p2 = g.me('P2');
+    ok(p2.pending.length === 2 && p2.pending.every((x) => x.kind === 'discard' && x.n === 2),
+      '敌方挂 2 个 discard 待选（分 2 次手选、每次 2 张），实际 ' + JSON.stringify(p2.pending.map((x) => [x.kind, x.n])));
+    ok(g.action('P2', { type: 'discardPick', cards: [0, 1] }).ok && p2.hand.length === 1, '第 1 次手选弃 2 张');
+    ok(p2.pending.length === 1 && g.action('P2', { type: 'discardPick', cards: [0] }).ok && p2.hand.length === 0, '第 2 次只剩 1 张：不足弃光');
+    ok(p2.discard.length === 3, '共弃 3 张进敌方弃牌区，实际 ' + p2.discard.length);
   }
 };
