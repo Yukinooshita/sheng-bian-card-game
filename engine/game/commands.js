@@ -179,10 +179,10 @@ module.exports = {
     if (this.players.P1.mullDone && this.players.P2.mullDone) this.startPlay();
   },
 
-  payAp(p, cost) {
+  payAp(p, cost, extra) {
     if (p.ap < cost) fail(`行动点不足（需要 ${cost}，现有 ${p.ap}）`);
     p.ap -= cost;
-    p.apSpentThisTurn = (p.apSpentThisTurn || 0) + cost;
+    p.apEffectLossThisTurn = (p.apEffectLossThisTurn || 0) + Math.max(0, Number(extra) || 0); // 只计 extra（压制/遏制加耗），普通消耗不计
   },
 
   /* 这张卡的选中目标效果是否全是压制类；是的话“不可压制”目标不能选 */

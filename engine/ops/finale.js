@@ -58,9 +58,9 @@ module.exports = function (pid, source, e, ctx, t) {
       this.log(`${p.name} 除外墓地 ${e.cost || 25} 张，召回鹰白千夜。`);
       break;
     }
-    // 少女终末旅行：按本回合花掉的行动点结算
+    // 少女终末旅行：按本回合因效果失去的行动点结算
     case 'apSpentPunish': {
-      const n = Math.max(0, me.apSpentThisTurn || 0);
+      const n = Math.max(0, me.apEffectLossThisTurn || 0);
       if (!n) { this.log('本回合没有失去行动点，不结算。'); break; }
       for (let k = 0; k < n; k++) {
         if (e.mode === 'dur') {

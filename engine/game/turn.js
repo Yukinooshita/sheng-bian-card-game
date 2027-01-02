@@ -40,17 +40,20 @@ module.exports = {
     if (this.soleAll && this.turn > this.soleAllUntil) this.soleAll = false;
     this.freeLevel2Pid = null;
     p.commandsUsedThisTurn = 0;
-    p.ap = Math.max(0, this.cfg.actionPointsPerTurn + (p.nextAp || 0) - (p.apDebt || 0));
+    // 本回合因效果额外失去的行动点（少女终末旅行）：回合开始先清零，之后只累计行动点债、大雪与 payAp 的额外加耗
+    p.apEffectLossThisTurn = 0;
+    const apGross = Math.max(0, this.cfg.actionPointsPerTurn + (p.nextAp || 0));
+    p.ap = Math.max(0, apGross - (p.apDebt || 0));
     if (p.nextAp) {
       this.log(`${p.name} 获得额外 ${p.nextAp} 点行动点。`);
       p.nextAp = 0;
     }
     if (p.apDebt) {
       this.log(`${p.name} 上回合预支了行动点，本回合少拿 ${p.apDebt} 点。`);
+      p.apEffectLossThisTurn += Math.min(apGross, Math.max(0, p.apDebt));
       p.apDebt = 0;
     }
     this.log(`——— 第 ${this.turn} 回合：${p.name} ———`);
-    p.apSpentThisTurn = 0;
     p.deathsLastTurn = p.deathsThisTurn || 0;
     p.deathsThisTurn = 0;
     p.deathrattleCount = 0; p.deathrattleTimesLastTurn = p.deathrattleTimesThisTurn || 0; p.deathrattleTimesThisTurn = 0; // 回合开始保存上回合己方触发亡计次数并清零（十年后八月的重逢）
@@ -61,10 +64,18 @@ module.exports = {
       extraDraw += 2;
       this.log(`限制解除：${p.name} 获得 1 点行动点，额外抽 2 张（剩 ${p.limitBreak.turns} 回合）。`);
     }
-    // 大雪：双方回合开始时失去 1 点行动点
-    if (this.ownHasKw('P1', 'apDrainBoth') || this.ownHasKw('P2', 'apDrainBoth')) {
-      p.ap = Math.max(0, p.ap - 1);
-      this.log(`${p.name} 因大雪失去 1 点行动点。`);
+    // 大雪：双方回合开始时失去 1 点行动点（双方场上每张大雪各扣 1 点，AP ≥1 才扣、扣到 0 为止）
+    const snow = ['P1', 'P2'].reduce((n, q) => n
+      + this.me(q).field.filter((u) => u && !u.dead && u.kw && u.kw.apDrainBoth).length, 0);
+    let snowLost = 0;
+    for (let k = 0; k < snow; k++) {
+      if (p.ap <= 0) break;
+      p.ap -= 1;
+      snowLost += 1;
+    }
+    if (snowLost) {
+      p.apEffectLossThisTurn += snowLost;
+      this.log(`${p.name} 因大雪失去 ${snowLost} 点行动点。`);
     }
 
     // 放逐召回步骤（早于除外返回、抽牌与耐久衰减）：从除外区回手牌，能部署则走完整部署流程
@@ -322,7 +333,7 @@ module.exports = {
   },
 
 
-  /* 回合结束：主体（onTurnEnd 逐个触发 + 收尾换人）与被打断后的续跑都在 game/noesis.js 的
+  /* 回合结束：主体（onTurnEnd / onAnyTurnEnd 逐个触发 + 收尾换人）与被打断后的续跑都在 game/turnend.js 的
    * runEndTurn / finishEndTurn，这里只留统一入口 */
   endTurn(pid) {
     this.runEndTurn(pid);

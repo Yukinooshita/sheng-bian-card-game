@@ -205,7 +205,7 @@ module.exports = {
     const isDev = !!(def.kw && def.kw.device);
     // 落点在新单位入场时定：材料先离场，空出的槽也可选；装置直接进装置区不选槽；不占槽单位追加右侧（真人必须传 slot）
     const slot = isDev ? this.upgradeSlotIdx(pid, mats)[0] : (def.kw && def.kw.freeSlot ? p.field.length : this.pickUpgradeSlot(pid, mats, a.slot));
-    this.payAp(p, this.cfg.upgradeCost + extra);
+    this.payAp(p, this.cfg.upgradeCost + extra, extra);
 
     const matNames = mats.map((u) => u.name).join(' + ');
     const inherited = [];
@@ -267,7 +267,8 @@ module.exports = {
     // 装置直接进装置区不选槽；普通单位由玩家选落点（原单位先离场，原槽也可选）
     const slot = isDev ? srcSlot : this.pickUpgradeSlot(pid, [u], a.slot);
 
-    this.payAp(p, (Number(su.cost) || 0) + Math.max(0, u.pressure || 0));
+    const pressureExtra = Math.max(0, u.pressure || 0);
+    this.payAp(p, (Number(su.cost) || 0) + pressureExtra, pressureExtra);
 
     const matName = u.name;
     const inherited = [];

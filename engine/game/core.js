@@ -116,7 +116,7 @@ module.exports = {
       drawBlockTurns: 0,     // 同上，按“回合”计
       limitBreak: null,     // 限制解除：{turns}
       endlessAugust: null,  // 漫无止境的八月：{turns, owner}
-      apSpentThisTurn: 0,   // 本回合花掉的行动点（少女终末旅行）
+      apEffectLossThisTurn: 0, // 本回合因效果额外失去的行动点（少女终末旅行：行动点债/大雪/压制/遏制）
       deathsThisTurn: 0,    // 本回合己方阵亡数（里见莲 / 神明）
       deathsLastTurn: 0,
       deathrattleCount: 0,  // 本回合发动亡计次数（少女终末旅行）

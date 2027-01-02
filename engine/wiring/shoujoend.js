@@ -9,10 +9,10 @@ module.exports = {
 
   // 废墟：亡计双方下回合开始时失去 1 点行动点
   x_shoujoend_1: { effects: { onDeath: [{ op: 'apDebt', side: 'both', value: 1 }] } },
-  // 自动机械：双方回合结束抽 1 弃 1；亡计加废墟并双方各弃 2
+  // 自动机械：双方回合结束抽 1 弃 1（任一方回合结束都触发）；亡计加废墟并双方各弃 2
   x_shoujoend_2: {
     effects: {
-      onTurnEnd: [
+      onAnyTurnEnd: [
         { op: 'drawBoth', value: 1 },
         { op: 'discardBoth', value: 1 }
       ],

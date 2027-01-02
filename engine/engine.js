@@ -20,6 +20,7 @@
  *    game/effects.js   触发与 op 派发（具体 op 在 engine/ops/*）
  *    game/commands.js  客户端动作入口
  *    game/noesis.js    共享待选：手选任意张手牌入墓 / 场上目标手选
+ *    game/turnend.js   回合结束与待选后的续跑
  *    game/state.js     快照回滚
  *    game/view.js      视图过滤
  * ============================================================
@@ -80,6 +81,7 @@ Object.assign(
   require('./game/commands'),
   require('./game/picks'),
   require('./game/noesis'),
+  require('./game/turnend'),
   require('./game/view'),
   require('./game/record')
 );

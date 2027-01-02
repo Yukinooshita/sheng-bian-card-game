@@ -152,6 +152,8 @@ module.exports = {
 
     let cost = atk.kw && atk.kw.immediate ? 0 : this.cfg.attackCost + (atk.suppress || 0);
     if (this.freeLevel2Pid === pid && atk.level === 2) cost = 0;
+    // 压制加耗：即时/免费的这次攻击不花行动点，也就不算因效果失去
+    const extra = cost > 0 ? (atk.suppress || 0) : 0;
 
     // 先校验目标，再扣行动点，避免非法操作消耗资源
     const tgt = a.target || {};
@@ -180,7 +182,7 @@ module.exports = {
       }
     }
 
-    this.payAp(p, cost);
+    this.payAp(p, cost, extra);
     atk.attacksLeft -= 1;
     atk.attacksUsedThisTurn += 1;
     atk.tapped = atk.attacksLeft <= 0;
