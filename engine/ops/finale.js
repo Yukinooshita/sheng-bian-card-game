@@ -31,10 +31,9 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
+    // 赤座灯里：每击杀 1 张单位，敌方 1 张手牌放回其牌库顶（手牌所有者手选、每张计 1 次被返回、空手跳过）
     case 'bounceEnemyOne': {
-      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
-      if (!list.length) { this.log('敌方没有单位。'); break; }
-      this.bounceUnit(list[this.rng.int(list.length)]);
+      this.handToDeckTopAny(otherOf(pid), { value: 1, reason: '赤座灯里：选择 1 张手牌放回牌库顶（必须选满）' });
       break;
     }
     // 敌方 1 张手牌放回其牌库顶（杉浦绫乃离场）：走 handToDeckTopAny（手牌所有者手选，每张计 1 次被返回）

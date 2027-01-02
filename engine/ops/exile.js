@@ -9,6 +9,22 @@ const DB = require('../cards');
 const CARDS = DB.cards;
 const { otherOf, fail, shuffle, zoneEntry } = require('../shared');
 
+// 京子 / 结衣选完目标后的结算：返回选中那张；选中的是己方（含己方装置）时给来源加成并抽牌。
+// self 可以是还没落位的部署中单位（非交互同步续跑直接用来源引用，交互续跑按 uid 从 deploySuspend 找）
+function bounceAutoHit(game, pid, self, e, u) {
+  if (!u || u.dead) return;
+  const own = u.owner === pid;
+  game.bounceUnit(u);
+  if (!own) return;
+  if (self && !self.dead) {
+    if (e.allyAtk) self.atkMod += game.r5(e.allyAtk);
+    if (e.allyHp) self.hpMod += e.allyHp;
+    if (e.allyFlash) self.kw.flash = true;
+    game.recalcAll();
+  }
+  if (e.draw) game.draw(pid, e.draw, '效果');
+}
+
 module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
   const foe = this.foe(pid);
@@ -85,24 +101,52 @@ module.exports = function (pid, source, e, ctx, t) {
       }
       break;
     }
-    // 自动返回：优先敌方等级 ≤ N 的单位，否则自己等级 ≤ N 的其它单位
+    // 岁纳京子 / 船见结衣：部署时手选双方场上任意 1 张当前等级 ≤ maxLevel 的单位或装置
+    // （敌方隐匿不可选、可主动跳过、无合法目标自动跳过；非交互按 rng 选 1 张）；
+    // 选己方（含己方装置）→ 来源自身 +allyAtk/+allyHp（持续到离场）、allyFlash 给闪击、draw 让拥有者抽 N 张；
+    // 选敌方无加成不抽牌；返回统一走 bounceUnit（千岁改道牌库顶）。候选 uid 写进待选（纯数据，可进快照/回放）
     case 'bounceAuto': {
-      const maxLv = e.maxLevel || 99;
-      const foeList = this.filterCommandTargets(pid, this.foe(pid).field.filter((u) => u && u.level <= maxLv), ctx);
-      const ownList = me.field.filter((u) => u && u !== source && u.level <= maxLv);
-      let target = null;
-      let own = false;
-      if (foeList.length) target = foeList[this.rng.int(foeList.length)];
-      else if (ownList.length) { target = ownList[this.rng.int(ownList.length)]; own = true; }
-      if (!target) { this.log('没有可以返回的单位。'); break; }
-      this.bounceUnit(target);
-      if (own && source && !source.dead) {
-        if (e.allyAtk) source.atkMod += this.r5(e.allyAtk);
-        if (e.allyHp) source.hpMod += e.allyHp;
-        if (e.allyFlash) source.kw.flash = true;
-        if (e.draw) this.draw(pid, e.draw, '效果');
-        this.recalcAll();
+      const maxLv = e.maxLevel == null ? 99 : Number(e.maxLevel);
+      const uids = [];
+      [pid, otherOf(pid)].forEach((q) => {
+        this.fieldUnits(q).forEach((u) => {
+          if (!u || u.dead || u.level > maxLv) return;
+          if (u.owner !== pid && !this.targetable(pid, u)) return;
+          uids.push(String(u.uid));
+        });
+      });
+      if (!uids.length) { this.log('没有可以返回的单位或装置。'); break; }
+      const hit = {
+        op: 'bounceAutoHit', uid: source && source.uid ? String(source.uid) : null,
+        allyAtk: e.allyAtk, allyHp: e.allyHp, allyFlash: !!e.allyFlash, draw: e.draw || 0
+      };
+      // 非交互按 rng 选 1 张：此刻来源还没落位、也不在 deploySuspend 里（入场事务要等效果链跑完才挂起），
+      // 所以直接拿传入的来源单位引用结算，保证选己方时加成/闪击/抽牌都生效
+      if (!this.isHuman(pid)) {
+        const list = this.fieldPickTargets(pid, { side: 'any', devices: true, uids });
+        const chosen = list.length ? list[this.rng.int(list.length)] : null;
+        if (chosen) this.log(`${me.name} 选择了 ${chosen.name}。`);
+        else this.log(`${me.name} 没有可选的合法目标，跳过选择。`);
+        bounceAutoHit(this, pid, source && source.uid && source.kw ? source : null, hit, chosen);
+        this.sweepDead();
+        break;
       }
+      this.pushFieldPick(pid, {
+        side: 'any', devices: true, skip: true, uids,
+        src: { owner: pid, name: source && source.name ? source.name : '' },
+        reason: '选择 1 张场上的单位或装置返回（可跳过）',
+        pickEffect: [hit],
+        skipEffect: []
+      });
+      break;
+    }
+    // 京子 / 结衣后续：返回选中的那张（ctx.chosenUnit）；选中的是己方（含己方装置）时再给来源加成——
+    // 来源在待选期间可能还没落位（在 deploySuspend 里），所以按 uid 找；+atk/+hp 记在单位身上持续到离场
+    case 'bounceAutoHit': {
+      const u = ctx && ctx.chosenUnit;
+      if (!u || u.dead) break;
+      const self = e.uid != null ? this.deployOrFieldUnit(e.uid) : null;
+      bounceAutoHit(this, pid, self, e, u);
       break;
     }
     // 返回场上所有等级 ≤ N 的单位，每返回 1 张给随机己方单位 +10/+10

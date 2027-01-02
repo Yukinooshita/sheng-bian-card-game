@@ -125,7 +125,7 @@ const cards = {
   "x_yuruyuri_2": { id: "x_yuruyuri_2", name: "吉川千夏", type: 'unit', level: 2, atk: 10, hp: 20, kw: {}, text: "离场时，使相邻单位+10+10，抽1张牌" },
   "x_yuruyuri_3": { id: "x_yuruyuri_3", name: "岁纳京子", type: 'unit', level: 3, atk: 20, hp: 30, dur: 2, kw: {}, text: "耐久2。部署时，返回场上1张等级不大于Ⅱ的单位，若是己方单位，+10+10，闪击" },
   "x_yuruyuri_4": { id: "x_yuruyuri_4", name: "杉浦绫乃", type: 'unit', level: 3, atk: 20, hp: 20, kw: {}, text: "在手牌时，双方每有1张牌被返回，+10+10，直到回合结束。离场时，敌方返回1张手牌" },
-  "x_yuruyuri_5": { id: "x_yuruyuri_5", name: "船见结衣", type: 'unit', level: 4, atk: 30, hp: 40, kw: {}, text: "部署时，返回场上1张单位。若是己方单位，+35+35，抽1张牌" },
+  "x_yuruyuri_5": { id: "x_yuruyuri_5", name: "船见结衣", type: 'unit', level: 4, atk: 30, hp: 40, kw: {}, text: "部署时，返回场上1张单位。若是己方单位，+35+35，抽2张牌" },
   "x_yuruyuri_6": { id: "x_yuruyuri_6", name: "赤座灯里", type: 'unit', level: 5, atk: 40, hp: 50, kw: {"stealth":true,"double":true}, text: "隐匿，可攻击两次。每击杀1张单位，敌方返回1张手牌" },
   "x_yuruyuri_c1": { id: "x_yuruyuri_c1", name: "阿卡林！", type: 'command', cost: 0, text: "敌方返回2张手牌。若己方场上没有单位，抽2张牌。" },
   "x_yuruyuri_c2": { id: "x_yuruyuri_c2", name: "大混战！", type: 'command', cost: 2, text: "返回场上所有等级不大于Ⅲ的单位，每进行1次，使场上1张单位+10+10。" },

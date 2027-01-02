@@ -481,7 +481,9 @@ module.exports = function run(t) {
     g.applyEffect('P1', null, { op: 'recallNamed', cids: ['u_yan_1'], value: 1 }, {});
     g.applyEffect('P1', null, { op: 'bounceEnemyHand' }, {});
     ok(g.me('P1').hand[0] && g.me('P1').hand[0].block === true && g.me('P1').hand[1] && g.me('P1').hand[1].block === true, 'recallDevice / recallNamed 召回对象条目应保留 block');
-    ok(isBlk(g.me('P2').deck, 'u_yan_1'), 'bounceEnemyHand 放牌库底应保留 block');
+    const top5 = g.me('P2').deck[g.me('P2').deck.length - 1];
+    ok(!!top5 && typeof top5 === 'object' && top5.cid === 'u_yan_1' && top5.block === true,
+      'bounceEnemyHand 放牌库顶应保留 block，实际 ' + JSON.stringify(top5));
     const g2 = fresh(); const host = put(g2, 'P1', 'u_mad_6', 0);
     g2.me('P1').grave = [{ cid: 'u_yan_1', block: true }];
     g2.applyEffect('P1', null, { op: 'equipFromGrave', value: 1, target: 'chosen' }, { chosenUnit: host });

@@ -16,7 +16,7 @@ module.exports = {
       { op: 'draw', value: 1 }
     ] }
   },
-  // 岁纳京子：部署返回 1 张 ≤Ⅱ；若是己方 +10/+10 并获得闪击
+  // 岁纳京子：部署时手选返回 1 张 ≤Ⅱ 的单位或装置；选己方 +10/+10 并获闪击（持续到离场）
   x_yuruyuri_3: {
     effects: { onDeploy: [{ op: 'bounceAuto', maxLevel: 2, allyAtk: 10, allyHp: 10, allyFlash: true }] }
   },
@@ -25,11 +25,11 @@ module.exports = {
     kw: { handBuffOnReturn: 10 },
     effects: { onLeaveField: [{ op: 'bounceEnemyHand' }] }
   },
-  // 船见结衣：部署返回 1 张；若是己方 +35/+35 抽 1
+  // 船见结衣：部署时手选返回 1 张单位或装置；选己方 +35/+35 并抽 2（持续到离场）
   x_yuruyuri_5: {
-    effects: { onDeploy: [{ op: 'bounceAuto', allyAtk: 35, allyHp: 35, draw: 1 }] }
+    effects: { onDeploy: [{ op: 'bounceAuto', allyAtk: 35, allyHp: 35, draw: 2 }] }
   },
-  // 赤座灯里：击杀让敌方返回 1 张手牌
+  // 赤座灯里：每击杀 1 张单位，敌方返回 1 张手牌（手选、进其牌库顶）
   x_yuruyuri_6: { effects: { onKill: [{ op: 'bounceEnemyOne' }] } },
   // 阿卡林！：返回 2 张敌方；己方没有单位时抽 2
   x_yuruyuri_c1: { effects: [{ op: 'bounceEnemyOrDraw', value: 2 }] },
