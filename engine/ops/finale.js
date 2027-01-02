@@ -59,31 +59,39 @@ module.exports = function (pid, source, e, ctx, t) {
       break;
     }
     // 少女终末旅行：按本回合因效果失去的行动点结算
+    // 千都（mode=discard）：每 1 点让敌方随机弃 value 张；尤莉（mode=dur）：改走 apDurPickNext 逐次手选削耐久
     case 'apSpentPunish': {
       const n = Math.max(0, me.apEffectLossThisTurn || 0);
       if (!n) { this.log('本回合没有失去行动点，不结算。'); break; }
-      for (let k = 0; k < n; k++) {
-        if (e.mode === 'dur') {
-          const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx)), []);
-          if (!list.length) break;
-          const pick = list[this.rng.int(list.length)];
-          pick.dur -= 1;
-          if (pick.dur <= 0) this.killUnit(pick, !!pick.kw.wither);
-        } else {
-          this.discardRandom(otherOf(pid), e.value || 2);
-        }
-      }
+      if (e.mode === 'dur') { this.applyEffect(pid, source, { op: 'apDurPickNext', left: n }, ctx); break; }
+      for (let k = 0; k < n; k++) this.discardRandom(otherOf(pid), e.value || 2);
       this.log(`按本回合失去的 ${n} 点行动点结算 ${n} 次。`);
       break;
     }
-    // 尤莉：场上所有耐久 ≤ N 的单位进弃牌区
+    // 尤莉亡计续选：每次挂起场上目标手选（side=any、含装置、可跳过；每轮重算候选所以可重复选同一张），
+    // 选中即对该目标耐久 -1（装置走损失耐久时与装置离场规则，单位归零按凋亡规则）；
+    // 剩余次数写在效果数据里（纯 JSON，可随待选进快照/回放），跳过或无候选也继续下一轮
+    case 'apDurPickNext': {
+      const left = Number(e.left) || 0;
+      if (left <= 0) break;
+      const next = left > 1 ? [{ op: 'apDurPickNext', left: left - 1 }] : [];
+      this.pushFieldPick(pid, {
+        side: 'any', devices: true, skip: true,
+        reason: `尤莉：选择 1 张场上单位或装置耐久 -1（还剩 ${left} 次，可跳过）`,
+        pickEffect: [{ op: 'durMinus', value: 1, target: 'chosen' }].concat(next),
+        skipEffect: next
+      });
+      break;
+    }
+    // 尤莉：拥有者先、对方后，双方部署槽（槽序）+装置（部署序）里耐久 ≤ N 的进其主人弃牌区
+    // 部署槽走 killUnit(u,false)（触发进入弃牌区时、不触发阵亡时）；装置走 discardDevice（不算阵亡）
     case 'destroyLowDur': {
-      ['P1', 'P2'].forEach((q) => {
-        this.filterCommandTargets(pid, this.me(q).field.filter(Boolean), ctx).forEach((u) => {
-          if (u.dur <= (e.value || 2)) {
-            this.log(`${u.name} 耐久 ≤${e.value || 2}，进入弃牌区。`);
-            this.killUnit(u, false);
-          }
+      const max = e.value == null ? 2 : Number(e.value);
+      [pid, otherOf(pid)].forEach((q) => {
+        this.fieldUnits(q).forEach((u) => {
+          if (u.dead || u.dur > max) return;
+          this.log(`${u.name} 耐久 ≤${max}，进入弃牌区。`);
+          if (u.kw && u.kw.device) this.discardDevice(u); else this.killUnit(u, false);
         });
       });
       break;

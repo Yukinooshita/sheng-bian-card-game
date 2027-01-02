@@ -225,6 +225,13 @@ module.exports = function run(t) {
     g.me('P1').discard = ['u_yan_1']; // 让「从弃牌区选 1 张单位」有事可做
     const r1 = g.action('P1', { type: 'command', hand: 0 });
     ok(r1.ok, '第 1 次使用回忆应成功：' + (r1.error || ''));
+    // 回忆改为「从弃牌区手选 1 张单位回手（可跳过）」：先挂起 graveUnitPick 待选，答完指令才收尾
+    const unitPick = g.me('P1').pending.find((x) => x.kind === 'graveUnitPick');
+    ok(!!unitPick && unitPick.zone === 'discard' && unitPick.canSkip === true,
+      '回忆应挂起弃牌区选单位待选（zone=discard、可跳过）');
+    const pickBase = g.action('P1', { type: 'graveUnitPick', index: 0 });
+    ok(pickBase.ok && countIn(g.me('P1').hand, 'u_yan_1') === 1 && countIn(g.me('P1').discard, 'u_yan_1') === 0,
+      '选中弃牌区单位应回手并从弃牌区移除：' + (pickBase.error || ''));
     ok(g.me('P1').commandUses.x_shoujoend_c1 === 1 && countIn(g.me('P1').discard, 'x_shoujoend_c1') === 1 && countIn(g.me('P1').exile, 'x_shoujoend_c1') === 0,
       '回忆第 1 次使用进弃牌区（耐久 2 还没到上限）');
     const snap = g.snapshot();

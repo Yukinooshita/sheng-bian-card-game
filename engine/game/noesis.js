@@ -9,6 +9,7 @@
 const CARDS = require('../cards').cards;
 const { fail, otherOf, cidOf, handEntry } = require('../shared');
 const anotherOps = require('../ops/another'); // Another（樱木/赤泽/风见）待选解析在 engine/ops/another.js
+const handOps = require('../ops/hand'); // 终末（shoujoendDownTo）手选入墓待选解析在 engine/ops/hand.js
 
 // 待选条目里只存纯数据来源 { owner, name }，执行效果时再交给 applyEffect
 function srcOf(o) {
@@ -26,11 +27,13 @@ module.exports = {
   /* ---------------- 手选加入墓地待选（单张 / 任意张） ---------------- */
 
   /* 奇迹与魔法第 1 步：选 1 张手牌放入墓地；mode=anotherGrave（樱木/赤泽）只入墓地并按需补抽；
-   * any=true 是任意张模式（0~max 张、下标数组、可 0 张），由 doHandToGraveAny 解析 */
+   * any=true 是任意张模式（0~max 张、下标数组、可 0 张），由 doHandToGraveAny 解析；
+   * mode=shoujoendDownTo（终末）必须选满 max 张并续跑双人流程，解析在 ops/hand.js */
   doHandToGravePick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'handToGravePick');
     if (!item) fail('现在没有要放进墓地的手牌');
+    if (item.mode === 'shoujoendDownTo') return handOps.downToPick(this, pid, item, a);
     if (item.any) return this.doHandToGraveAny(pid, item, a);
     const i = Number(a.hand);
     if (!(i >= 0 && i < p.hand.length)) fail('选择不合法');

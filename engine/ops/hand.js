@@ -51,19 +51,16 @@ module.exports = function (pid, source, e, ctx, t) {
       });
       break;
     }
-    // 将手牌弃到只剩 N 张（进阵亡区，“加入墓地”）
+    // 终末：拥有者先、对方后，双方各自把手牌加入墓地直到只剩 N 张（进阵亡区、只触发进入阵亡区时）
+    // 手牌 ≤N 或空手跳过；手牌多于 N 张的一方由手牌所有者手选、必须选满；非交互按 rng 选满；
+    // 指令里用 _pause 挂起，双方都选完才由 picks 续跑收尾并累计指令次数
     case 'discardToHandSize': {
-      const sides = e.side === 'both' ? ['P1', 'P2'] : [pid];
-      sides.forEach((q) => {
-        const p = this.me(q);
-        while (p.hand.length > (e.value || 2)) {
-          const i = this.rng.int(p.hand.length);
-          const card = p.hand.splice(i, 1)[0];
-          // 手牌进阵亡区保留格挡/随牌永久加成
-          this.toGrave(q, card);
-          this.log(`${p.name} 将 ${CARDS[card.cid].name} 放入阵亡区。`);
-        }
-      });
+      const flow = { n: e.value == null ? 2 : Number(e.value), oi: 0, order: [pid, otherOf(pid)] };
+      const res = downToStep(this, flow);
+      if (!res.pause) break;
+      const item = Object.assign({ forPid: res.forPid }, downToItem(flow, res.need));
+      if (ctx && ctx.command) { this._pause = item; break; }
+      this.pushPending(res.forPid, item);
       break;
     }
     // 抽到手牌达到 N 张
@@ -159,3 +156,51 @@ module.exports = function (pid, source, e, ctx, t) {
   }
   return true;
 };
+// 终末待选条目：任意张模式的必须选满（exact）变体，带流程状态（纯数据，可随待选进快照/回放）
+function downToItem(flow, need) {
+  return {
+    kind: 'handToGravePick', mode: 'shoujoendDownTo', any: true, exact: true, max: need, flow,
+    reason: `终末：选择 ${need} 张手牌加入墓地（必须选满）`
+  };
+}
+// 终末流程推进：按 order 逐方结算；手牌多于 n 张且是真人就挂起让手牌所有者手选，
+// 非交互 / 机器人按 rng 取满（顺序取随机下标）；手牌 ≤n 或空手直接跳过这一方
+function downToStep(g, flow) {
+  while (flow.oi < flow.order.length) {
+    const q = flow.order[flow.oi], qp = g.me(q);
+    const need = qp.hand.length - flow.n;
+    if (need <= 0) { flow.oi += 1; continue; }
+    if (g.isHuman(q)) return { pause: true, forPid: q, need };
+    const picks = [];
+    for (let k = 0; k < need; k++) picks.push(g.rng.int(qp.hand.length - k));
+    picks.sort((x, y) => y - x).forEach((i) => {
+      const card = qp.hand.splice(i, 1)[0];
+      if (card) g.toGrave(q, card);
+    });
+    g.log(`${qp.name} 将 ${need} 张手牌加入墓地（终末）。`);
+    flow.oi += 1;
+  }
+  return { done: true };
+}
+// 终末待选解析：必须选满 max 张（不足或超张都拒绝），选中的手牌加入墓地，随后轮到对方或收尾指令
+function downToPick(g, pid, item, a) {
+  const p = g.me(pid);
+  const need = Number(item.max) || 0;
+  const picks = Array.isArray(a.cards) ? [...new Set(a.cards.map(Number))] : [];
+  if (picks.some((i) => !(i >= 0 && i < p.hand.length))) fail('选择不合法');
+  if (picks.length !== need) fail(`必须先选满 ${need} 张手牌加入墓地`);
+  p.pending = p.pending.filter((x) => x !== item);
+  picks.slice().sort((x, y) => y - x).forEach((i) => {
+    const card = p.hand.splice(i, 1)[0];
+    if (card) g.toGrave(pid, card);
+  });
+  g.log(`${p.name} 将 ${picks.length} 张手牌加入墓地（终末）。`);
+  item.flow.oi += 1;
+  const res = downToStep(g, item.flow);
+  if (res.pause) {
+    g.pushPending(res.forPid, Object.assign({}, item, downToItem(item.flow, res.need)));
+    return { ok: true };
+  }
+  return g.resumeCommandFromItem((item.cmd && item.cmd.pid) || pid, item);
+}
+module.exports.downToPick = downToPick;

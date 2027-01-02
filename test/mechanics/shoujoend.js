@@ -413,14 +413,16 @@ module.exports = function run(t) {
     g.endTurn('P2'); ok(countIn(g.me('P1').hand, 'x_shoujoend_3') === 0, '对方回合结束不触发己方神明的回合结束效果');
   }
   {
-    // 回忆触发的亡计与手动发动同口径：同样先触发神明，并计入本回合发动次数
-    const g = fresh(); put(g, 'P1', 'x_shoujoend_3', 0);
+    // 回忆：触发场上己方有亡计的单位的亡计（单位留场、计入次数、先触发神明），再从弃牌区取 1 张单位回手
+    const g = fresh(); put(g, 'P1', 'x_shoujoend_3', 0); put(g, 'P1', 'x_shoujoend_1', 1);
     const p1 = g.me('P1'), p2 = g.me('P2');
-    p1.grave = ['x_shoujoend_1']; p1.discard = ['u_yan_1', 'x_noesis_1']; p2.discard = ['x_noesis_1'];
+    p1.discard = ['u_yan_1', 'x_noesis_1']; p2.discard = ['x_noesis_1'];
     p1.ap = 5; p1.hand = [{ cid: 'x_shoujoend_c1', uses: 0 }];
     ok(g.action('P1', { type: 'command', hand: 0 }).ok, '施放回忆应成功');
-    ok(countIn(p1.grave, 'x_noesis_1') === 1 && countIn(p2.grave, 'x_noesis_1') === 1, '回忆触发的亡计同样让神明把双方弃牌区顶放进阵亡区');
-    ok(p1.deathrattleCount >= 1, '回忆触发的亡计计入本回合发动次数，实际 ' + p1.deathrattleCount);
+    ok(p1.field.filter(Boolean).length === 2, '回忆触发亡计后单位留在场上');
+    ok(p1.deathrattleCount === 1 && countIn(p1.grave, 'x_noesis_1') === 1 && countIn(p2.grave, 'x_noesis_1') === 1,
+      '废墟的亡计计入次数并先触发神明，让双方弃牌区顶进阵亡区');
+    ok(countIn(p1.hand, 'u_yan_1') === 1, '再从弃牌区取回 1 张单位牌，实际 ' + JSON.stringify(p1.hand.map((h) => h.cid)));
   }
 
   console.log('— shoujoend-07：千都（部署后敌方全体含装置耐久 -1；亡计按失去的行动点让敌方弃 2 张）—');

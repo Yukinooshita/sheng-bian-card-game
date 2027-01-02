@@ -48,11 +48,11 @@ module.exports = {
     kw: { apDrainBoth: true },
     effects: { onDeath: [{ op: 'addCard', cid: 'x_shoujoend_1', to: 'discard', value: 4 }] }
   },
-  // 回忆：触发场上所有己方亡计，再从弃牌区拿 1 张单位
+  // 回忆：触发场上所有己方亡计，再从弃牌区手选 1 张单位回手（可跳过）
   x_shoujoend_c1: {
     effects: [
       { op: 'triggerAllDeathrattle' },
-      { op: 'recall', from: 'discard', value: 1 }
+      { op: 'recallDiscardUnit' }
     ]
   },
   // 都市：4 张废墟进弃牌区，双方下回合 -2 AP

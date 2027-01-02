@@ -125,21 +125,34 @@ module.exports = {
   },
 
 
-  /* 奇迹与魔法第 2 步：从己方阵亡区选 1 张单位牌加入手牌（第 1 步手选入墓在 game/noesis.js） */
+  /* 奇迹与魔法第 2 步 / 回忆：从己方阵亡区（或 zone='discard' 的弃牌区）选 1 张单位牌加入手牌；
+   * canSkip 为真时可跳过（跳过只略过本次取回，不动弃牌区）；阵亡区取回保留永久 +10/+10，弃牌区取回没有加成 */
   doGraveUnitPick(pid, a) {
     const p = this.me(pid);
     const item = (p.pending || []).find((x) => x.kind === 'graveUnitPick');
     if (!item) fail('现在没有要选择的墓地单位');
+    const fromDiscard = item.zone === 'discard';
+    const zone = fromDiscard ? p.discard : p.grave;
+    if (a.skip === true) {
+      if (!item.canSkip) fail('这个效果不能跳过');
+      p.pending = p.pending.filter((x) => x !== item);
+      this.log(`${p.name} 跳过了从弃牌区取回单位的选择。`);
+      return this.resumeCommandFromItem(pid, item);
+    }
     const idx = Number(a.index);
-    // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象：取出时保留格挡标记回手
-    const raw = p.grave[idx];
+    // 区域条目可能是 cid 字符串或 { cid, block } 对象：取出时保留格挡标记回手
+    const raw = zone[idx];
     const cid = cidOf(raw);
-    if (!(idx >= 0 && idx < p.grave.length) || !cid) fail('选择不合法');
+    if (!(idx >= 0 && idx < zone.length) || !cid) fail('选择不合法');
     const d = CARDS[cid];
     if (!d || d.type !== 'unit') fail('只能选择单位牌');
     p.pending = p.pending.filter((x) => x !== item);
-    p.grave.splice(idx, 1);
+    zone.splice(idx, 1);
     p.hand.push(handEntry(raw));
+    if (fromDiscard) {
+      this.log(`${p.name} 从弃牌区选择 ${d.name} 加入手牌（回忆）。`);
+      return this.resumeCommandFromItem(pid, item);
+    }
     this.addPermRule(pid, { mode: 'levelEq', level: d.level, atk: 10, hp: 10 });
     this.log(`${p.name} 从墓地选择 ${d.name} 加入手牌；己方等级 ${d.level} 的单位永久 +10/+10（奇迹与魔法）。`);
     return this.finishCommandCard(pid, item.cmd);

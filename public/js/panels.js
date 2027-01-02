@@ -171,10 +171,14 @@
         return '规则：必须完成这次立即攻击，不能跳过或做其它操作';
       case 'handToGravePick':
         return item.any
-          ? '规则：点手牌任意多选（最多 ' + item.max + ' 张，可以一张都不选），再点确认；已选的牌再点一次取消'
+          ? (item.exact
+            ? '规则：点手牌多选，必须正好选满 ' + item.max + ' 张才能确认；已选的牌再点一次取消'
+            : '规则：点手牌任意多选（最多 ' + item.max + ' 张，可以一张都不选），再点确认；已选的牌再点一次取消')
           : '规则：每一步都不能取消或撤回';
       case 'graveUnitPick':
-        return '规则：每一步都不能取消或撤回';
+        return item.zone === 'discard'
+          ? '规则：从己方弃牌区选 1 张单位牌加入手牌' + (item.canSkip ? '；也可以跳过本次取回' : '；不能跳过')
+          : '规则：每一步都不能取消或撤回';
       case 'fieldPick':
         return '规则：只能点场上的合法目标（单位' + (item.devices ? '与装置' : '，不含装置') + '）' +
           (item.skip ? '；也可以跳过本次选择' : '；不能跳过');
@@ -215,6 +219,9 @@
         if (item.any) return (item.reason || '选择任意张手牌加入墓地') + ' · 已选 ' + S.pickSel.size + '/' + item.max + ' 张';
         return (item.reason || '选择 1 张手牌放入墓地') + '（不可取消）';
       case 'graveUnitPick':
+        if (item.zone === 'discard') {
+          return (item.reason || '从己方弃牌区选择 1 张单位加入手牌') + (item.canSkip ? '（可跳过）' : '');
+        }
         return (item.reason || '从己方阵亡区选择 1 张单位加入手牌') + '（不可取消）';
       case 'viewHandBottomPick':
         return (item.reason || '查看敌方手牌') + '（选定后不可撤回）';
@@ -293,10 +300,15 @@
       return;
     }
     if (item.kind === 'handToGravePick' && item.any) {
-      // 任意张模式：确认按钮始终可点（0 张也能确认），确认后把手牌下标一并发出
+      // 任意张模式：确认按钮始终可点（0 张也能确认），确认后把手牌下标一并发出；
+      // exact（必须选满，如终末）时选满 max 张才可点
       const n = S.pickSel.size;
+      const full = n === item.max;
       const btn = E('button', 'btn primary pick-confirm',
-        n ? '确认放入墓地这 ' + n + ' 张' : '确认（不放入任何手牌）');
+        item.exact
+          ? (full ? '确认放入墓地这 ' + n + ' 张' : '还要再选 ' + (item.max - n) + ' 张')
+          : (n ? '确认放入墓地这 ' + n + ' 张' : '确认（不放入任何手牌）'));
+      btn.disabled = !!item.exact && !full;
       btn.onclick = (ev) => {
         ev.stopPropagation();
         const cards = [...S.pickSel];
@@ -334,6 +346,9 @@
     if (item.kind === 'suppress') {
       if (item.status !== 'pressure') skipBtn('跳过效果', '不压制任何单位，结束本次选择', { type: 'suppressPick', skip: true });
       return;
+    }
+    if (item.kind === 'graveUnitPick' && item.canSkip) {
+      skipBtn('跳过取回', '不从弃牌区取回任何单位，继续结算这张指令', { type: 'graveUnitPick', skip: true });
     }
     if (item.kind === 'addOneOfPick') {
       if (item.canSkip) skipBtn('跳过加入手牌', '不加入任何牌，继续结算这张指令', { type: 'addOneOfPick', skip: true });
@@ -423,7 +438,9 @@
       return;
     }
     if (item.kind === 'graveUnitPick') {
-      (S.view.me.grave || []).forEach((cid, idx) => {
+      // zone='discard'（回忆）从弃牌区列单位候选；否则是奇迹与魔法的阵亡区候选
+      const list = (item.zone === 'discard' ? S.view.me.discard : S.view.me.grave) || [];
+      list.forEach((cid, idx) => {
         const cd = def(cid);
         if (!cd || cd.type !== 'unit') return;
         box.appendChild(candRow(cd, () => send({ t: 'action', action: { type: 'graveUnitPick', index: idx } })));

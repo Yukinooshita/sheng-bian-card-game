@@ -59,6 +59,27 @@ module.exports = {
   },
 
 
+  // 效果把装置放进主人弃牌区：移除、装备进主人弃牌区、触发进入弃牌区时；
+  // 不触发阵亡时 / 进入阵亡区时，不算阵亡（不记己方阵亡次数、不通知阵亡）
+  discardDevice(dev) {
+    if (!dev || dev.dead) return;
+    const p = this.me(dev.owner);
+    const idx = (p.devices || []).findIndex((d) => d === dev);
+    if (idx < 0) return;
+    p.devices.splice(idx, 1);
+    dev.dead = true;
+    (dev.equip || []).forEach((e) => this.toDiscard(e.owner || dev.owner, e, '装备随装置离场', e.block));
+    dev.equip = [];
+    p.discard.push(zoneEntry(dev));
+    this.log(`${dev.name} 进入弃牌区（不算阵亡）。`);
+    // 与 killUnit 进弃牌区同口径：先触发满开标记的永久账本，再结算牌面「进入弃牌区时」
+    this.triggerDiscardPenalty(dev);
+    this.fireCard(dev.owner, dev.cardId, 'onDiscard');
+    this.recalcAll();
+    this.settleEmptyFieldPicks();
+  },
+
+
   // 装置部署时：通知己方场上单位（军警 / 白毛）
   afterDeviceDeploy(pid, dev) {
     this.me(pid).field.forEach((u) => {

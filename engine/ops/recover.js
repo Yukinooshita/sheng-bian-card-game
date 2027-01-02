@@ -90,23 +90,45 @@ module.exports = function (pid, source, e, ctx, t) {
       this.killUnit(pick, true, { die: false });
       break;
     }
-    // 触发场上所有己方单位的亡计（回忆）
+    // 触发场上所有己方单位的亡计（回忆）：按己方部署槽（槽序）→装置（部署序）快照逐个结算，单位留场
     case 'triggerAllDeathrattle': {
       const p = this.me(pid);
-      const myGrave = p.grave.slice();
-      myGrave.forEach((raw) => {
-        // 阵亡区条目可能是 cid 字符串或 { cid, block } 对象
-        const cid = cidOf(raw);
-        const def = CARDS[cid];
-        if (def && def.effects && def.effects.onDeath) {
-          this.log(`亡计触发：${def.name}。`);
-          // 回忆触发的亡计与手动发动同口径：先计次数并触发「每发动亡计」的连锁（神明），再结算该亡计效果
-          p.deathrattleCount = (p.deathrattleCount || 0) + 1;
-          p.field.forEach((u) => { if (u && !u.dead) this.fire(u, 'onDeathrattle', { cardId: cid }); });
-          def.effects.onDeath.forEach((ef) => this.applyEffect(pid, { owner: pid, name: def.name }, ef, {}));
-        }
+      this.fieldUnits(pid).slice().forEach((u) => {
+        if (u.dead) return;
+        const def = CARDS[u.cardId];
+        const onDeath = def && def.effects && def.effects.onDeath;
+        if (!onDeath || !onDeath.length) return;
+        this.log(`亡计触发：${def.name}。`);
+        // 与手动发动同口径：先计次数并触发「每发动亡计」的连锁（神明），再结算该亡计效果
+        p.deathrattleCount = (p.deathrattleCount || 0) + 1;
+        p.field.forEach((v) => { if (v && !v.dead) this.fire(v, 'onDeathrattle', { cardId: u.cardId }); });
+        onDeath.forEach((ef) => this.applyEffect(pid, { owner: pid, name: def.name }, ef, {}));
       });
       this.sweepDead();
+      break;
+    }
+    // 回忆：从己方弃牌区手选 1 张单位牌回手（可跳过；弃牌区没有单位牌就跳过；不取顶）
+    // 指令里用 _pause 挂起，答完由 picks.js:doGraveUnitPick 续跑收尾（耐久 2 由 finishCommandCard 处理）
+    case 'recallDiscardUnit': {
+      const p = this.me(pid);
+      const units = p.discard.filter((raw) => {
+        const d = CARDS[cidOf(raw)];
+        return d && d.type === 'unit';
+      });
+      if (!units.length) { this.log('弃牌区没有单位牌，跳过取回。'); break; }
+      if (this.isHuman(pid)) {
+        const item = {
+          kind: 'graveUnitPick', zone: 'discard', canSkip: true,
+          reason: '回忆：从己方弃牌区选择 1 张单位加入手牌（可跳过）'
+        };
+        if (ctx && ctx.command) { this._pause = item; break; }
+        this.pushPending(pid, item);
+        break;
+      }
+      const raw = units[this.rng.int(units.length)];
+      p.discard.splice(p.discard.indexOf(raw), 1);
+      p.hand.push(handEntry(raw));
+      this.log(`${p.name} 从弃牌区选择 ${CARDS[cidOf(raw)].name} 加入手牌（回忆）。`);
       break;
     }
     // 立即触发 1 张己方其它单位的部署效果（凉宫春日 / SOS团）
