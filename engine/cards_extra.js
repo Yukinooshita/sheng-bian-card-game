@@ -283,7 +283,7 @@ const decks = [
   },
   {
     id: "yuruyuri", name: "摇曳百合", faction: "娱",
-    desc: "【实验】把对手的单位弹回手牌，越弹越亏。", wip: true,
+    desc: "把对手的单位弹回手牌，越弹越亏。",
     units: [["x_yuruyuri_1",10],["x_yuruyuri_2",6],["x_yuruyuri_3",2],["x_yuruyuri_4",2],["x_yuruyuri_5",3],["x_yuruyuri_6",1]],
     commands: ["x_yuruyuri_c1","x_yuruyuri_c2","x_yuruyuri_c3"]
   },

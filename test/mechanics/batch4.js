@@ -207,22 +207,6 @@ module.exports = function run(t) {
     g2.fire(sp, 'onGrave', {});
     ok(g2.me('P1').field.filter(Boolean).length === 1, '阵亡触发不应直接移除自己');
   }
-  console.log('— 摇曳百合：返回牌库顶、被返回成长 —');
-  {
-    const g = fresh();
-    put(g, 'P1', 'x_yuruyuri_1', 0);
-    const foe = put(g, 'P2', 'u_yan_1', 0, 50);
-    const handBeforeBounce = g.me('P2').hand.length;
-    g.bounceUnit(foe, g.ownHasKw('P1', 'bounceToDeck'));
-    ok(g.me('P2').deck[g.me('P2').deck.length - 1] === 'u_yan_1', '有池田千岁时返回牌库顶');
-    ok(g.me('P2').hand.length === handBeforeBounce, '不应进入手牌');
-    const g2 = fresh();
-    const h = giveHand(g2, 'P1', 'x_yuruyuri_4');
-    g2.me('P1').hand[h].hAtk = 0;
-    const foe2 = put(g2, 'P2', 'u_yan_1', 0, 50);
-    g2.bounceUnit(foe2, false);
-    ok(g2.me('P1').hand[h].hAtk === 10, '双方每返回 1 张，绫乃应 +10/+10');
-  }
   console.log('— 夏洛特：弃牌触发、放逐低等级与星之海学园两段 —');
   {
     // 乙坂步未：从手牌被弃才触发 +10/+10；从场上进弃牌区不触发

@@ -9,6 +9,7 @@
  *   yuruyuri-06 岁纳京子：部署手选返回 ≤Ⅱ 的单位或装置，选己方 +10/+10 并获闪击
  *   yuruyuri-07 船见结衣：部署手选返回 1 张，选己方 +35/+35 并抽 2
  *   yuruyuri-08 赤座灯里：每击杀 1 张单位，敌方 1 张手牌进其牌库顶
+ *   yuruyuri-12 旧断言迁移加严：千岁 bounceToDeck 关键词与牌库顶落点、双方返回都计入绫乃成长
  */
 module.exports = function run(t) {
   const { ok, fresh, put, giveHand, DB } = t;
@@ -63,7 +64,6 @@ module.exports = function run(t) {
       ok(same(nana, n0), name + '：千夏自身不吃自己的相邻加成');
       ok(draws.some((d) => d.pid === 'P1' && d.n === 1), name + '：千夏离场后拥有者抽 1 张');
     });
-
     // 绫乃：五条离场路径各触发 1 次 onLeaveField（离场时敌方返回 1 张手牌）
     LEAVE_PATHS.forEach(([name, go]) => {
       const g = fresh();
@@ -76,7 +76,6 @@ module.exports = function run(t) {
         name + '：绫乃 onLeaveField 应只触发 1 次并带离场前槽位 1，实际 ' + JSON.stringify(hits));
       ok(g.me('P2').hand.length === 2, name + '：绫乃离场让敌方返回 1 张手牌，实际剩 ' + g.me('P2').hand.length);
     });
-
     // 大场奈奈离场 +1 AP 并记 1 点下回合 AP 债（证明 fire 放行 dead 后 onLeaveField 真的结算）
     const g = fresh();
     const nana2 = put(g, 'P1', 'x_revuestar_5', 0, 100);
@@ -126,7 +125,6 @@ module.exports = function run(t) {
     ok(deck.length === 2 && cidOf(deck[1]) === 'u_yan_1' && cidOf(deck[0]) === 'u_yan_3',
       '逐张进牌库顶（数组末尾）且靠前者在顶，实际 ' + JSON.stringify(deck));
     ok(g3.me('P1').hand[hi3].hAtk === 20, '手牌→牌库顶 2 张各计 1 次被返回：绫乃 +20，实际 ' + g3.me('P1').hand[hi3].hAtk);
-
     // 绫乃被返回手牌：自身进手牌后 +10/+10（清空敌方手牌，隔离绫乃自身离场效果的那次被返回计数）
     const g4 = fresh();
     const ainoU = put(g4, 'P1', 'x_yuruyuri_4', 0, 100);
@@ -136,7 +134,6 @@ module.exports = function run(t) {
     const back = g4.me('P1').hand[0];
     ok(cidOf(back) === 'x_yuruyuri_4' && back.hAtk === 10 && back.hHp === 10,
       '绫乃被返回手牌：自身 +10/+10，实际 ' + JSON.stringify(back));
-
     // 绫乃被返回牌库顶：自身不加、手牌里其它绫乃 +20（同上，清空敌方手牌隔离离场效果）
     const g5 = fresh();
     const ainoTop = put(g5, 'P1', 'x_yuruyuri_4', 0, 100);
@@ -147,7 +144,6 @@ module.exports = function run(t) {
     const top = g5.me('P1').deck[g5.me('P1').deck.length - 1];
     ok(cidOf(top) === 'x_yuruyuri_4' && !top.hAtk, '返回牌库顶的绫乃不给自己加，实际 ' + JSON.stringify(top));
     ok(g5.me('P1').hand[hi5].hAtk === 20, '手牌里其它绫乃按 2 次 +20，实际 ' + g5.me('P1').hand[hi5].hAtk);
-
     // 不足全选：手牌只有 1 张、要放回 2 张 → 全选，不挂起
     const g6 = fresh({ interactive: true });
     g6.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }];
@@ -155,14 +151,12 @@ module.exports = function run(t) {
     g6.applyEffect('P1', null, { op: 'handToDeckTop', value: 2 }, {});
     ok(g6.me('P1').pending.length === 0, '手牌不足时全选不挂起');
     ok(g6.me('P1').hand.length === 0 && g6.me('P1').deck.length === 1, '不足全选：1 张进牌库顶');
-
     // 空手跳过：不挂起，after 续跑照样执行
     const g7 = fresh({ interactive: true });
     g7.me('P1').hand = [];
     g7.me('P1').deck = ['u_yan_1', 'u_yan_2', 'u_yan_3'];
     g7.applyEffect('P1', null, { op: 'handToDeckTop', value: 2, after: [{ op: 'draw', value: 1 }] }, {});
     ok(g7.me('P1').pending.length === 0 && g7.me('P1').hand.length === 1, '空手跳过但续跑效果仍执行（抽 1）');
-
     // 快照还原 + 续跑
     const g8 = fresh({ interactive: true });
     g8.me('P1').hand = [{ cid: 'u_yan_1', uses: 0 }, { cid: 'u_yan_2', uses: 0 }, { cid: 'u_yan_3', uses: 0 }];
@@ -485,5 +479,21 @@ module.exports = function run(t) {
     g6.resolveAttack('P1', akira6, { kind: 'unit', unit: e2 });
     ok(e1.dead && e2.dead && g6.me('P2').hand.length === 1 && g6.me('P2').deck.length === 2,
       '两次击杀各触发 1 次：敌方手牌 3→1、其牌库顶 2 张，实际手牌 ' + g6.me('P2').hand.length + ' 牌库 ' + g6.me('P2').deck.length);
+  }
+  console.log('— yuruyuri-12：旧断言迁移加严（千岁改道牌库顶、双方返回都计数）—');
+  {
+    const g = fresh(); put(g, 'P1', 'x_yuruyuri_1', 0, 100); const foe = put(g, 'P2', 'u_yan_1', 0, 100);
+    g.me('P2').deck = ['u_yan_2', 'u_yan_3']; g.me('P2').hand = [{ cid: 'u_yan_4', uses: 0 }];
+    ok(g.ownHasKw('P1', 'bounceToDeck') === true && g.ownHasKw('P2', 'bounceToDeck') === false, 'bounceToDeck 只由在场千岁提供给拥有者方');
+    ok(g.bounceUnit(foe, g.ownHasKw('P1', 'bounceToDeck')) === true, 'bounceUnit 应返回该敌方单位');
+    ok(g.me('P2').deck.length === 3 && cidOf(g.me('P2').deck[2]) === 'u_yan_1' && cidOf(g.me('P2').deck[0]) === 'u_yan_2' && cidOf(g.me('P2').deck[1]) === 'u_yan_3',
+      '有千岁时被返回的敌方单位落在牌库顶（末位），原牌库顺序不变');
+    ok(g.me('P2').hand.length === 1 && cidOf(g.me('P2').hand[0]) === 'u_yan_4', '返回牌库顶不进手牌，敌方手牌不变');
+    const g2 = fresh(); const hi = giveHand(g2, 'P1', 'x_yuruyuri_4');
+    const foe2 = put(g2, 'P2', 'u_yan_1', 0, 100); const own2 = put(g2, 'P1', 'u_yan_1', 0, 100);
+    g2.me('P2').deck = []; g2.me('P2').hand = []; g2.bounceUnit(foe2, false);
+    ok(g2.me('P1').hand[hi].hAtk === 10 && g2.me('P1').hand[hi].hHp === 10, '敌方单位被返回手牌：手牌绫乃 +10/+10');
+    g2.bounceUnit(own2, false);
+    ok(g2.me('P1').hand[hi].hAtk === 20 && g2.me('P1').hand[hi].hHp === 20, '己方单位被返回手牌同样计 1 次：手牌绫乃累计 +20/+20');
   }
 };
