@@ -168,6 +168,9 @@ module.exports = {
       p.ap = 0;
       this.draw(pid, n, '未使用行动点');
     }
+    // 娱乐部！：本回合（含上面的未用行动点换抽）都结算完才递减 noDrawTurns，
+    // 所以被封锁的 N 个自己的回合里回合开始抽、效果抽、结束换抽全部被封，第 N+1 个自己的回合恢复
+    if (p.noDrawTurns > 0) p.noDrawTurns -= 1;
     // 临时部署加成（滑滑蛋）：己方两个回合结束后失效（部署槽单位与装置一起撤）
     if (p.deployBuff) {
       p.deployBuff.left -= 1;

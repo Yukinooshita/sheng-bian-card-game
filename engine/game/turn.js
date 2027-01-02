@@ -304,7 +304,8 @@ module.exports = {
 
     // 漫无止境的八月：双方回合开始后，场上单位回牌库顶，召回弃牌区顶等量牌，再弃等量牌
     if (this.endlessAugust && this.turn <= this.endlessAugust.until) this.applyEndlessAugust(pid);
-    if (p.noDrawTurns > 0) p.noDrawTurns -= 1;
+    // 娱乐部！的 noDrawTurns 不在回合开始递减，改到回合结束（turnend.js 的 finishEndTurn，未用行动点换抽之后），
+    // 这样「下 N 个自己的回合内」回合开始抽、效果抽、结束换抽都封住，第 N+1 个自己的回合才恢复
   },
 
 

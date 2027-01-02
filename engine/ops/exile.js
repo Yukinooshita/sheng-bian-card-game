@@ -149,21 +149,44 @@ module.exports = function (pid, source, e, ctx, t) {
       bounceAutoHit(this, pid, self, e, u);
       break;
     }
-    // 返回场上所有等级 ≤ N 的单位，每返回 1 张给随机己方单位 +10/+10
+    // 大混战！：拥有者方先、对方后，按槽序→装置序逐张返回双方当前等级 ≤ maxLevel 的单位与装置
+    //（跳过敌方「不受敌方指令影响」的单位，己方不受影响、隐匿不防；每张立即触发离场时并计 1 次返回，
+    //  千岁改道牌库顶仍计 1 次）；返回张数为 N，全部返回后连续 N 次让施放者手选双方任意 1 张
+    // 单位或装置 +buff/+buff（敌方隐匿不可选、可跳过、可重复、无目标自动跳过、持续到离场）；N=0 不挂起
     case 'bounceAllAtMost': {
-      const maxLv = e.maxLevel || 3;
-      const list = ['P1', 'P2'].reduce((arr, q) => arr.concat(this.filterCommandTargets(pid, this.me(q).field.filter((u) => u && u.level <= maxLv), ctx)), []);
-      list.forEach((u) => {
-        if (this.bounceUnit(u)) {
-          const allies = me.field.filter(Boolean);
-          if (allies.length) {
-            const pick = allies[this.rng.int(allies.length)];
-            pick.atkMod += this.r5(e.buff || 10);
-            pick.hpMod += e.buff || 10;
-          }
-        }
+      const maxLv = e.maxLevel == null ? 3 : Number(e.maxLevel);
+      const buff = e.buff || 10;
+      const uids = [];
+      [pid, otherOf(pid)].forEach((q) => {
+        this.filterCommandTargets(pid, this.fieldUnits(q), ctx).forEach((u) => {
+          if (!u || u.dead || u.level > maxLv) return;
+          uids.push(String(u.uid));
+        });
       });
-      this.recalcAll();
+      let n = 0;
+      uids.forEach((uid) => {
+        const u = this.unitOnField(uid);
+        if (u && !u.dead && this.bounceUnit(u)) n += 1;
+      });
+      this.log(`返回了 ${n} 张当前等级不大于Ⅲ的单位或装置。`);
+      if (!n) break;
+      this.applyEffect(pid, source, { op: 'bounceAllBuff', left: n, buff }, ctx);
+      break;
+    }
+    // 大混战！加成续选：每次挂起场上目标手选（side=any、含装置、可跳过；每轮重算候选所以可重复选同一张），
+    // 选中即给该单位或装置 +buff/+buff（记在 atkMod/hpMod，持续到离场）；剩余次数写在效果数据里（纯 JSON）；
+    // 跳过或无候选也继续下一轮，全部选完即结束
+    case 'bounceAllBuff': {
+      const left = Number(e.left) || 0;
+      if (left <= 0) break;
+      const buff = e.buff || 10;
+      const next = left > 1 ? [{ op: 'bounceAllBuff', left: left - 1, buff }] : [];
+      this.pushFieldPick(pid, {
+        side: 'any', devices: true, skip: true,
+        reason: `大混战！：选择 1 张场上的单位或装置 +${buff}/+${buff}（还剩 ${left} 次，可跳过）`,
+        pickEffect: [{ op: 'buff', atk: buff, hp: buff, target: 'chosen' }].concat(next),
+        skipEffect: next
+      });
       break;
     }
     // 返回至多 N 张己方单位并 +AP（Starlight）

@@ -13,24 +13,53 @@ module.exports = function (pid, source, e, ctx, t) {
   const me = this.me(pid);
   const foe = this.foe(pid);
   switch (e.op) {
-    // 阿卡林：返回 2 张敌方单位；自己场上没有单位时抽 2 张
+    // 阿卡林！：敌方 N 张手牌放回其牌库顶（02 共享待选：手牌所有者手选、不足全选、空手跳过、
+    // 进其牌库顶、每张计 1 次被返回）；待选完成后由 after 独立判定：施放者场上没有单位
+    //（带隐匿的单位不计入、装置计入）→ 施放者抽 N 张；敌方手牌不足 / 空手不影响这次判定
     case 'bounceEnemyOrDraw': {
-      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
-      if (!list.length && me.field.filter(Boolean).length === 0) {
-        this.draw(pid, e.value || 2, '阿卡林');
-        break;
-      }
-      let n = 0;
-      list.slice(0, 2).forEach((u) => { if (this.bounceUnit(u)) n += 1; });
-      this.log(`返回了 ${n} 张敌方单位。`);
+      const n = e.value || 2;
+      this.handToDeckTopAny(otherOf(pid), {
+        value: n,
+        reason: `阿卡林！：选择 ${n} 张手牌放回牌库顶（必须选满）`,
+        after: [{ op: 'drawIfNoOwnUnit', value: n, forPid: pid }]
+      });
       break;
     }
-    // 娱乐部：返回 1 张单位，敌方下 2 回合无法抽牌
+    // 阿卡林！续跑（纯数据 after 效果）：forPid 的场上没有单位时抽 N 张
+    //（带隐匿的单位不计入、装置计入——与 checkCond 的 sole 同一口径）
+    case 'drawIfNoOwnUnit': {
+      const owner = e.forPid || pid;
+      if (this.fieldUnits(owner).some((u) => !(u.kw && u.kw.stealth))) {
+        this.log(`${this.me(owner).name} 场上有单位，不抽牌。`);
+        break;
+      }
+      this.draw(owner, e.value || 2, '阿卡林');
+      break;
+    }
+    // 娱乐部！：敌方接下来 N 个自己的回合内所有抽牌被封（重复施放刷新为 N、不叠加）；
+    // 无论是否返回都封锁：先手选返回双方场上任意 1 张单位或装置（可跳过、敌方隐匿与
+    // 「不受敌方指令影响」者不可选、无目标自动跳过；返回走 bounceUnit，千岁改道照常）
     case 'bounceAndBlockDraw': {
-      const list = this.filterCommandTargets(pid, this.foe(pid).field.filter(Boolean), ctx);
-      if (list.length) this.bounceUnit(list[this.rng.int(list.length)]);
-      this.foe(pid).noDrawTurns = Math.max(this.foe(pid).noDrawTurns || 0, e.value || 2);
-      this.log(`${this.foe(pid).name} 下 ${e.value || 2} 个回合无法抽牌。`);
+      const fp = this.foe(pid);
+      const turns = e.value || 2;
+      fp.noDrawTurns = Math.max(fp.noDrawTurns || 0, turns);
+      this.log(`${fp.name} 下 ${turns} 个回合无法抽牌。`);
+      const uids = [];
+      [pid, otherOf(pid)].forEach((q) => {
+        this.fieldUnits(q).forEach((u) => {
+          if (!u || u.dead) return;
+          if (u.owner !== pid && !this.targetable(pid, u)) return;
+          if (this.isCommandImmune(pid, u, ctx)) return;
+          uids.push(String(u.uid));
+        });
+      });
+      if (!uids.length) { this.log('没有可以返回的单位或装置。'); break; }
+      this.pushFieldPick(pid, {
+        side: 'any', devices: true, skip: true, uids,
+        reason: '娱乐部！：选择 1 张场上的单位或装置返回（可跳过）',
+        pickEffect: [{ op: 'bounceAutoHit' }],
+        skipEffect: []
+      });
       break;
     }
     // 弃掉所有手牌（乙坂有宇 / 星之海学园）
